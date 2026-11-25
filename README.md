@@ -9,8 +9,8 @@ Klausimai paimti iš 15 kursų dokumentų (634 klausimai su paveikslėliais).
 
 ## Ką moka
 
-* **30 klausimų sesija** (galima rinktis 10 / 20 / 30 / 50), klausimai išmėtomi
-  atsitiktine tvarka.
+* **30 klausimų sesija** (galima rinktis 10 / 20 / 30 / 50 arba „Visi“ – be ribos),
+  klausimai išmėtomi atsitiktine tvarka.
 * **Temų pasirinkimas** – po vieną, kelias arba visas kartu.
 * **Šviesoforas kiekvienam klausimui** pagal paskutinius 2 sprendimus:
   * 🟢 **žalia** – paskutinius 2 kartus atsakyta teisingai;

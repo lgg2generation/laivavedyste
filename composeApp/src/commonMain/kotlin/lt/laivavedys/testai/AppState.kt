@@ -19,6 +19,9 @@ enum class QuizMode {
     REVIEW,   // weakest first: red, then yellow, then unseen, then green
 }
 
+/** Session size meaning "no limit": every question in the pool. */
+const val ALL_QUESTIONS = Int.MAX_VALUE
+
 /** Which questions go into a session, by their traffic light. Can be combined. */
 enum class StatusFilter {
     UNSEEN,   // never answered (grey)

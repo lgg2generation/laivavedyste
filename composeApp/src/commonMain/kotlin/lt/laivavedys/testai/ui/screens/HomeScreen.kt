@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import lt.laivavedys.testai.ALL_QUESTIONS
 import lt.laivavedys.testai.AppState
 import lt.laivavedys.testai.QuizMode
 import lt.laivavedys.testai.StatusFilter
@@ -106,13 +107,22 @@ fun HomeScreen(state: AppState) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Klausimų skaičius", style = MaterialTheme.typography.labelLarge)
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            listOf(10, 20, 30, 50).forEachIndexed { i, n ->
+                            val sizes = listOf(10, 20, 30, 50, ALL_QUESTIONS)
+                            sizes.forEachIndexed { i, n ->
                                 SegmentedButton(
                                     selected = state.sessionSize == n,
                                     onClick = { state.chooseSessionSize(n) },
-                                    shape = SegmentedButtonDefaults.itemShape(i, 4),
-                                ) { Text("$n") }
+                                    shape = SegmentedButtonDefaults.itemShape(i, sizes.size),
+                                ) { Text(if (n == ALL_QUESTIONS) "Visi" else "$n") }
                             }
+                        }
+                        if (state.sessionSize == ALL_QUESTIONS) {
+                            Text(
+                                "Visi pasirinktų temų (ir filtro) klausimai be ribos. " +
+                                    "Nutraukus anksčiau, atsakyti klausimai išsaugomi.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
 
                         Text("Klausimų parinkimas", style = MaterialTheme.typography.labelLarge)
