@@ -6,7 +6,7 @@ The product design lets Edgar send anything he finds to the learning library: sh
 
 ## What changes
 
-- **Share target (`androidMain`):** a translucent `ShareActivity` with one `ACTION_SEND` `text/plain` filter; reads `EXTRA_TEXT` and `EXTRA_SUBJECT`, hands them to the outbox, shows a toast, finishes. `AppGraph` moves to its own file so both activities share one `AppDependencies` (`design.md` §4).
+- **Share target (`androidMain`):** a translucent `ShareActivity` with one `ACTION_SEND` `text/plain` filter; reads `EXTRA_TEXT` and `EXTRA_SUBJECT`, hands them to the outbox, finishes as soon as the share is stored; the result toast is shown from the application context when the send ends. `AppGraph` moves to its own file so both activities share one `AppDependencies` (`design.md` §4).
 - **Pure parsing (`domain/share/`):** `extractSharedUrl(text)` (first valid http(s) URL, trailing punctuation and unmatched brackets trimmed, no user info, ≤ 2048 chars, no bidi characters, linear scan) and `shareNote(subject, url)` (≤ 500 chars, control characters removed); `ShareQueue` (≤ 50, deduped, JSON in meta); `shareToast(result)`, `shareStatusLines(pending, rejected)`.
 - **Outbox (`share/ShareOutbox.kt`):** stores the share, then sends the queue in order to `POST /ingest` through `LearnApi.postIngest` (new method; same client, token and error mapping as #5b); 2xx removes, a refusing 4xx removes and counts, anything transient stops and keeps; one send at a time. Sends on share, at app start and after every successful sync by following `SyncEngine.status` — `SyncEngine` and FR-19 are unchanged.
 - **Home:** the sync card shows "Shared links waiting to send" / "Shared links refused" when not zero.
@@ -25,7 +25,7 @@ The product design lets Edgar send anything he finds to the learning library: sh
 
 - **Pure Kotlin** (`commonTest`): `extractSharedUrl`, `shareNote`, `ShareQueue.add/encode/decode`, `shareToast`, `shareStatusLines`.
 - **Outbox over a repository and an HTTP mock:** `ShareOutbox` on #5's in-memory `LocalStore`, a fake `CredentialStore`, a test clock, `LearnApi` over Ktor `MockEngine`, and a `MutableStateFlow<SyncStatus>` for `followSyncs`. Observed: requests (method, URL, headers, body), `ShareResult`/`FlushResult`, the stored `share_outbox` and `share_rejected` meta values.
-- **By hand on the CI APK** (task 4's commit message): "Learn to Unlock" appears in the share sheet for a Chrome page and a YouTube video; online the toast says sent and the item shows in `GET /ingest/items` with origin `webhook`; in airplane mode the toast says saved and the sync card shows 1 waiting, which goes to 0 after reconnecting and "Sync now"; sharing a photo does not offer Learn to Unlock; back returns to the sharing app.
+- **By hand on the CI APK** (task 4's commit message): "Learn to Unlock" appears in the share sheet for a Chrome page and a YouTube video; online the toast says sent and the item shows in `GET /ingest/items` with origin `webhook`; in airplane mode the toast says saved and the sync card shows 1 waiting, which goes to 0 after reconnecting and "Sync now"; sharing a photo does not offer Learn to Unlock; the share activity closes at once and the sharing app is back in front before the toast appears (also with the backend slow or unreachable).
 
 ## Out of scope
 

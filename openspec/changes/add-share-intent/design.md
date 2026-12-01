@@ -12,7 +12,8 @@ Android share sheet ──ACTION_SEND text/plain──▶ ShareActivity (android
                            │ append to meta `share_outbox` (≤ 50, deduped)
                            │ flush(): POST /ingest {url, note} in order
                            ▼
-                         Toast from the ShareResult, finish()
+             ShareActivity finishes right after the outbox write;
+             the Toast (applicationContext) follows when the flush returns
 backend: ingest_items(origin webhook) → worker (≤ 6 h) → fetch, score, draft → inbox lesson (FR-11)
 ```
 
@@ -29,7 +30,7 @@ The draft appears in the inbox after the next worker run (up to 6 h); the app's 
 
 **`shareNote(subject: String?, url: String): String?`** — `EXTRA_SUBJECT` as the ingest `note`: control characters (incl. NUL) become spaces, whitespace runs collapse to one space, trimmed, cut to 500 UTF-16 units without splitting a surrogate pair (≤ 500 code points, the backend's limit); null when blank or equal to the URL. The note is data for the model (SEC-01, already enforced by the pipeline's data blocks).
 
-**`ShareQueue`** (`@Serializable`, `encode`/`decode`; undecodable → empty): items `{id (UUID), url, note, sharedAtMs}` in share order, at most `MAX_PENDING_SHARES` = 50; `add(item)` returns `Added`, `Duplicate` (same URL string already waiting; the queue is unchanged) or `Full`.
+**`ShareQueue`** (`@Serializable`, `encode`/`decode`; undecodable → empty): items `{id (UUID), url, note, sharedAtMs}` in share order, at most `MAX_PENDING_SHARES` = 50; `add(item)` checks for a duplicate **before** the size: `Duplicate` (same URL string already waiting; the queue is unchanged, even when full), else `Full` (50 waiting; unchanged), else `Added`.
 
 **`shareStatusLines(pending, rejected)`** — `Strings.sharePending` + n when n > 0, `Strings.shareRejected` + n when n > 0, else nothing; shown in #5b's sync card under its own lines (FR-19's `syncStatusLines` is unchanged).
 
@@ -37,9 +38,9 @@ The draft appears in the inbox after the next worker run (up to 6 h); the app's 
 
 `ShareOutbox(store: LocalStore, api: LearnApi, credentials: CredentialStore, clock: Clock, scope)`:
 
-- `submit(text, subject): ShareResult` — extract (none → `NoLink`, nothing stored); add to the queue (`Full` → `Full`; `Duplicate` → flush, result from that flush for the waiting item); store; `flush()`; map the item's fate: posted with 201 → `Sent`; 200 (`created: false`, the backend already had that canonical URL) → `AlreadyQueued`; rejected → `Rejected`; still waiting → `Saved(reason)` with reason `NOT_CONFIGURED`, `UNAUTHORIZED` or `OFFLINE` (offline, 408, 429, 5xx, bad response).
+- `submit(text, subject, onStored: () -> Unit = {}): ShareResult` — extract (none → `NoLink`, nothing stored); add to the queue: `Added` → store; `Duplicate` → nothing to store; `Full` → `flush()` first and, if that freed room, add and store, else return `Full` (so `Full` only means "still full after a send attempt"); call `onStored()` once the outbox write is done (or right away for `NoLink`/`Full`); then `flush()` and map the item's fate: posted with 201 → `Sent`; 200 (`created: false`, the backend already had that canonical URL) → `AlreadyQueued`; rejected → `Rejected`; still waiting → `Saved(reason)` with reason `NOT_CONFIGURED`, `UNAUTHORIZED` or `OFFLINE` (offline, 408, 429, 5xx, bad response).
 - `flush(): FlushResult` — under a `Mutex` (one flush at a time; a second caller waits): no credentials → `NotConfigured`, no request; otherwise for each item in order `api.postIngest(creds, url, note)` (`POST <base>/ingest`, bearer token, body `{"url", "note"}` — `note` omitted when null, no other field because the backend forbids unknown fields): `Ok` → remove; `Rejected` (409/422/other 4xx except 401/408/429) → remove and add 1 to meta `share_rejected`; `Unauthorized` → stop; anything else → stop. The queue is written after every item, so a crash mid-flush re-sends at most one item (the backend dedupes by canonical URL, so a re-send is a 200).
-- `followSyncs(status: StateFlow<SyncStatus>)` — collects in `scope`; each time `lastSyncAt` changes to a new non-null value (a successful sync, push-only or full), it calls `flush()`. This is "retry on next sync" without touching `SyncEngine` or FR-19's request rules.
+- `followSyncs(status: StateFlow<SyncStatus>)` — collects `status.map { it.lastSyncAt }.distinctUntilChanged().drop(1)` in `scope` and calls `flush()` for each non-null value (a successful sync, push-only or full). **Choice:** `drop(1)` skips the value current when following starts, so following never sends by itself; the start-up send is the one explicit `flush()` that `AppDependencies` makes at start. This is "retry on next sync" without touching `SyncEngine` or FR-19's request rules.
 - `pending()`, `rejectedCount()` for the status lines; exposed as a `StateFlow` refreshed after each submit/flush.
 
 Never logs or stores exception text, the token or response bodies (#5b rule); `LearnApi`'s existing `call()` already reduces failures to `ApiOutcome` kinds.
@@ -51,7 +52,7 @@ Never logs or stores exception text, the token or response bodies (#5b rule); `L
 ## 4. `ShareActivity` (androidMain, thin)
 
 - Manifest: a separate activity, `exported="true"` with one intent filter: `ACTION_SEND`, `CATEGORY_DEFAULT`, `mimeType="text/plain"`; a translucent no-title theme, `excludeFromRecents="true"`, `noHistory="true"`, `taskAffinity=""` (so finishing it returns to the sharing app, not to the learn app's task). `MainActivity`'s filters are unchanged.
-- `onCreate`: anything other than `ACTION_SEND` with `text/plain` → finish. Reads `EXTRA_TEXT` (`getCharSequenceExtra(...)?.toString()`, capped at 100 000 chars before parsing) and `EXTRA_SUBJECT`; ignores `EXTRA_STREAM` and every other extra; `AppGraph.get(applicationContext).shares.submit(...)` in the app scope; shows a `Toast` from `shareToast(result)` (pure: `ShareResult` → a `Strings` constant) and finishes. No UI, no network call on the main thread, no exception text shown.
+- `onCreate`: anything other than `ACTION_SEND` with `text/plain` → finish. Reads `EXTRA_TEXT` (`getCharSequenceExtra(...)?.toString()`, capped at 100 000 chars before parsing) and `EXTRA_SUBJECT`; ignores `EXTRA_STREAM` and every other extra; launches `AppGraph.get(applicationContext).shares.submit(text, subject, onStored = { runOnUiThread { finish() } })` in the **app** scope (not the activity's), so the activity closes as soon as the share is stored and the send continues after it is gone; when `submit` returns, a `Toast` from `shareToast(result)` (pure: `ShareResult` → a `Strings` constant) is shown with the **application** context on the main thread. No UI, no network call on the main thread, no exception text shown.
 - `AppGraph` moves from a private object in `MainActivity.kt` to its own file (`AppGraph.kt`, internal) so both activities share one `AppDependencies`.
 
 **Exposure:** any app on the phone can send text to this activity, as with every share target. The worst it can do is queue URLs: at most 50 waiting, deduped, and each drafted item costs model tokens bounded by the pipeline's per-run and per-day token caps (FR-13). Fetching is SSRF-safe on the backend (SEC-03). Accepted; no per-day share cap (orchestrator decision 2026-12-01).
@@ -64,5 +65,6 @@ Never logs or stores exception text, the token or response bodies (#5b rule); `L
 
 1. **Outbox in meta, flushed on share, at app start and after every successful sync** (follows `SyncEngine.status`), not inside `SyncEngine`.
 2. **First valid URL wins**; `EXTRA_SUBJECT` becomes the note.
-3. **Separate translucent `ShareActivity`**, toast only.
+3. **Separate translucent `ShareActivity`** that closes once the share is stored; the toast comes from the application context when the send ends.
 4. **No daily share cap**; the outbox cap (50) and the pipeline token caps bound abuse.
+5. **`followSyncs` drops the initial status** (`distinctUntilChanged().drop(1)`); start-up sending is one explicit `flush()`.
