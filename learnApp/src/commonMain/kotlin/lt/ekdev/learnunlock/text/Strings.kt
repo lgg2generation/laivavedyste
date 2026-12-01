@@ -144,6 +144,17 @@ object Strings {
     const val imageCloseViewer = "Close"
     const val imageZoomHint = "Pinch or double-tap to zoom."
 
+    const val shareSent = "Sent - it will be drafted into your inbox"
+    const val shareAlreadyQueued = "Already sent earlier"
+    const val shareSavedOffline = "Saved - will send on the next sync"
+    const val shareSavedNoSettings = "Saved - set up the backend in Settings to send it"
+    const val shareSavedUnauthorized = "Saved - the backend did not accept the token"
+    const val shareRejected = "The backend refused this link"
+    const val shareNoLink = "No web link found in what was shared"
+    const val shareQueueFull = "Too many links waiting - sync first"
+    const val sharePending = "Shared links waiting to send:"
+    const val shareRejectedCount = "Shared links refused:"
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -274,5 +285,15 @@ object Strings {
         imageOpenViewer,
         imageCloseViewer,
         imageZoomHint,
+        shareSent,
+        shareAlreadyQueued,
+        shareSavedOffline,
+        shareSavedNoSettings,
+        shareSavedUnauthorized,
+        shareRejected,
+        shareNoLink,
+        shareQueueFull,
+        sharePending,
+        shareRejectedCount,
     )
 }

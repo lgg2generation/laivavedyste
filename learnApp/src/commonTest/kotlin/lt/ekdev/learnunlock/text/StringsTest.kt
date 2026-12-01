@@ -27,6 +27,13 @@ class StringsTest {
     }
 
     @Test
+    fun nfr04_shareStringsAreEnglish() {
+        assertEquals("Sent - it will be drafted into your inbox", Strings.shareSent)
+        assertEquals("No web link found in what was shared", Strings.shareNoLink)
+        assertEquals("Shared links waiting to send:", Strings.sharePending)
+    }
+
+    @Test
     fun nfr04_everyStringIsNonBlankPrintableAscii() {
         assertTrue(Strings.all.isNotEmpty())
         for (s in Strings.all) {
@@ -167,6 +174,16 @@ class StringsTest {
             Strings.imageOpenViewer,
             Strings.imageCloseViewer,
             Strings.imageZoomHint,
+            Strings.shareSent,
+            Strings.shareAlreadyQueued,
+            Strings.shareSavedOffline,
+            Strings.shareSavedNoSettings,
+            Strings.shareSavedUnauthorized,
+            Strings.shareRejected,
+            Strings.shareNoLink,
+            Strings.shareQueueFull,
+            Strings.sharePending,
+            Strings.shareRejectedCount,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }
