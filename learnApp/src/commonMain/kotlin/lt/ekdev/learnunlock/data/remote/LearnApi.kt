@@ -28,6 +28,7 @@ import lt.ekdev.learnunlock.data.local.StoredCard
 import lt.ekdev.learnunlock.data.local.StoredLesson
 import lt.ekdev.learnunlock.data.local.StoredReview
 import lt.ekdev.learnunlock.data.local.StoredTopic
+import lt.ekdev.learnunlock.domain.inbox.InboxEntry
 import lt.ekdev.learnunlock.domain.settings.Credentials
 
 /**
@@ -122,6 +123,27 @@ class LearnApi(engine: HttpClientEngine) {
         },
         read = { r -> r.body<SessionOutDto>().toServerSession() },
     )
+
+    /** `GET /inbox` (FR-22): drafts in the server's order; one unreadable entry makes it [ApiOutcome.BadResponse]. */
+    suspend fun inbox(creds: Credentials): ApiOutcome<List<InboxEntry>> = call(
+        send = { client.get("${creds.url}/inbox") { auth(creds) } },
+        read = { r -> r.body<List<InboxEntryDto>>().map { it.toInboxEntry() } },
+    )
+
+    /** `POST /inbox/{id}/approve`, no body (FR-22). A non-UUID [id] is [ApiOutcome.BadResponse] without a request. */
+    suspend fun approveInbox(creds: Credentials, id: String): ApiOutcome<Unit> = inboxAction(creds, id, "approve")
+
+    /** `POST /inbox/{id}/archive`, no body (FR-22). A non-UUID [id] is [ApiOutcome.BadResponse] without a request. */
+    suspend fun archiveInbox(creds: Credentials, id: String): ApiOutcome<Unit> = inboxAction(creds, id, "archive")
+
+    private suspend fun inboxAction(creds: Credentials, id: String, verb: String): ApiOutcome<Unit> {
+        if (!isCanonicalUuid(id)) return ApiOutcome.BadResponse
+        // The answer's lesson is not read: the sync that follows pulls it.
+        return call(
+            send = { client.post("${creds.url}/inbox/$id/$verb") { auth(creds) } },
+            read = { },
+        )
+    }
 
     private fun HttpRequestBuilder.auth(creds: Credentials) {
         header(HttpHeaders.Authorization, "Bearer ${creds.token}")
