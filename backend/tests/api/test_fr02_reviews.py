@@ -25,7 +25,8 @@ def _lesson(client: TestClient, status: str | None = None) -> str:
     topic = client.post("/topics", json={"slug": "phase-1", "name": "Phase 1", "kind": "phase"})
     assert topic.status_code == 201, topic.text
     lesson = client.post(
-        "/lessons", json={"topic_id": topic.json()["id"], "type": "text", "title": "RAG"}
+        "/lessons",
+        json={"topic_id": topic.json()["id"], "type": "text", "title": "RAG", "body_md": "RAG"},
     )
     assert lesson.status_code == 201, lesson.text
     if status is not None:
@@ -234,7 +235,7 @@ def test_fr02_applied_reviews_are_marked(
 
 @pytest.mark.parametrize("status", ["archived", "inbox"])
 def test_fr02_review_of_a_card_in_an_archived_lesson(client: TestClient, status: str) -> None:
-    card = _card(client, _lesson(client, status if status != "inbox" else None))
+    card = _card(client, _lesson(client, None if status == "inbox" else status))
 
     result = _post(client, _body(card["id"], rating=3))
 
