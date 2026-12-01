@@ -1,0 +1,12 @@
+-- Key/value settings of the local store (FR-10). `session_max_reviews` lives here;
+-- add-app-sync stores its cursor and sync status here too.
+CREATE TABLE meta (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+metaValue:
+SELECT value FROM meta WHERE key = ?;
+
+putMeta:
+INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?);
