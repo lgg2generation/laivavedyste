@@ -7,7 +7,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-daily-session, add-app-store | Spec |
 | FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-scheduling | Spec |
 | FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Spec |
-| FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
+| FR-04 | Cards (recall, MCQ, explain-back; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
 | FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Spec |
 | FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Spec |
 | FR-07 | Anti-gaming: answers under 3 s or blank recall don't count toward the gate or top-ups; multiple choice counts half toward top-ups | blocker | add-daily-gate-blocker | Spec |
