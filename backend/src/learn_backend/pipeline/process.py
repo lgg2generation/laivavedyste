@@ -18,14 +18,24 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal, NoReturn
 
 from sqlalchemy import case, func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from learn_backend.content_quality import draft_errors
-from learn_backend.llm import DataBlock, InvalidOutput, LlmResult, ModelRole, Provider, Usage
+from learn_backend.llm import (
+    DataBlock,
+    InvalidOutput,
+    LlmResult,
+    ModelRole,
+    Provider,
+    ProviderError,
+    ProviderFatal,
+    Usage,
+)
 from learn_backend.llm.calls import record_call
 from learn_backend.models import (
     Card,
@@ -36,6 +46,7 @@ from learn_backend.models import (
     Lesson,
     LessonStatus,
     LessonType,
+    LlmCall,
     Topic,
     TopicKind,
 )
@@ -46,6 +57,7 @@ from learn_backend.pipeline.fetch import Fetched, FetchError
 log = logging.getLogger("learn_backend.pipeline")
 
 KEEP_THRESHOLD = 6
+MAX_ATTEMPTS = 3
 MAX_REASON = 500
 Fetch = Callable[[str], Fetched]
 Purpose = Literal["score", "draft", "repair"]
@@ -72,6 +84,10 @@ class RunReport:
 
 class _ItemDone(Exception):
     """The item reached a final state (or was left for later); move to the next one."""
+
+
+class _BudgetExhausted(Exception):
+    """A token budget is used up: stop calling the model, leave the item as it is."""
 
 
 def _short(text: str) -> str:
@@ -130,6 +146,12 @@ class _Run:
                 self._process(item)
             except _ItemDone:
                 pass
+            except _BudgetExhausted:
+                # Drop any pending change to the item: it stays as it was for the next run.
+                self.session.rollback()
+                self.report.status = "budget"
+                log.info("token budget used up; run stops")
+                break
         return self.report
 
     # Final states
@@ -144,6 +166,17 @@ class _Run:
         elif status == IngestStatus.failed:
             self.report.failed += 1
         log.info("item %s %s", item.id, status.value)
+        raise _ItemDone
+
+    def _transient(self, item: IngestItem, message: str) -> NoReturn:
+        """Leave the status for the next run; the third attempt fails the item."""
+        self.session.rollback()
+        item.attempts += 1
+        item.last_error = _short(message)
+        if item.attempts >= MAX_ATTEMPTS:
+            self._finish(item, IngestStatus.failed, message)
+        self.session.commit()
+        self.report.retried += 1
         raise _ItemDone
 
     # Work
@@ -191,6 +224,8 @@ class _Run:
         return extracted.title, extracted.text[: prompts.MAX_MODEL_TEXT]
 
     def _fetch_failed(self, item: IngestItem, exc: FetchError) -> NoReturn:
+        if exc.transient:
+            self._transient(item, str(exc))
         self._finish(item, IngestStatus.failed, str(exc))
 
     # Model calls
@@ -214,6 +249,7 @@ class _Run:
         schema: dict[str, Any],
         max_tokens: int,
     ) -> LlmResult:
+        self._check_budget()
         role: ModelRole = "score" if purpose == "score" else "draft"
         model = self.provider.model_for(role)
         started = time.monotonic()
@@ -244,8 +280,29 @@ class _Run:
         except InvalidOutput as exc:
             record(exc.usage, "invalid_output", "; ".join(exc.errors[:3]))
             raise
+        except ProviderFatal:
+            record(Usage(0, 0), "error", "ProviderFatal")
+            raise
+        except ProviderError as exc:
+            record(Usage(0, 0), "error", f"ProviderError {exc.status or 'network'}")
+            message = f"provider error {exc.status or 'network'}"
+            if exc.retryable:
+                self._transient(item, message)
+            self._finish(item, IngestStatus.failed, message)
         record(result.usage, "ok", None)
         return result
+
+    def _check_budget(self) -> None:
+        if self.report.tokens >= self.settings.max_tokens_per_run:
+            raise _BudgetExhausted
+        since = self.now - timedelta(hours=24)
+        used = self.session.scalar(
+            select(func.coalesce(func.sum(LlmCall.input_tokens + LlmCall.output_tokens), 0)).where(
+                LlmCall.created_at > since
+            )
+        )
+        if int(used or 0) >= self.settings.max_tokens_per_day:
+            raise _BudgetExhausted
 
     def _score(self, item: IngestItem, title: str | None, text: str) -> None:
         slugs = list(self.session.scalars(select(Topic.slug)))
@@ -272,22 +329,45 @@ class _Run:
 
     def _draft(self, item: IngestItem, title: str | None, text: str) -> None:
         blocks = self._blocks(item, title, text)
+        draft, errors = self._draft_call(
+            item,
+            "draft",
+            system=prompts.draft_system(self.now),
+            blocks=blocks,
+        )
+        if errors:
+            # One repair call: the same data plus our own error messages and, when it
+            # could be read, the previous draft, all as data blocks (SEC-01).
+            repair_blocks = [*blocks, DataBlock("validation_errors", "\n".join(errors))]
+            if draft is not None:
+                repair_blocks.append(DataBlock("previous_draft", previous_draft_text(draft)))
+            draft, errors = self._draft_call(
+                item, "repair", system=prompts.repair_system(self.now), blocks=repair_blocks
+            )
+        if errors or draft is None:
+            self._finish(item, IngestStatus.failed, "draft invalid: " + "; ".join(errors[:3]))
+        try:
+            self._write(item, draft)
+        except SQLAlchemyError as exc:
+            log.warning("item %s: writing the lesson failed (%s)", item.id, type(exc).__name__)
+            self._transient(item, f"write failed: {type(exc).__name__}")
+
+    def _draft_call(
+        self, item: IngestItem, purpose: Purpose, *, system: str, blocks: Sequence[DataBlock]
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """(draft, errors): the draft is None when the reply failed its schema."""
         try:
             result = self._call(
                 item,
-                "draft",
-                system=prompts.draft_system(self.now),
+                purpose,
+                system=system,
                 blocks=blocks,
                 schema=prompts.DRAFT_SCHEMA,
                 max_tokens=prompts.DRAFT_MAX_TOKENS,
             )
-            draft = result.data
-            errors = draft_errors(draft)
         except InvalidOutput as exc:
-            errors = exc.errors
-        if errors:
-            self._finish(item, IngestStatus.failed, "draft invalid: " + "; ".join(errors[:3]))
-        self._write(item, draft)
+            return None, list(exc.errors) or ["reply did not match the draft schema"]
+        return result.data, draft_errors(result.data)
 
     # Write
 
@@ -356,7 +436,11 @@ def run_once(
     settings: PipelineSettings,
     now: datetime,
 ) -> RunReport:
-    """Process up to `settings.max_items_per_run` queued items. See the module docstring."""
+    """Process up to `settings.max_items_per_run` queued items. See the module docstring.
+
+    Raises ProviderFatal (bad or missing key): the run stops and the item being
+    processed is left as it was.
+    """
     return _Run(session, provider, fetch, settings, now).run()
 
 

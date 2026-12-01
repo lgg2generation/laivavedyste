@@ -46,7 +46,11 @@ def page(html: bytes, url: str = "https://example.com/") -> Fetched:
 
 
 class FakeFetch:
-    """Serves pages per URL (or one default page); records every URL asked for."""
+    """Serves pages per URL; records every URL asked for.
+
+    Without `pages` or `default`, every URL gets its own 600-word article (distinct
+    text, so items never count as duplicates of each other).
+    """
 
     def __init__(
         self,
@@ -54,14 +58,16 @@ class FakeFetch:
         default: Fetched | FetchError | None = None,
     ) -> None:
         self.pages = pages or {}
-        self.default = default if default is not None or pages else page(article_html())
+        self.default = default
         self.calls: list[str] = []
 
     def __call__(self, url: str) -> Fetched:
         self.calls.append(url)
         answer = self.pages.get(url, self.default)
         if answer is None:
-            raise AssertionError(f"FakeFetch has no page for {url}")
+            if self.pages:
+                raise AssertionError(f"FakeFetch has no page for {url}")
+            answer = page(article_html(words(300, url) + "</p><p>" + words(300)), url)
         if isinstance(answer, FetchError):
             raise answer
         return answer
