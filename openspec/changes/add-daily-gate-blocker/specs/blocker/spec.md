@@ -86,7 +86,7 @@ Android-only behaviour, checked by hand: the unlocked time runs down only while 
 - **THEN** the time left is 900 000 ms after the five reports, still 900 000 ms an hour later, and 840 000 ms after the last two reports (−5 000 counts as 0, 90 000 as 60 000)
 
 #### Scenario: Out of time locks again until the next top-up
-- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X), today's session is answered right and the lesson read, the controller is refreshed, 60 000 ms are reported 20 times, then practice is opened and each card of the round is answered right, and the controller is refreshed
+- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X, each with a synced review on 2026-11-20), today's session is answered right and the lesson read, the controller is refreshed, 60 000 ms are reported 20 times, then practice is opened and each card of the round is answered right, and the controller is refreshed
 - **THEN** after the usage the state is `OUT_OF_TIME` with 0 ms left and `halvesTowardNext` 0; after the round it is `OPEN` with 1 200 000 ms left
 
 #### Scenario: Usage survives a restart and resets at midnight
@@ -106,11 +106,11 @@ Android-only behaviour, checked by hand: the unlocked time runs down only while 
 - **THEN** it returns p2, p6, p1, p4, p3 in that order; with size 10 it returns p2, p6, p1, p4, p3, p10, p5; and on a store holding only p7, p8 and p9 it returns an empty list
 
 #### Scenario: Practice answers count and leave the daily plan alone
-- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X), today's session is answered right and the lesson read by 06:01Z, practice is opened at 06:05Z and each card of the round is answered right
+- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X, each with a synced review on 2026-11-20), today's session is answered right and the lesson read by 06:01Z, practice is opened at 06:05Z and each card of the round is answered right
 - **THEN** the stored `practice_plan` holds q1, q2, q3, q4, q5 and the stored `session_plan` is unchanged by the round; `queued()` holds five more reviews; after `refresh()` the gate shows 2 400 000 ms left
 
 #### Scenario: Reopening practice gives a fresh pick
-- **WHEN** the standard store also holds cards q1–q7 (state `review`, due 2026-12-05T06:00Z, lesson X), the gate is passed, a practice round is opened and answered right, practice is opened again and answered right, and practice is opened a third time
+- **WHEN** the standard store also holds cards q1–q7 (state `review`, due 2026-12-05T06:00Z, lesson X, each with a synced review on 2026-11-20), the gate is passed, a practice round is opened and answered right, practice is opened again and answered right, and practice is opened a third time
 - **THEN** the first stored `practice_plan` holds q1–q5, the second q6 and q7, and the third opening is complete with `nothingToLearn` true
 
 ### Requirement: FR-07 Anti-gaming

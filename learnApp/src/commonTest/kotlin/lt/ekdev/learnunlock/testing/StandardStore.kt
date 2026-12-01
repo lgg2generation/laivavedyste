@@ -37,7 +37,9 @@ class TestClock(var now: Instant) : Clock {
  * (every card reviewed before today) and the new lesson L; review cards x1, x2 (X) and y1
  * (Y) due 05:00, 05:30 and 05:40 on 2026-12-01; L's cards l1 (recall) and [L2]
  * (multiple choice), both new. [extraQ] adds cards q1..qn (state review, due
- * 2026-12-05T06:00Z, lesson X).
+ * 2026-12-05T06:00Z, lesson X); [standardStore] gives every extra card a review on
+ * 2026-11-20, as a card in state review has (without it SessionBuilder would take lesson X
+ * as today's new lesson).
  */
 object StandardStore {
     val vilnius: TimeZone = TimeZone.of("Europe/Vilnius")
@@ -77,15 +79,18 @@ object StandardStore {
 
     fun extraQ(n: Int): List<StoredCard> = (1..n).map { recall("q$it", "X", reviewFsrs("2026-12-05T06:00:00Z"), 9) }
 
-    val history = listOf("x1", "x2", "y1").map {
+    /** A synced review on 2026-11-20 for each card id (state review means reviewed before). */
+    fun historyOf(ids: List<String>): List<ServerReview> = ids.map {
         ServerReview("h-$it", it, 3, Instant.parse("2026-11-20T06:00:00Z"), 5000, "typed", "a", true, false, "2026-11-20T06:00:01Z")
     }
+
+    val history = historyOf(listOf("x1", "x2", "y1"))
 }
 
 /** A fresh in-memory store with the standard content plus [extra] cards. */
 suspend fun TestScope.standardStore(extra: List<StoredCard> = emptyList()): LocalStore {
     val store = LocalStore(inMemoryDriver(), StandardTestDispatcher(testScheduler))
-    store.replaceContent(StandardStore.topics, StandardStore.lessons, StandardStore.cards + extra, StandardStore.history, maxReviews = 20)
+    store.replaceContent(StandardStore.topics, StandardStore.lessons, StandardStore.cards + extra, StandardStore.history + StandardStore.historyOf(extra.map { it.id }), maxReviews = 20)
     return store
 }
 
