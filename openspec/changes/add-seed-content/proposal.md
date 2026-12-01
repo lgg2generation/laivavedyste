@@ -47,3 +47,5 @@ No new IDs.
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01

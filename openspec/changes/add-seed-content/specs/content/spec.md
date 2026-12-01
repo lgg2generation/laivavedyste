@@ -9,7 +9,7 @@ The repository SHALL hold Phase 1 of the AI Engineer Learning Plan ("LLM fundame
 
 #### Scenario: Volatile facts are dated
 - **WHEN** the Phase 1 content test scans every lesson body, card prompt, answer and explanation in `seed/phase1`
-- **THEN** it passes only if every paragraph (or card) containing a price (`$` followed by a digit), the phrase `per 1M tokens`, or a model-version name, matched case-insensitively (`claude-…-<digit>`, `gpt-<digit>`, `gemini-<digit>`, `llama-<digit>`, `mistral-…-<digit>`) also contains `as of late 2026`; a fixture paragraph `GPT-4o costs $2.50 per 1M tokens.` makes it fail and the same paragraph ending `(as of late 2026)` makes it pass
+- **THEN** it passes only if every paragraph (or card) containing a price (`$` followed by a digit), the phrase `per 1M tokens`, or a model-version name, matched case-insensitively (`claude-…-<digit>`, `gpt-<digit>`, `gemini-<digit>`, `llama-<digit>`, `mistral-…-<digit>`, `o<digit>-mini`, `o<digit>-pro`) also contains `as of late 2026`; a fixture paragraph `GPT-4o costs $2.50 per 1M tokens.` makes it fail and the same paragraph ending `(as of late 2026)` makes it pass
 
 #### Scenario: A malformed card fails with its file and line
 - **WHEN** the validator runs on a fixture folder `<dir>` whose `02-context.md` has an `### mcq` card header on line 31 with no `[x]` option, and a recall card whose `A:` line, on line 40, is empty
@@ -142,7 +142,7 @@ The backend SHALL store lessons of type `text` (Markdown body), `image` (image U
 
 #### Scenario: Move a lesson to another topic
 - **WHEN** `PATCH /lessons/{id}` is sent with the `topic_id` of another existing topic, or with a random UUID as `topic_id`
-- **THEN** the first returns 200 and `GET /lessons?topic_id=<new topic>` includes the lesson; the second returns 422 and `GET /lessons/{id}` still shows the original `topic_id`
+- **THEN** the first returns 200, `GET /lessons?topic_id=<new topic>` includes the lesson and its `position` is unchanged; the second returns 422 and `GET /lessons/{id}` still shows the original `topic_id`
 
 #### Scenario: List lessons by topic
 - **WHEN** topic A has two lessons and topic B has one, and `GET /lessons?topic_id=<A>` is called
