@@ -25,9 +25,7 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew :composeApp:assembleDebug 2>&1 | tee build.log || {
-            echo "::group::Compiler errors"
-            grep -E "^e: |^w: .*error|error:" build.log | head -80 || true
-            echo "::endgroup::"
+            python3 -I scripts/gradle_annotations.py build.log
             exit 1
           }
 
