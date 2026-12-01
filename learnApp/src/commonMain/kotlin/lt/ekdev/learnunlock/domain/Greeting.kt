@@ -1,6 +1,6 @@
 package lt.ekdev.learnunlock.domain
 
-import lt.ekdev.learnunlock.ui.Strings
+import lt.ekdev.learnunlock.text.Strings
 
 /**
  * The home screen greeting for a local [hour] (0..23): morning 5..11,

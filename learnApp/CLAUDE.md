@@ -8,14 +8,15 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
 - `src/commonMain/kotlin/lt/ekdev/learnunlock/`
   - `App.kt` — shared entry point (`MainActivity` on Android, `MainViewController` on iOS).
   - `domain/` — plain Kotlin decisions, no Compose or Android imports, tested in `commonTest`.
-  - `ui/` — Compose screens; `ui/Strings.kt` holds every UI string; `ui/theme/` the Material 3 light/dark theme.
+  - `text/Strings.kt` — every UI string (plain Kotlin, so `domain/` can use it without importing `ui/`); list each new string in `Strings.all` too.
+  - `ui/` — Compose screens; `ui/theme/` the Material 3 light/dark theme.
 - `src/commonTest/kotlin/` — `kotlin.test`, run on the JVM with `./gradlew :learnApp:testDebugUnitTest`. Name tests after the requirement: `fun nfr04_morningGreeting()`.
 - `src/androidMain/` — thin Android glue: `MainActivity`, manifest, resources.
 - `src/iosMain/` — `MainViewController`.
 
 ## Conventions
 
-- **English UI, one place (NFR-04):** every string shown in Compose comes from `ui/Strings.kt`. Never `Text("...")` with a literal under `ui/`; CI fails the build on it. The only Android resource string is the launcher label `app_name` in `res/values/strings.xml`.
+- **English UI, one place (NFR-04):** every string shown in Compose comes from `text/Strings.kt`. Never a string literal in a `Text(...)` call or a `contentDescription = "..."` anywhere in `commonMain`; CI (`scripts/check_ui_literals.py`) fails the build on it, and on a `Strings` entry missing from `Strings.all`. The only Android resource string is the launcher label `app_name` in `res/values/strings.xml`.
 - Dates and times use `kotlinx-datetime` with the device time zone (`TimeZone.currentSystemDefault()`).
 - Decisions live in `domain/` and get `commonTest` tests; Android classes stay thin.
 - Touch targets ≥ 48 dp; every screen must work in dark mode.

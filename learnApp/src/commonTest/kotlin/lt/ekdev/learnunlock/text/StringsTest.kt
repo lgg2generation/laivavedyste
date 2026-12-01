@@ -1,4 +1,4 @@
-package lt.ekdev.learnunlock.ui
+package lt.ekdev.learnunlock.text
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

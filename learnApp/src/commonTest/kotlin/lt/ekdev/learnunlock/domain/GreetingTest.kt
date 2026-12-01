@@ -3,7 +3,7 @@ package lt.ekdev.learnunlock.domain
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import lt.ekdev.learnunlock.ui.Strings
+import lt.ekdev.learnunlock.text.Strings
 
 class GreetingTest {
 

@@ -12,8 +12,12 @@ The Learn to Unlock app SHALL show its user interface in English. Every string s
 - **THEN** the app title is "Learn to Unlock", the card title is "Today's session", and every string in `Strings` is non-blank printable ASCII
 
 #### Scenario: No hard-coded UI text
-- **WHEN** the CI job scans `learnApp/src/commonMain/kotlin/lt/ekdev/learnunlock/ui/`
-- **THEN** it finds no `Text("` call with a string literal, otherwise the job fails
+- **WHEN** the CI job runs `scripts/check_ui_literals.py` over `learnApp/src/commonMain/kotlin/`, ignoring comments
+- **THEN** it finds no `Text(...)` call with a string literal as a positional argument or as `text = "..."` (across lines, in any argument position) and no `contentDescription = "..."` literal, otherwise the job fails; the job also fails if the scanned folder does not exist
+
+#### Scenario: Strings list is complete
+- **WHEN** the CI job compares the strings declared in `text/Strings.kt` with `Strings.all`
+- **THEN** they name exactly the same entries, otherwise the job fails
 
 #### Scenario: Morning greeting
 - **WHEN** `greetingFor` is called with an hour in 5..11

@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import lt.ekdev.learnunlock.text.Strings
 
 /** Home screen: app title, time-of-day [greeting] and today's session card (placeholder). */
 @Composable

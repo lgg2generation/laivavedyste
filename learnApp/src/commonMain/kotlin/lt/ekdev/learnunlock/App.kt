@@ -12,7 +12,8 @@ import lt.ekdev.learnunlock.ui.theme.LearnTheme
 /** Shared entry point for Android and iOS. */
 @Composable
 fun App() {
-    // Hour in the device time zone, read once per composition entry.
+    // Hour in the device time zone, read once and not refreshed while the app stays open;
+    // fine for this placeholder until the session screen (add-session-screen) replaces it.
     val hour = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).hour }
     LearnTheme {
         HomeScreen(greeting = greetingFor(hour))

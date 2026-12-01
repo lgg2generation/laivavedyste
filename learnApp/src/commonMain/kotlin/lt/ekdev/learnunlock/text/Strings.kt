@@ -1,4 +1,4 @@
-package lt.ekdev.learnunlock.ui
+package lt.ekdev.learnunlock.text
 
 /**
  * Every string shown in the Compose UI, in English (NFR-04).
