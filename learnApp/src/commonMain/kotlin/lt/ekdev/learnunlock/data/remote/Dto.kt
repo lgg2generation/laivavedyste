@@ -184,3 +184,25 @@ fun LessonOutDto.toStoredLesson() = StoredLesson(
 )
 
 fun SessionOutDto.toServerSession() = ServerSession(reviewsDueTotal, reviewsDoneToday, maxReviews)
+
+/** `POST /grades` body (FR-24): exactly these four fields. */
+@Serializable
+data class GradeRequestDto(
+    @SerialName("review_id") val reviewId: String,
+    @SerialName("card_id") val cardId: String,
+    @SerialName("answer_text") val answerText: String,
+    @SerialName("answer_mode") val answerMode: String,
+)
+
+/** `POST /grades` and `GET /grades/{review_id}` answer (FR-24); `status` is pending, grading, done or failed. */
+@Serializable
+data class GradeDto(
+    @SerialName("review_id") val reviewId: String,
+    @SerialName("card_id") val cardId: String,
+    val status: String,
+    val score: Int? = null,
+    @SerialName("suggested_rating") val suggestedRating: Int? = null,
+    @SerialName("missing_points") val missingPoints: List<String>? = null,
+    val feedback: String? = null,
+    val error: String? = null,
+)

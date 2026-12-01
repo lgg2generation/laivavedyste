@@ -123,6 +123,24 @@ class LearnApi(engine: HttpClientEngine) {
         read = { r -> r.body<SessionOutDto>().toServerSession() },
     )
 
+    /** `POST /grades` (FR-24): asks the backend to grade an explain-back answer; 202 new, 200 replay. */
+    suspend fun postGrade(creds: Credentials, request: GradeRequestDto): ApiOutcome<GradeDto> = call(
+        send = {
+            client.post("${creds.url}/grades") {
+                auth(creds)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        },
+        read = { r -> r.body<GradeDto>() },
+    )
+
+    /** `GET /grades/{review_id}` (FR-24). */
+    suspend fun getGrade(creds: Credentials, reviewId: String): ApiOutcome<GradeDto> = call(
+        send = { client.get("${creds.url}/grades/$reviewId") { auth(creds) } },
+        read = { r -> r.body<GradeDto>() },
+    )
+
     private fun HttpRequestBuilder.auth(creds: Credentials) {
         header(HttpHeaders.Authorization, "Bearer ${creds.token}")
     }
