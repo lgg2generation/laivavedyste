@@ -211,3 +211,37 @@ jobs:
 
       - name: Lint
         run: uv run ruff check --output-format=github
+
+      - name: Image (no env file inside)
+        run: |
+          echo SECRET_MARKER=1 > .env
+          rc=0
+          ../scripts/annotated.sh "docker build" docker build -t learn-backend . || rc=$?
+          if [ "$rc" -eq 0 ]; then
+            ../scripts/annotated.sh "Image carries an env file or SECRET_MARKER" \
+              docker run --rm learn-backend sh -c \
+              '! grep -rqs SECRET_MARKER /app && ! find / -xdev -name .env 2>/dev/null | grep -q .' \
+              || rc=$?
+          fi
+          rm -f .env
+          exit "$rc"
+
+      - name: Compose binding
+        env:
+          TAILSCALE_IP: 100.100.100.100
+          POSTGRES_PASSWORD: x
+        run: |
+          ../scripts/annotated.sh "docker compose config" \
+            sh -c 'docker compose config --format json > compose.json'
+          ../scripts/annotated.sh "Compose binding (NFR-03)" \
+            sh -c 'python3 ../scripts/check_compose_binding.py < compose.json'
+          if env -u TAILSCALE_IP docker compose config > /dev/null 2> compose-err.txt; then
+            echo "::error title=Compose without TAILSCALE_IP::docker compose config succeeded without TAILSCALE_IP"
+            exit 1
+          fi
+          cat compose-err.txt
+          if ! grep -q TAILSCALE_IP compose-err.txt; then
+            python3 ../scripts/junit_annotations.py --log compose-err.txt \
+              --title "Compose error does not name TAILSCALE_IP" || true
+            exit 1
+          fi

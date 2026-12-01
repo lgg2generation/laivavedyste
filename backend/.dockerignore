@@ -1,0 +1,15 @@
+# Never ship secrets or local state in the image (SEC-02).
+.env
+.env.*
+**/.env
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+tests
+junit.xml
+pytest.log
+compose.json
+compose-err.txt
+Dockerfile
+docker-compose.yml

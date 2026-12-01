@@ -27,7 +27,9 @@ class EscapingTest(unittest.TestCase):
 
 class AnnotationsTest(unittest.TestCase):
     def setUp(self):
-        self.lines = ja.annotations((FIXTURES / "junit_failures.xml").read_text(), prefix="backend/")
+        self.lines = ja.annotations(
+            (FIXTURES / "junit_failures.xml").read_text(), prefix="backend/"
+        )
 
     def test_one_line_per_failed_or_errored_case(self):
         self.assertEqual(len(self.lines), 3)

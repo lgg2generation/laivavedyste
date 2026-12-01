@@ -1,0 +1,35 @@
+# Learn to Unlock backend on the mini PC. Copy .env.example to .env, then:
+#   docker compose up -d --build
+# The API is published only on the Tailscale address; Postgres is not published (NFR-03).
+# Every secret comes from backend/.env (SEC-02).
+name: learn-backend
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: learn
+      POSTGRES_DB: learn
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U learn -d learn"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    image: learn-backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://learn:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}@db:5432/learn
+      API_TOKENS: ${API_TOKENS:?set API_TOKENS in backend/.env}
+    ports:
+      - "${TAILSCALE_IP:?set TAILSCALE_IP in backend/.env}:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
