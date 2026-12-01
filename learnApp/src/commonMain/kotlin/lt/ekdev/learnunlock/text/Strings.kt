@@ -117,6 +117,33 @@ object Strings {
     const val practiceNothingLeft = "Nothing left to practise today."
     const val redoNothingLeft = "Every card of today's session has a real answer."
 
+    const val videoWatchedPercent = "Watched of the clip (80% needed):"
+    const val videoWatchedDone = "Watched. The cards are next."
+    const val videoMarkWatched = "I've watched it - start the cards"
+    const val videoUnavailable = "This video can't play here."
+    const val videoUnavailableReasonBadUrl = "The lesson's link is not a YouTube video."
+    const val videoUnavailableReasonBadClip = "The lesson's clip times do not fit the video."
+    const val videoUnavailableReasonTimeout = "The player did not load within 30 seconds."
+    const val videoUnavailableReasonOffline = "The video could not load. Check the connection."
+    const val videoUnavailableReasonBadRequest = "YouTube did not accept the request."
+    const val videoUnavailableReasonPlayerError = "The player stopped with an error."
+    const val videoUnavailableReasonNotFound = "The video was removed or is private."
+    const val videoUnavailableReasonEmbedBlocked = "The video's owner does not allow playing it in other apps."
+    const val videoUnavailableReasonNotSupported = "Videos play only in the Android app for now."
+    const val videoContinueWithout = "Continue without watching"
+    const val videoTooSmall = "The screen is too small for the player."
+    const val imageNotLoaded = "Image not loaded:"
+    const val imageUnavailableOffline = "Image unavailable offline."
+    const val imageFailedBlocked = "The image address is not allowed."
+    const val imageFailedStatus = "The image host answered with an error."
+    const val imageFailedNotImage = "The file is not a supported image."
+    const val imageFailedTooLarge = "The image is larger than 10 MB."
+    const val imageFailedRedirects = "The image address redirects too often."
+    const val imageLoading = "Loading image..."
+    const val imageOpenViewer = "Open the image full screen"
+    const val imageCloseViewer = "Close"
+    const val imageZoomHint = "Pinch or double-tap to zoom."
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -221,5 +248,31 @@ object Strings {
         redoTitle,
         practiceNothingLeft,
         redoNothingLeft,
+        videoWatchedPercent,
+        videoWatchedDone,
+        videoMarkWatched,
+        videoUnavailable,
+        videoUnavailableReasonBadUrl,
+        videoUnavailableReasonBadClip,
+        videoUnavailableReasonTimeout,
+        videoUnavailableReasonOffline,
+        videoUnavailableReasonBadRequest,
+        videoUnavailableReasonPlayerError,
+        videoUnavailableReasonNotFound,
+        videoUnavailableReasonEmbedBlocked,
+        videoUnavailableReasonNotSupported,
+        videoContinueWithout,
+        videoTooSmall,
+        imageNotLoaded,
+        imageUnavailableOffline,
+        imageFailedBlocked,
+        imageFailedStatus,
+        imageFailedNotImage,
+        imageFailedTooLarge,
+        imageFailedRedirects,
+        imageLoading,
+        imageOpenViewer,
+        imageCloseViewer,
+        imageZoomHint,
     )
 }

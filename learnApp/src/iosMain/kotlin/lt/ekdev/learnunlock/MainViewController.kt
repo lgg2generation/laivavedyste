@@ -16,6 +16,7 @@ private val deps: AppDependencies by lazy {
         driver = DriverFactory().create(),
         credentials = PlatformCredentialStore(),
         httpEngine = Darwin.create(),
+        imageEngine = Darwin.create(),
         dbDispatcher = Dispatchers.Default,
         // The engine catches its own failures; this keeps anything left from crashing the app.
         // It logs nothing: an exception's text may hold the backend URL.

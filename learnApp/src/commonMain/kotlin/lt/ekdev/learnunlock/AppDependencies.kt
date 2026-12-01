@@ -14,6 +14,9 @@ import lt.ekdev.learnunlock.blocker.GateController
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.settings.CredentialStore
+import lt.ekdev.learnunlock.media.DefaultLessonImageLoader
+import lt.ekdev.learnunlock.media.ImageFetcher
+import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
 import lt.ekdev.learnunlock.sync.SyncEngine
@@ -29,19 +32,23 @@ class AppDependencies(
     val redo: SessionController,
     val gate: GateController,
     val focusGate: FocusGate,
+    /** Image lessons' pictures (FR-23), on their own HTTP engine. */
+    val imageLoader: LessonImageLoader,
 ) {
     companion object {
         /**
          * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler) and
          * must run on the main thread: the [GateController] and the session controllers keep
          * plain fields and are called from the UI and the Android blocker on that thread.
-         * [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
+         * [imageEngine] is a separate engine instance from [httpEngine]: image hosts never share
+         * the backend client (FR-23). [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
          * the first gate refresh (FR-05).
          */
         fun create(
             driver: SqlDriver,
             credentials: CredentialStore,
             httpEngine: HttpClientEngine,
+            imageEngine: HttpClientEngine,
             dbDispatcher: CoroutineDispatcher,
             scope: CoroutineScope,
             focusGate: FocusGate,
@@ -94,7 +101,8 @@ class AppDependencies(
             scope.launch {
                 engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
-            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate)
+            val imageLoader = DefaultLessonImageLoader(ImageFetcher(imageEngine))
+            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader)
         }
     }
 }

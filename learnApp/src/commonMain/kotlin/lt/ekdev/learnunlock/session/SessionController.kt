@@ -13,11 +13,21 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import lt.ekdev.learnunlock.data.local.LocalStore
+import lt.ekdev.learnunlock.data.local.StoredLesson
+import lt.ekdev.learnunlock.domain.media.ImagePolicy
+import lt.ekdev.learnunlock.domain.media.LessonMedia
+import lt.ekdev.learnunlock.domain.media.UnavailableReason
+import lt.ekdev.learnunlock.domain.media.VideoWatch
+import lt.ekdev.learnunlock.domain.media.WatchProgress
+import lt.ekdev.learnunlock.domain.media.YouTubeClip
+import lt.ekdev.learnunlock.domain.media.parsePlayerSample
+import lt.ekdev.learnunlock.domain.media.youTubePlayerHtml
 import lt.ekdev.learnunlock.domain.session.CardInfo
 import lt.ekdev.learnunlock.domain.session.CardKind
 import lt.ekdev.learnunlock.domain.session.CardStep
 import lt.ekdev.learnunlock.domain.session.LessonInfo
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
+import lt.ekdev.learnunlock.domain.session.LessonType
 import lt.ekdev.learnunlock.domain.session.NextItem
 import lt.ekdev.learnunlock.domain.session.Phase
 import lt.ekdev.learnunlock.domain.session.PracticePicker
@@ -46,6 +56,16 @@ sealed interface SessionAction {
     data object ShowLesson : SessionAction
     data object CloseLesson : SessionAction
     data object LessonRead : SessionAction
+
+    /** The raw `window.luSample()` result of the video lesson on screen (FR-16); parsed here. */
+    data class VideoSample(val raw: String?) : SessionAction
+    data class VideoUnavailable(val reason: UnavailableReason) : SessionAction
+
+    /** The session screen goes away (Home or the activity stopping). */
+    data object LeaveScreen : SessionAction
+
+    /** The player fits the screen again after [UnavailableReason.TOO_SMALL]. */
+    data object VideoFits : SessionAction
 }
 
 /** The session screen's progress header (design §5). */
@@ -184,6 +204,11 @@ class SessionController(
             }
             SessionAction.CloseLesson -> SessionEvent.CloseLesson(now)
             SessionAction.LessonRead -> SessionEvent.LessonRead(now)
+            // Anything that is not a valid sample is ignored (FR-16).
+            is SessionAction.VideoSample -> SessionEvent.VideoSample(parsePlayerSample(action.raw) ?: return)
+            is SessionAction.VideoUnavailable -> SessionEvent.VideoUnavailable(action.reason)
+            SessionAction.LeaveScreen -> SessionEvent.LeaveScreen
+            SessionAction.VideoFits -> SessionEvent.VideoFits
         }
         dispatch(event)
     }
@@ -203,6 +228,8 @@ class SessionController(
                     store.putMeta(key, plan.copy(lessonReadAtMs = effect.at.toEpochMilliseconds()).encode())
                 }
             }
+            is SessionEffect.SaveWatch ->
+                store.putMeta(WatchProgress.metaKey(effect.lessonId), effect.progress.encode())
             SessionEffect.RequestNext -> showNext(clock.now(), keepCurrent = false)
         }
     }
@@ -321,7 +348,22 @@ class SessionController(
     }
 
     private suspend fun lessonInfo(id: String): LessonInfo? =
-        store.lesson(id)?.let { LessonInfo(it.id, it.title, it.type, it.bodyMd, it.mediaUrl) }
+        store.lesson(id)?.let { LessonInfo(it.id, it.title, it.type, it.bodyMd, it.mediaUrl, mediaOf(it)) }
+
+    // A youtube lesson starts from its stored watched spans (anything undecodable: nothing
+    // watched); an image lesson loads only under ImagePolicy (FR-16, FR-23).
+    private suspend fun mediaOf(lesson: StoredLesson): LessonMedia = when (lesson.type) {
+        LessonType.YOUTUBE -> {
+            val clip = YouTubeClip.from(lesson.mediaUrl, lesson.videoStartS, lesson.videoEndS)
+            val progress = WatchProgress.decode(store.metaValue(WatchProgress.metaKey(lesson.id))) ?: WatchProgress()
+            val badClip = clip != null && youTubePlayerHtml(clip) == null
+            LessonMedia.Video(
+                VideoWatch(clip, progress).let { if (badClip) it.copy(unavailable = UnavailableReason.BAD_CLIP) else it },
+            )
+        }
+        LessonType.IMAGE -> LessonMedia.Image(lesson.mediaUrl, ImagePolicy.mayLoad(lesson.type, lesson.status, lesson.mediaUrl))
+        else -> LessonMedia.None
+    }
 
     // On reopen: keep what is on screen when it is still the next thing (or an answered card
     // or detour waiting for Edgar's Continue/close). Never a card waiting for its write.

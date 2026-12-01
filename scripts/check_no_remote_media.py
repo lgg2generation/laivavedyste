@@ -9,6 +9,12 @@ included. Lesson Markdown is
 untrusted; images and web content are shown as text until a change (#8)
 deliberately adds a viewer outside ``commonMain`` or changes this guard.
 
+FR-23 (``add-rich-media``): image lessons load their picture through
+``ImageFetcher`` / ``LessonImageLoader``; a file under ``ui/markdown/`` or
+``domain/markdown/`` that mentions ``ImageFetcher``, ``LessonImageLoader``,
+``LessonImageView``, ``decodeImage``, ``imageLoader`` or ``ImageLoad`` fails too, so Markdown can never reach
+the image loader.
+
 Usage: check_no_remote_media.py [src_dir]   (default learnApp/src/commonMain)
 Prints ``::error`` annotations and exits 1 on any finding or a missing folder.
 """
@@ -29,6 +35,30 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("asyncPainterResource", re.compile(r"asyncPainterResource")),
     ("decodeToImageBitmap", re.compile(r"decodeToImageBitmap")),
 ]
+
+
+_LOADER_WORDS: list[tuple[str, re.Pattern[str]]] = [
+    (word, re.compile(rf"(?<![A-Za-z0-9_]){word}(?![A-Za-z0-9_])"))
+    for word in ("ImageFetcher", "LessonImageLoader", "LessonImageView", "decodeImage", "imageLoader", "ImageLoad")
+]
+
+_MARKDOWN_DIRS = (("ui", "markdown"), ("domain", "markdown"))
+
+
+def is_markdown_path(path: pathlib.Path) -> bool:
+    """Whether ``path`` lies in a ``ui/markdown`` or ``domain/markdown`` folder."""
+    parts = path.parts
+    return any(parts[i : i + 2] == pair for pair in _MARKDOWN_DIRS for i in range(len(parts) - 1))
+
+
+def find_loader_words(source: str) -> list[tuple[int, str]]:
+    """Return ``(line, word)`` for each image-loader word on each line, sorted."""
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(source.splitlines(), start=1):
+        for word, pattern in _LOADER_WORDS:
+            if pattern.search(line):
+                found.append((number, word))
+    return sorted(found)
 
 
 def find_media(source: str) -> list[tuple[int, str]]:
@@ -58,6 +88,13 @@ def main(argv: list[str]) -> int:
                 "loaded remotely (FR-18)"
             )
             status = 1
+        if is_markdown_path(path.relative_to(src)):
+            for line, word in find_loader_words(text):
+                print(
+                    f"::error file={path},line={line}::{word} in Markdown code: Markdown must never reach "
+                    "the image lesson loader (FR-23)"
+                )
+                status = 1
     if status == 0:
         print(f"OK: no remote image loader or web view under {src}")
     return status
