@@ -15,7 +15,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Spec |
 | FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
 | FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Spec |
-| FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-share-intent | Proposed |
+| FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-share-intent | Spec |
 | FR-13 | News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Spec |
 | FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Spec |
 | FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | app | add-explain-it-back | Proposed |
