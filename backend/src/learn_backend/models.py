@@ -341,9 +341,7 @@ class LlmCall(Base):
 
     __tablename__ = "llm_calls"
     __table_args__ = (
-        CheckConstraint(
-            "purpose IN ('score', 'draft', 'repair', 'grade')", name="purpose_known"
-        ),
+        CheckConstraint("purpose IN ('score', 'draft', 'repair', 'grade')", name="purpose_known"),
         CheckConstraint("outcome IN ('ok', 'invalid_output', 'error')", name="outcome_known"),
         CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
         CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
@@ -379,9 +377,7 @@ class Grade(Base):
         CheckConstraint("char_length(answer_text) BETWEEN 1 AND 4000", name="answer_text_length"),
         CheckConstraint("source IN ('live', 'late')", name="source_known"),
         CheckConstraint("answer_mode IN ('typed', 'spoken')", name="answer_mode_known"),
-        CheckConstraint(
-            "status IN ('pending', 'grading', 'done', 'failed')", name="status_known"
-        ),
+        CheckConstraint("status IN ('pending', 'grading', 'done', 'failed')", name="status_known"),
         CheckConstraint("score BETWEEN 0 AND 3", name="score_range"),
         CheckConstraint(
             "error IN ('invalid_output', 'provider_error', 'budget')", name="error_known"
