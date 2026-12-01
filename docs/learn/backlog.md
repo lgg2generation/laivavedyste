@@ -4,7 +4,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 
 | # | Change | Builds | Depends on | Status |
 |---|---|---|---|---|
-| 1 | `add-learn-app-shell` | New `learnApp` KMP module, English home screen, CI job that builds its APK and reports errors as annotations | — | In progress |
+| 1 | `add-learn-app-shell` | New `learnApp` KMP module, English home screen, CI job that builds its APK and reports errors as annotations | — | Done |
 | 2 | `add-backend-core` | FastAPI + Postgres + Alembic in Docker; topics, lessons, cards, reviews; CRUD; bearer token; CI job | — | Todo |
 | 3 | `add-fsrs-sessions` | FSRS scheduling + `GET /session/today` + `POST /reviews` | 2 | Todo |
 | 4 | `add-seed-content` | Phase 1 lessons and cards as JSON + import command | 2 | Todo |
