@@ -192,6 +192,7 @@ jobs:
         run: >-
           ../annotated.sh "Script tests" python3 -m unittest -v
           test_junit_annotations test_check_compose_binding test_check_no_provider_keys
+          test_check_llm_boundary
 
       - name: Seed content
         # Stdlib only, so content errors show up even when dependencies fail (FR-17).
@@ -268,3 +269,6 @@ jobs:
 
       - name: Provider keys (NFR-02)
         run: ../scripts/annotated.sh "Provider keys (NFR-02)" python3 ../scripts/check_no_provider_keys.py ..
+
+      - name: LLM boundary (NFR-01)
+        run: ../scripts/annotated.sh "LLM boundary (NFR-01)" python3 ../scripts/check_llm_boundary.py ..
