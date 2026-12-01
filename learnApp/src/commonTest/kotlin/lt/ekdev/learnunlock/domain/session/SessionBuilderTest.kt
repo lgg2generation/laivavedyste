@@ -402,4 +402,55 @@ class SessionBuilderTest {
         assertEquals(0, s.reviewsDoneToday)
         assertNull(s.newLesson)
     }
+
+    @Test
+    fun fr01_appIdTiesFollowUnsignedUuidOrder() {
+        // 0x80… sorts after 0x7f… in Postgres/Python (unsigned bytes); a signed compare would flip them.
+        val high = "80000000-0000-4000-8000-000000000000"
+        val low = "7fffffff-ffff-4fff-bfff-ffffffffffff"
+        val created = Instant.parse("2026-11-01T00:00:00Z")
+        val due = Instant.parse("2026-11-30T09:00:00Z")
+        val reviewedAt = Instant.parse("2026-11-22T09:00:00Z")
+        val snapshot = SessionSnapshot(
+            topics = listOf(SnapshotTopic("t", 0)),
+            lessons = listOf(
+                SnapshotLesson("old", "t", "active", 0, created),
+                SnapshotLesson(high, "t", "active", 1, created),
+                SnapshotLesson(low, "t", "active", 1, created),
+            ),
+            cards = listOf(
+                SnapshotCard(high, "old", CardState.REVIEW, due, created),
+                SnapshotCard(low, "old", CardState.REVIEW, due, created),
+                SnapshotCard("c-high", high, CardState.NEW, created, created),
+                SnapshotCard("c-low", low, CardState.NEW, created, created),
+            ),
+            reviews = listOf(
+                SnapshotReview("r1", high, reviewedAt, SyncState.SYNCED),
+                SnapshotReview("r2", low, reviewedAt, SyncState.QUEUED),
+            ),
+        )
+
+        val s = SessionBuilder.build(snapshot, now, vilnius, 20)
+
+        assertEquals(listOf(low, high), s.reviews)
+        assertEquals(low, s.newLesson?.lessonId)
+    }
+
+    @Test
+    fun fr01_reviewsInInactiveLessonsCountTowardsDoneToday() = runTest {
+        val content = content()
+        val lessonId = content.lesson()
+        for (id in content.cards(lessonId, 2)) {
+            content.review(id, Fsrs.EASY, Instant.parse("2026-11-12T09:00:00Z"))
+            content.review(id, Fsrs.EASY, today)
+        }
+        content.setStatus(lessonId, "archived")
+        val due = content.dueCards(25)
+
+        val s = content.session()
+
+        assertEquals(2, s.reviewsDoneToday)
+        assertEquals(due.take(18), s.reviews)
+        assertEquals(25, s.reviewsDueTotal)
+    }
 }

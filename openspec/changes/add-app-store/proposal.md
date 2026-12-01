@@ -39,6 +39,7 @@ Backlog #1 `add-learn-app-shell` (Done), #3 `add-fsrs-scheduling` (`fsrs_cases.j
 ## Changes during implementation
 
 - FR-01 delta: scenario "Lesson stays new until every card has a review" carries the wording `add-daily-session` changed during its implementation (the card is rated Easy yesterday through `POST /reviews`, so due in 7 days, not 5). The landing diff against the archived FR-01 is still due (task 7).
+- FR-01 delta (orchestrator, from #3b's code review): id ties are unsigned UUID byte order (lowercase string compare), and reviews of cards in `inbox`/`archived` lessons count toward `reviews_done_today`; two app scenarios added ("App breaks id ties like the backend", "App counts reviews in inactive lessons"). The builder already behaved so; the tests pin it.
 - `LocalStore.replaceContent(..., maxReviews: Int?, extraMeta)`: a null limit keeps the stored one (the "App limit comes from the local store" scenario needs content without a stored limit); the meta map is named `extraMeta`.
 - The queue type is `StoredReview` (one type for every review row, with `syncState`, `localSeq`, `rejectReason`), not a separate `QueuedReview`; `LocalStore` also has `review(id)`, `card(id)` and `topics()` readers.
 
