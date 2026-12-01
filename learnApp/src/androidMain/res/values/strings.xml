@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher label only; every Compose UI string lives in ui/Strings.kt (NFR-04). -->
+    <string name="app_name">Learn to Unlock</string>
+</resources>

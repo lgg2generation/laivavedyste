@@ -28,3 +28,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Laivavedys"
 include(":composeApp")
+include(":learnApp")

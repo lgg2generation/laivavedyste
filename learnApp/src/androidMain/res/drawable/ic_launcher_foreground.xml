@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Open padlock: shackle and body with a keyhole. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,50v-10a12,12 0 0,1 24,0v2h-6v-2a6,6 0 0,0 -12,0v10z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M36,50h36v26h-36z" />
+    <path
+        android:fillColor="#2E5E4E"
+        android:pathData="M54,58a4,4 0 1,0 0.1,0zM52,62h4v8h-4z" />
+</vector>
