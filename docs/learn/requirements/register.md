@@ -25,7 +25,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Planned |
 | NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Planned |
 | NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Planned |
-| NFR-04 | App UI in English | app | add-learn-app-shell | Planned |
+| NFR-04 | App UI in English | app | add-learn-app-shell | Proposed |
 | NFR-05 | CI reports Kotlin compile errors, failing tests and Gradle failures as `::error` annotations with workspace-relative paths | app | add-learn-app-shell | Proposed |
 | SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Planned |
 | SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Planned |

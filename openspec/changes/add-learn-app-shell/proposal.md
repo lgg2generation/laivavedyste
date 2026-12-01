@@ -12,7 +12,7 @@ Every later app change (sync, session screen, blocker) needs a place to live and
 - `domain/Greeting.kt`: a plain-Kotlin function returning the `Strings` greeting for the local hour (kotlinx-datetime supplies the hour in the device time zone). First `commonTest` tests with `kotlin.test`.
 - `learnApp/CLAUDE.md` with the module's conventions (including: the committed keystore is debug-only; a release keystore must never be committed).
 - `gradle/libs.versions.toml`: new entries for `kotlinx-datetime` and `kotlin-test` (shared with Laivavedys; additions only).
-- CI job **Learn app APK** in `.github/workflows/build.yml`: `./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug`, fails if any `Text("` call with a literal appears under `ui/`, checks the APK's package and label with `aapt2` (from `$ANDROID_HOME/build-tools/<ver>/`), uploads artifact `learn-unlock-debug-apk`. On failure, `scripts/gradle_annotations.py` turns Kotlin compiler errors, failing tests and Gradle's "What went wrong" into `::error` annotations (workspace prefix stripped). The existing Laivavedys Android job uses the same script for its annotations; the macOS job gains one step compiling `:learnApp:compileKotlinIosSimulatorArm64`; Laivavedys's own steps are unchanged.
+- CI job **Learn app APK** in `.github/workflows/build.yml`: `./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug`, fails if any `Text(` call with a string literal (regex `Text\(\s*(text\s*=\s*)?"`) appears under `ui/`, checks the APK's package and label with `aapt2` (from `$ANDROID_HOME/build-tools/<ver>/`), uploads artifact `learn-unlock-debug-apk`. On failure, `scripts/gradle_annotations.py` turns Kotlin compiler errors, failing tests and Gradle's "What went wrong" into `::error` annotations (workspace prefix stripped). The existing Laivavedys Android job uses the same script for its annotations; the macOS job gains one step compiling `:learnApp:compileKotlinIosSimulatorArm64`; Laivavedys's own steps are unchanged.
 
 ## Requirement IDs
 
@@ -23,7 +23,7 @@ Every later app change (sync, session screen, blocker) needs a place to live and
 
 - `lt.ekdev.learnunlock.domain.greetingFor(hour: Int): String` — pure function returning a `Strings` value, `commonTest`.
 - `lt.ekdev.learnunlock.ui.Strings` — object holding every Compose UI string, `commonTest`.
-- The `ui/` source folder — CI grep for literal `Text("` calls.
+- The `ui/` source folder — CI grep (regex `Text\(\s*(text\s*=\s*)?"`) for literal `Text(` calls.
 - The built debug APK — package name and application label read with `aapt2 dump badging` in the CI job.
 - `scripts/gradle_annotations.py` — `annotations(log: str, workspace: str) -> list[str]`, the script uses only the stdlib; tested with `python3 -m pytest` (`scripts/tests/`).
 
@@ -38,3 +38,5 @@ Every later app change (sync, session screen, blocker) needs a place to live and
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
