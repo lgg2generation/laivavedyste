@@ -1,0 +1,42 @@
+# Change: add-news-sources
+
+## Why
+
+`add-news-pipeline` (#9) turns a queued URL into an inbox lesson, but only `POST /ingest` fills the queue. The design doc's library "stays current" because the worker watches sources on its own: RSS from Anthropic, OpenAI, Hugging Face, Google DeepMind and Simon Willison, the Hacker News front page filtered by keywords, arXiv cs.CL/cs.AI, GitHub releases of tools Edgar uses, and YouTube channel feeds. And because most items are skipped, a weekly digest lists what was dropped "so nothing big gets missed".
+
+Split from #9 because the whole pipeline did not fit one session (see #9's proposal, "Split").
+
+## What changes
+
+- **`sources` table** (Alembic `0005`) and `backend/sources.json`, the list of sources in the repo; the worker syncs the file into the table at the start of each run (create/update by `slug`, disable rows no longer in the file — never delete, items keep their `source_id`). `ingest_items` gains `source_id` (nullable FK) and `feed_summary`.
+- **Pollers** (stdlib): RSS 2.0 and Atom parsing with `xml.etree.ElementTree` after refusing any `<!DOCTYPE` (no entity expansion); the HN front page from the Algolia search API (JSON) filtered by keywords; arXiv's Atom API for cs.CL/cs.AI filtered by keywords; GitHub `releases.atom`; YouTube `feeds/videos.xml?channel_id=`. All fetched through #9's safe fetcher (SEC-03; feeds also accept XML/JSON content types).
+- **Queueing**: each worker run, before processing, polls every enabled source whose `poll_interval_hours` has passed; new entries become `ingest_items` with origin `source`, canonical-URL dedupe as in #9, at most 10 per source per poll, and only entries from the last 7 days on a source's first poll. Poll errors are stored on the source (`last_error`, `consecutive_failures`) and never stop the run.
+- **Feed text fallback**: when the article page yields too little text (YouTube pages, JS-only sites), the entry's feed summary is used as the article text (still a data block, SEC-01).
+- **Weekly digest** (FR-20): on the first run of each ISO week, an `inbox` text lesson in topic `news` titled `Skipped in <ISO week>` lists the previous week's skipped items (title, link, score, reason). No model call, no cards; Edgar archives it after reading. A nullable unique `lessons.digest_week` column keeps it to one per week.
+
+## Requirement IDs
+
+- FR-19 News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels on the worker's schedule and queue new items — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
+- FR-20 Weekly digest of skipped items in the inbox — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
+
+## Dependencies
+
+Backlog #9 `add-news-pipeline` (queue, safe fetcher, worker, `news` topic, inbox). Must be merged first; this folder may need small edits after #9 lands (`Changes during implementation`).
+
+## Test seams
+
+- **Pure stdlib functions** (`tests/unit/`, local): `pipeline.feeds.parse_feed(body, content_type) -> list[FeedEntry]` (RSS/Atom/HN JSON fixtures under `tests/unit/fixtures/feeds/`), `pipeline.feeds.keyword_match(entry, keywords)`, `pipeline.sources_file.load_sources(path) -> (list[SourceSpec], errors)`, `pipeline.digest.digest_markdown(items, week)`.
+- **Through a database session** (`tests/db/`, CI): `pipeline.sources.sync_sources(session, specs)`, `pipeline.sources.poll_due_sources(session, fetch, now)` with a fake `fetch` returning fixture feeds, `pipeline.digest.maybe_write_digest(session, now)`; observed through `sources`, `ingest_items` and `lessons` rows.
+- **HTTP**: `GET /inbox` shows the digest lesson (CI, `tests/api/`).
+
+## Out of scope
+
+- A sources API or screen (the file in the repo is the admin; a web admin is parked).
+- Embedding dedupe (#9 `design.md` §5), YouTube lessons of type `youtube` (#8), transcripts.
+- "Keep anyway" for a skipped item listed in the digest (Edgar can `POST /ingest` a URL; it will be deduped — an open decision for later).
+- Per-source relevance tuning; conditional GET (`ETag`/`If-Modified-Since`) beyond storing the headers.
+- Laivavedys and `learnApp/` — untouched.
+
+## Changes during implementation
+
+None yet.

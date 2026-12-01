@@ -1,0 +1,64 @@
+# Change: add-news-pipeline
+
+## Why
+
+The seed (#4) covers Phase 1, but AI engineering moves every week. The design doc's second pillar is "a library that stays current": new articles become a short lesson and a few cards, and they wait in an inbox until Edgar approves them, so his deck only ever holds material he chose. This needs three things the backend does not have yet: one place where every LLM call goes (NFR-01, Edgar: "Claude now, local later"), a worker that fetches untrusted web pages safely, and an inbox.
+
+The whole pipeline does not fit one session, so it is split (see "Split" below). This change builds the processing path end to end for items sent in through `POST /ingest`; the next one, `add-news-sources` (#9b), feeds the same queue from RSS/Atom, Hacker News, arXiv, GitHub releases and YouTube.
+
+## What changes
+
+- **LLM gateway** `learn_backend/llm/`: one provider interface, `complete_json(system, data_blocks, schema, …) -> LlmResult`. `ClaudeProvider` calls the Anthropic Messages API over `httpx` with a forced tool call whose `input_schema` is the schema; model names come only from env (`LLM_MODEL_SCORE`, `LLM_MODEL_DRAFT`, both Haiku-class now; Sonnet for grading arrives with #10). Retries with backoff on 429/5xx/529, honouring `retry-after`. `FakeProvider` records every call for tests. Every reply is validated against the JSON schema locally before use. Every call is logged as an `llm_calls` row (purpose, model, tokens, outcome).
+- **Untrusted text is data** (SEC-01): task instructions live only in the system prompt; article text, page title and the ingest note are passed as data blocks fenced by a per-call random boundary the article cannot guess; model output is a schema-checked JSON object, never executed, never fetched, never able to change a lesson's status.
+- **Safe fetcher** (SEC-03, new ID): stdlib `http.client`, http(s) on ports 80/443 only, DNS resolved once and every address checked (`is_global`, not multicast — this blocks loopback, RFC 1918, link-local incl. 169.254.169.254, Tailscale's 100.64.0.0/10, ULA, IPv4-mapped forms), the connection made to the checked address (no second lookup), every redirect re-checked, 5 MiB / 20 s caps, HTML/plain text only. A stdlib HTML → text extractor (no new dependency).
+- **Queue** (Alembic `0004`): `ingest_items` (url, canonical url (unique), title, content hash, status `new`/`scored`/`drafted`/`skipped`/`failed`, relevance 0–10, reason, topic, lesson, attempts) and `llm_calls`.
+- **`POST /ingest`** (FR-14): `{url, note?}` queues an item; idempotent on the canonical URL (tracking parameters, fragment, host case, default port, trailing slash ignored). `GET /ingest/items[?status=]` and `GET /ingest/items/{id}` show where an item is. The API never fetches anything.
+- **Processing** (FR-13): a run takes up to `PIPELINE_MAX_ITEMS_PER_RUN` items: skip if the canonical URL is already a lesson's `source_url`; fetch → extract → content-hash dedupe → score (0–10, reason, topic from the existing topic slugs) → keep ≥ 6 → draft a ~3-minute text lesson and 3–5 cards → check the draft with the API's rules plus the seed's quality rules (word count, `## Key points`, recall answers ≤ 60 chars, MCQ shape, https links, dated volatile facts) → one repair attempt → create the lesson (`inbox`, `source_url` = canonical URL) and its cards in one transaction. Budget caps per run (items, tokens).
+- **Worker** `python -m learn_backend.worker run-once | loop`: same package and image, new compose service `worker` with no published ports; `loop` runs every `PIPELINE_INTERVAL_HOURS` (default 6) under a Postgres advisory lock. Only the worker gets `ANTHROPIC_API_KEY`; the `api` service never sees it.
+- **Inbox API** (FR-11): `GET /inbox` (inbox lessons with their cards and the item's relevance and reason), `POST /inbox/{lesson_id}/approve` (→ `active`, moved to the end of its topic), `POST /inbox/{lesson_id}/archive` (→ `archived`); one request each, so the app screen (#9c) can do it in one tap.
+- **Checks**: `scripts/check_llm_boundary.py` (no provider host, SDK import, key variable or hard-coded Claude model id in `backend/src` outside `learn_backend/llm/`) in the `Backend tests` job; `check_compose_binding.py` also requires `worker` to publish nothing and `ANTHROPIC_API_KEY` to appear only in `worker`.
+
+## Split
+
+| # | Change | Builds | Depends on |
+|---|---|---|---|
+| 9 | `add-news-pipeline` (this) | LLM gateway, safe fetcher, queue, `POST /ingest`, processing, worker, inbox API | 3 (Done) |
+| 9b | `add-news-sources` | `sources` table and file, feed/HN/arXiv/GitHub/YouTube pollers feeding the queue, weekly digest of skipped items | 9 |
+| 9c | `add-inbox-screen` | App inbox screen (one tap approve/archive) on the #9 API | 6, 9 |
+
+FR-13's register text loses "poll sources" (now FR-19 in #9b); the 6-hour schedule stays in FR-13 because the worker built here runs on it.
+
+## Requirement IDs
+
+- FR-11 Inbox: new content waits for approval; approve/archive — `specs/content/spec.md` (ADDED; the backend half — the screen is FR-21, #9c)
+- FR-13 News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards — `specs/pipeline/spec.md` (ADDED; new capability `pipeline`)
+- FR-14 `POST /ingest` webhook adds an item to the pipeline — `specs/pipeline/spec.md` (ADDED)
+- SEC-01 Fetched content and user answers are data, never instructions to the model — `specs/pipeline/spec.md` (ADDED; fetched text, titles and notes here; #10 extends it to spoken answers)
+- SEC-03 News fetcher blocks non-public addresses, re-checks redirects, caps size and time — `specs/pipeline/spec.md` (ADDED; **new ID**, added to the register as Planned)
+- NFR-01 All LLM calls go through one provider interface in `backend/llm` — `specs/backend/spec.md` (ADDED)
+
+New IDs added to the register as Planned: SEC-03 (this change), FR-19 and FR-20 (#9b), FR-21 (#9c).
+
+## Test seams
+
+- **Pure stdlib functions** (`tests/unit/`, local: `cd backend && python3 -m pytest tests/unit`): `pipeline.urls.canonical_url(url)`, `pipeline.netpolicy.is_blocked_address(ip)`, `pipeline.fetch.fetch(url, *, resolve, connect, policy, limits)` against fake resolvers/connect spies and a local `http.server` on 127.0.0.1 (the test passes a policy that allows exactly 127.0.0.1), `pipeline.extract.html_to_text(html)`, `llm.schema.validate(instance, schema)`, `llm.prompting.render_data_blocks(blocks, boundary)`, `llm.fake.FakeProvider` (records `system`, `data_blocks`, `schema`, rendered user text), `content_quality.draft_errors(draft, topics)`, `worker.settings.load_worker_settings(env)` / `llm.settings.load_llm_settings(env)`, `worker.run_loop(run, sleep, interval_s, iterations)`.
+- **Scripts** (`scripts/tests/`, local `unittest`): `check_llm_boundary.py`, `check_compose_binding.py` (new worker/key rules), on temp trees and JSON fixtures.
+- **Claude provider** (`tests/llm/`, CI — needs `httpx`): `ClaudeProvider` with an `httpx.MockTransport` and an injected `sleep` spy; observed through the recorded request (URL, headers, JSON body) and the returned `LlmResult` / raised error. No real network call anywhere in the suite.
+- **Pipeline through a database session** (`tests/db/`, CI): `pipeline.process.run_once(session, *, provider, fetch, settings, now)` with `FakeProvider` and a fake `fetch`; observed through `ingest_items`, `lessons`, `cards`, `llm_calls` rows and the FakeProvider call records. `worker.acquire_run_lock(connection)` on two connections.
+- **HTTP API** (`tests/api/`, CI): `POST /ingest`, `GET /ingest/items[/{id}]`, `GET /inbox`, `POST /inbox/{id}/approve|archive` through `TestClient`; inbox rows created by `run_once` with the fakes or through `POST /lessons`.
+- **CI job** `Backend tests`: Alembic up/down/up, the boundary check, the compose check. Read with `scripts/ci-status.sh change/add-news-pipeline`.
+
+## Out of scope
+
+- Polling sources, the `sources` table, feed parsing, the weekly digest of skipped items (#9b, FR-19, FR-20).
+- The app's inbox screen (#9c, FR-21) and the share sheet (#8, FR-12).
+- Embedding-based dedupe with pgvector (deferred; `design.md` §5), a local Ollama provider (the interface allows it; no code), Sonnet grading (#10).
+- Rich lesson types from the pipeline: every draft is a `text` lesson; YouTube/image lessons from the news come with #8/#9b.
+- Forcing a skipped item through ("keep anyway"), editing a draft in the inbox (Edgar can `PATCH` lessons and cards already), sources/item deletion, re-scoring, pagination beyond a fixed limit.
+- Money cost in euros/dollars: `llm_calls` records tokens per model; prices change too often to hard-code.
+- Running it on the mini PC: Edgar sets `ANTHROPIC_API_KEY` and the model names in `backend/.env` and runs `docker compose up -d --build` by hand.
+- Laivavedys (`composeApp/`, `iosApp/`) and `learnApp/` — untouched.
+
+## Changes during implementation
+
+None yet.

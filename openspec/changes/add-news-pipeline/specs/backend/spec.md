@@ -1,0 +1,40 @@
+## ADDED Requirements
+
+### Requirement: NFR-01 All LLM calls go through one provider interface in `backend/llm`
+Every model call in the backend SHALL go through the `learn_backend.llm` provider interface, `complete_json(system, data_blocks, schema, model_role, max_tokens) -> LlmResult`, so a local provider can replace Claude without changing callers. Provider hosts, provider SDK imports, the `ANTHROPIC_API_KEY` variable and the `x-api-key` header MUST NOT appear in `backend/src` outside `learn_backend/llm/`, and Claude model ids MUST NOT appear anywhere in `backend/src`: model names SHALL come only from `LLM_MODEL_SCORE` and `LLM_MODEL_DRAFT`. The Claude provider SHALL call the Anthropic Messages API with a forced tool call whose input schema is the call's schema, SHALL validate the tool input against that schema before returning it, SHALL retry 429, 500, 502, 503, 504, 529 and connection errors at most 3 times with waits of 2, 4 and 8 seconds (±20 %) or the `retry-after` value capped at 60 seconds, and MUST NOT retry other 4xx responses. Every call SHALL be recorded as an `llm_calls` row with purpose, provider, model, input and output tokens, outcome and duration; the API key MUST NOT appear in any log line, error message or row. The worker MUST refuse to start without `ANTHROPIC_API_KEY` (when `LLM_PROVIDER` is `claude`, the default) or either model variable; only the `worker` compose service SHALL receive `ANTHROPIC_API_KEY`.
+
+#### Scenario: The request the Claude provider sends
+- **WHEN** a `ClaudeProvider` built with key `test-key` and `LLM_MODEL_DRAFT=model-under-test` calls `complete_json` with role `draft`, system `S`, one data block `article_text` = `hello`, a schema `X` and `max_tokens` 3000, against an `httpx.MockTransport` returning a `tool_use` block named `emit` whose `input` matches `X` and usage 120/80
+- **THEN** exactly one `POST https://api.anthropic.com/v1/messages` was sent with headers `x-api-key: test-key` and `anthropic-version: 2023-06-01`, a JSON body with `model` `model-under-test`, `max_tokens` 3000, `system` `S`, one user message whose text contains `hello` inside a `<<<DATA name="article_text"` block, `tools[0].input_schema` equal to `X` and `tool_choice` `{"type": "tool", "name": "emit"}`; and the result's `data` equals the tool input with usage 120 input and 80 output tokens
+
+#### Scenario: Retries on overload, then success
+- **WHEN** the mock transport answers 429 with `retry-after: 3`, then 529, then 200 with a valid tool call
+- **THEN** `complete_json` returns the result after 3 requests, and the `sleep` spy was called twice: first with 3, then with a value between 3.2 and 4.8
+
+#### Scenario: Retries give up
+- **WHEN** the mock transport answers 503 on every request
+- **THEN** `complete_json` raises `ProviderError` with `retryable` true after exactly 4 requests, and the `sleep` spy was called 3 times
+
+#### Scenario: Client errors are not retried
+- **WHEN** the mock transport answers 400, and in a second case 401
+- **THEN** the first raises `ProviderError` with `retryable` false and the second raises `ProviderFatal`, each after exactly 1 request with `sleep` never called, and neither error's message contains `test-key`
+
+#### Scenario: Output that is not the schema
+- **WHEN** the mock transport returns a text block and no tool call, and in a second case a tool call whose `input` is missing a required field
+- **THEN** both raise `InvalidOutput` carrying the response's token usage and a non-empty error list
+
+#### Scenario: Every call is logged
+- **WHEN** a pipeline run makes a score call that succeeds with usage 600/40 and a draft call that returns invalid output with usage 900/1500
+- **THEN** `llm_calls` holds two rows for the item: (`score`, `ok`, 600, 40) and (`draft`, `invalid_output`, 900, 1500), each with `provider`, the configured `model` and a `duration_ms` ≥ 0, and no row's `error` and no captured log line contains the API key
+
+#### Scenario: Worker settings need the key and model names
+- **WHEN** `load_worker_settings` is called with `ANTHROPIC_API_KEY` absent or empty, with `LLM_MODEL_SCORE` absent, with `LLM_MODEL_DRAFT` absent, or with `LLM_PROVIDER` set to `openai`; and `create_app` (the API) is called with none of the `LLM_*` and `ANTHROPIC_*` variables set
+- **THEN** each `load_worker_settings` call raises `ConfigError` whose message names the variable and contains no value, and `create_app` succeeds
+
+#### Scenario: Provider details stay inside `llm/`
+- **WHEN** `scripts/check_llm_boundary.py` runs on temp trees where `backend/src/learn_backend/pipeline/x.py` contains `api.anthropic.com`, `import anthropic`, `os.environ["ANTHROPIC_API_KEY"]` or `ollama`, and where `backend/src/learn_backend/llm/claude.py` contains the model id `claude-` + `haiku-4-5`
+- **THEN** each run exits 1 and prints the file path and line number; a tree where those host and key strings appear only under `backend/src/learn_backend/llm/` exits 0; and the run over the repository at the head of this change in the `Backend tests` job exits 0
+
+#### Scenario: Only the worker holds the provider key
+- **WHEN** `check_compose_binding.py` checks `docker compose config --format json` of `backend/docker-compose.yml` in the `Backend tests` job, and a JSON fixture where the `api` service's environment contains `ANTHROPIC_API_KEY`
+- **THEN** the real config passes (exit 0) with `ANTHROPIC_API_KEY` present only in `worker`'s environment, and the fixture fails (exit 1) naming `api` and `ANTHROPIC_API_KEY`
