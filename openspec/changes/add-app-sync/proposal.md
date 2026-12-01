@@ -46,5 +46,12 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 
 - `ReviewOut.created_at` already existed (#3 added it with `POST /reviews`), so task 1 adds only `max_reviews`, the `GET /reviews` route and the index.
 - Alembic revision id `0005` with `down_revision = "0003"`: the news pipeline (#9) is built in parallel and adds its own revision after `0003`; the orchestrator re-points `0005`'s `down_revision` at the real head when landing.
+- Ktor 3.0.1 resolved and compiled with Kotlin 2.0.21 on Android and iOS; no fallback to 2.3.12.
+- `Credentials` was created in task 3 (`LearnApi` takes it per call) rather than task 4; task 4 added the validation beside it.
+- `LocalStore` gains `metaValue`/`putMeta`/`removeMeta` (sync cursor, last sync time and error, the server's due count) and `lessonTitle` (status card); `SettingsResult`, `SyncResult` and `SyncStatus` are new types. The home line "On this phone" shows the phone's `reviews_due_total` next to the server's, so the two are comparable.
+- A `GET` answered with a 4xx other than 401/408/429 ends the sync as `bad_response`; 408 and timeouts map to `offline`, 429 and 5xx to `server_error`. Stored reject reasons keep only a short lowercase code (`[a-z0-9_]{1,40}`) from the body, and the engine also replaces the token in them.
+- The cursor check stops on a full page whose last `created_at` is not after the `since` it was asked with (`<=`, which includes the spec's equality).
+- `pullReplacesLocalContent` puts the 8 due cards in a second active lesson: with every card in lesson L, L would be today's new lesson and its cards would not count as reviews (FR-01's rule), so the "exactly 5 reviews" check needs them elsewhere.
+- IPv6 literal hosts are refused by the URL validation (not in the spec's examples; Tailscale MagicDNS names are what the app expects).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
