@@ -53,7 +53,7 @@ class LocalStoreTest {
     ) = ServerReview(id, cardId, rating, reviewedAt, 4000, "typed", "answer", applied, tooFast, "2026-12-01T06:00:01.234567Z")
 
     private suspend fun LocalStore.seed(vararg cards: StoredCard, reviews: List<ServerReview> = emptyList()) =
-        replaceContent(listOf(topic("t")), listOf(lesson("l")), cards.toList(), reviews, maxReviews = 20)
+        replaceContent(listOf(topic("t")), listOf(this@LocalStoreTest.lesson("l")), cards.toList(), reviews, maxReviews = 20)
 
     @Test
     fun fr10_offlineReviewIsScheduledAndQueued() = runTest {

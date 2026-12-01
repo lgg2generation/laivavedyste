@@ -382,7 +382,7 @@ class SessionControllerTest {
 
         assertEquals(listOf("x1", "y1", "x2", "x1", "x1"), shown)
         assertEquals("lesson L NewLesson", h.shown())
-        assertEquals(List(6) { 5 }, totals)
+        assertEquals<List<Int?>>(List(6) { 5 }, totals)
     }
 
     @Test
