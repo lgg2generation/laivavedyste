@@ -295,6 +295,24 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
         meta.metaValue(SESSION_MAX_REVIEWS_KEY).executeAsOneOrNull()?.toIntOrNull() ?: DEFAULT_MAX_REVIEWS
     }
 
+    /** A lesson's title, or null. */
+    suspend fun lessonTitle(id: String): String? = withContext(dispatcher) {
+        content.lessonTitle(id).executeAsOneOrNull()
+    }
+
+    /** A value of the store's key/value settings (sync cursor and status, FR-19), or null. */
+    suspend fun metaValue(key: String): String? = withContext(dispatcher) {
+        meta.metaValue(key).executeAsOneOrNull()
+    }
+
+    suspend fun putMeta(key: String, value: String) {
+        withContext(dispatcher) { meta.putMeta(key, value) }
+    }
+
+    suspend fun removeMeta(key: String) {
+        withContext(dispatcher) { meta.deleteMeta(key) }
+    }
+
     suspend fun status(): StoredStatus = withContext(dispatcher) {
         StoredStatus(
             queued = reviews.countBySyncState(SyncState.QUEUED.wire).executeAsOne().toInt(),

@@ -10,3 +10,6 @@ SELECT value FROM meta WHERE key = ?;
 
 putMeta:
 INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?);
+
+deleteMeta:
+DELETE FROM meta WHERE key = ?;

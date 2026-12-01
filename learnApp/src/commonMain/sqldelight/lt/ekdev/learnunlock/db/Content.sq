@@ -93,3 +93,6 @@ SELECT * FROM card;
 
 cardById:
 SELECT * FROM card WHERE id = ?;
+
+lessonTitle:
+SELECT title FROM lesson WHERE id = ?;
