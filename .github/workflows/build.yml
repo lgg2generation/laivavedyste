@@ -187,6 +187,12 @@ jobs:
       - name: uv sync
         run: ../scripts/annotated.sh "uv sync" uv sync
 
+      - name: Migrations (up, down, up)
+        run: |
+          ../scripts/annotated.sh "alembic upgrade head" uv run alembic upgrade head
+          ../scripts/annotated.sh "alembic downgrade base" uv run alembic downgrade base
+          ../scripts/annotated.sh "alembic upgrade head (again)" uv run alembic upgrade head
+
       - name: Tests
         run: |
           rc=0

@@ -1,0 +1,197 @@
+"""SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
+
+Mirrors Alembic revision 0001; `tests/db/test_fr04_schema.py` checks that the
+migrated database and this metadata do not drift apart.
+"""
+
+import enum
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Double,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    MetaData,
+    SmallInteger,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+NAMING_CONVENTION = {
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class TopicKind(enum.StrEnum):
+    phase = "phase"
+    tag = "tag"
+
+
+class LessonType(enum.StrEnum):
+    text = "text"
+    image = "image"
+    youtube = "youtube"
+    link = "link"
+
+
+class LessonStatus(enum.StrEnum):
+    inbox = "inbox"
+    active = "active"
+    archived = "archived"
+
+
+class CardType(enum.StrEnum):
+    recall = "recall"
+    multiple_choice = "multiple_choice"
+    explain_back = "explain_back"
+    code = "code"
+    image_occlusion = "image_occlusion"
+
+
+class CardState(enum.StrEnum):
+    new = "new"
+    learning = "learning"
+    review = "review"
+    relearning = "relearning"
+
+
+class AnswerMode(enum.StrEnum):
+    typed = "typed"
+    spoken = "spoken"
+    choice = "choice"
+
+
+def _pg_enum(cls: type[enum.Enum], name: str) -> Enum:
+    return Enum(cls, name=name, values_callable=lambda members: [m.value for m in members])
+
+
+def _uuid_pk() -> Mapped[uuid.UUID]:
+    return mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+
+
+def _created_at() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+def _updated_at() -> Mapped[datetime]:
+    return mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Topic(Base):
+    __tablename__ = "topics"
+    __table_args__ = (
+        CheckConstraint(r"slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="slug_format"),
+        CheckConstraint("char_length(name) BETWEEN 1 AND 120", name="name_length"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[TopicKind] = mapped_column(_pg_enum(TopicKind, "topic_kind"), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _updated_at()
+
+
+class Lesson(Base):
+    __tablename__ = "lessons"
+    __table_args__ = (
+        CheckConstraint("char_length(title) BETWEEN 1 AND 200", name="title_length"),
+        CheckConstraint("video_start_s >= 0", name="video_start_nonnegative"),
+        CheckConstraint("video_end_s > COALESCE(video_start_s, 0)", name="video_end_after_start"),
+        Index("ix_lessons_status_topic_id", "status", "topic_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    topic_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("topics.id", ondelete="RESTRICT"), nullable=False
+    )
+    type: Mapped[LessonType] = mapped_column(_pg_enum(LessonType, "lesson_type"), nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    body_md: Mapped[str | None] = mapped_column(Text)
+    media_url: Mapped[str | None] = mapped_column(Text)
+    video_start_s: Mapped[int | None] = mapped_column(Integer)
+    video_end_s: Mapped[int | None] = mapped_column(Integer)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[LessonStatus] = mapped_column(
+        _pg_enum(LessonStatus, "lesson_status"), nullable=False, server_default=text("'inbox'")
+    )
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _updated_at()
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    __table_args__ = (
+        CheckConstraint("char_length(prompt) > 0", name="prompt_nonempty"),
+        CheckConstraint("reps >= 0", name="reps_nonnegative"),
+        CheckConstraint("lapses >= 0", name="lapses_nonnegative"),
+        Index("ix_cards_due", "due"),
+        Index("ix_cards_lesson_id", "lesson_id"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    lesson_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("lessons.id", ondelete="RESTRICT"), nullable=False
+    )
+    type: Mapped[CardType] = mapped_column(_pg_enum(CardType, "card_type"), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str | None] = mapped_column(Text)
+    explanation: Mapped[str | None] = mapped_column(Text)
+    options: Mapped[list[str] | None] = mapped_column(JSONB)
+    # FSRS state: read-only through the API; change #3 owns the scheduling.
+    stability: Mapped[float | None] = mapped_column(Double)
+    difficulty: Mapped[float | None] = mapped_column(Double)
+    due: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    state: Mapped[CardState] = mapped_column(
+        _pg_enum(CardState, "card_state"), nullable=False, server_default=text("'new'")
+    )
+    reps: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    lapses: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    last_review: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _updated_at()
+
+
+class Review(Base):
+    __tablename__ = "reviews"
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 4", name="rating_range"),
+        CheckConstraint("duration_ms >= 0", name="duration_nonnegative"),
+        Index("ix_reviews_card_id_reviewed_at", "card_id", "reviewed_at"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    card_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cards.id", ondelete="RESTRICT"), nullable=False
+    )
+    rating: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    answer_mode: Mapped[AnswerMode | None] = mapped_column(_pg_enum(AnswerMode, "answer_mode"))
+    answer_text: Mapped[str | None] = mapped_column(Text)
+    llm_grade: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _created_at()
