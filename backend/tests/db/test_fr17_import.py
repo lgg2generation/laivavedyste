@@ -16,13 +16,9 @@ from learn_backend.models import (
     TopicKind,
 )
 from learn_backend.seeding.importer import import_seed
-from seedhelpers import edited_copy, load
+from seedhelpers import BUDGET_CARD, edited_copy, load
 
 OLD = datetime(2020, 1, 1, tzinfo=UTC)
-BUDGET_CARD = (
-    "\n### recall budget\nQ: What must max_tokens plus the prompt fit into?\n"
-    "A: Input plus output tokens\nWhy: Same window.\n"
-)
 
 
 def _count(session: Session, model: type) -> int:

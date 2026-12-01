@@ -38,3 +38,9 @@ TOKEN_UNIT_MCQ = (
     "### mcq token-unit\nQ: What unit do LLM APIs count limits and prices in?\n"
     "- [x] Tokens\n- [ ] Words\n- [ ] Characters\n"
 )
+
+# The last card of 02-context.md (the lesson keeps 3 cards without it).
+BUDGET_CARD = (
+    "\n### recall budget\nQ: What must max_tokens plus the prompt fit into?\n"
+    "A: Input plus output tokens\nWhy: Same window.\n"
+)

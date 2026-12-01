@@ -58,7 +58,7 @@ def test_fr17_github_annotation_escapes_property_values(
     assert out.startswith(f"::error file={tmp_path}/a%2Cb/seed.json,line=0::")
 
 
-@pytest.mark.parametrize("command", ["check"])
+@pytest.mark.parametrize("command", ["check", "import"])
 def test_fr17_usage_errors_missing_directory(
     capsys: pytest.CaptureFixture[str], command: str
 ) -> None:
@@ -69,7 +69,7 @@ def test_fr17_usage_errors_missing_directory(
     assert missing in out
 
 
-@pytest.mark.parametrize("command", ["check"])
+@pytest.mark.parametrize("command", ["check", "import"])
 def test_fr17_usage_errors_missing_manifest(
     capsys: pytest.CaptureFixture[str], command: str
 ) -> None:
@@ -112,3 +112,18 @@ def test_fr17_seeding_check_needs_only_the_stdlib() -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_fr17_missing_database_configuration(capsys: pytest.CaptureFixture[str]) -> None:
+    calls: list[str] = []
+
+    def spy(database_url: str) -> object:
+        calls.append(database_url)
+        raise AssertionError("connect must not be called")
+
+    for env in ({}, {"DATABASE_URL": "  "}):
+        code, out = _run(capsys, ["import", str(FIXTURES / "valid")], env=env, connect=spy)
+
+        assert code == 2
+        assert "DATABASE_URL" in out
+    assert calls == []

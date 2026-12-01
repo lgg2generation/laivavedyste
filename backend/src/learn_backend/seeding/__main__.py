@@ -11,11 +11,15 @@ import argparse
 import os
 import sys
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import TYPE_CHECKING
 
 from learn_backend.seeding.format import SeedError, SeedSet, load_seed
 
-Connect = Callable[[str], Any]
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+# connect(database_url) -> session factory; tests pass one bound to their connection.
+Connect = Callable[[str], Callable[[], "Session"]]
 
 
 class _Parser(argparse.ArgumentParser):
@@ -89,9 +93,45 @@ def _check(directory: str, output: str) -> int:
     return 0
 
 
+def _default_connect(database_url: str) -> Callable[[], "Session"]:
+    from learn_backend.db import make_engine, make_session_factory
+
+    return make_session_factory(make_engine(database_url))
+
+
 def _import(directory: str, dry_run: bool, env: Mapping[str, str], connect: Connect | None) -> int:
-    print("error: import is not implemented yet")
-    return 2
+    seed_set, code = _validate(directory, "text")
+    if seed_set is None:
+        return code
+    database_url = env.get("DATABASE_URL", "").strip()
+    if not database_url:
+        print("error: DATABASE_URL is not set; the import needs the database URL in the env")
+        return 2
+
+    from learn_backend.seeding.importer import SeedImportError, import_seed
+
+    factory = (connect or _default_connect)(database_url)
+    with factory() as session:
+        try:
+            report = import_seed(session, seed_set, dry_run=dry_run)
+        except SeedImportError as exc:
+            session.rollback()
+            print("import failed, nothing written:")
+            for line in exc.report.lines():
+                print(line)
+            return 1
+        except BaseException:
+            session.rollback()
+            raise
+        if dry_run:
+            session.rollback()
+            print("dry run: nothing written")
+        else:
+            session.commit()
+            print(f"imported {seed_set.name} from {directory}")
+        for line in report.lines():
+            print(line)
+    return 0
 
 
 def main(
