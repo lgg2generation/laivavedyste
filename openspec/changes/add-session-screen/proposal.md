@@ -42,3 +42,5 @@ FR-01, FR-10 and FR-19 are used as they are: adding `rating` to `SnapshotReview`
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
