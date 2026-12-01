@@ -65,7 +65,7 @@
 - **THEN** `new_lesson.lesson.id` is M with its three cards, `reviews` holds E (state `new`), and `reviews_due_total` is 1
 
 #### Scenario: New cards of learned lessons use review slots
-- **WHEN** `SESSION_MAX_REVIEWS` is 2, three learned lessons each gained one new card (created 09:00Z, 09:01Z and 09:02Z on 2026-11-30), no review was given today, and the session is requested on 2026-12-01
+- **WHEN** `SESSION_MAX_REVIEWS` is 2, three learned lessons each gained one new card (created 09:00Z, 09:01Z and 09:02Z on 2026-11-30, each with `due` equal to its creation time), no review was given today, and the session is requested on 2026-12-01
 - **THEN** `reviews` holds the two cards created first, `reviews_due_total` is 3 and `reviews_done_today` 0
 
 #### Scenario: An untouched lesson keeps all its cards

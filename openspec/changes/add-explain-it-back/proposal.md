@@ -46,3 +46,5 @@ FR-07 is used as written (an explain answer with text counts like a typed one; a
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01

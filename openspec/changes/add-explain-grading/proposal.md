@@ -2,7 +2,7 @@
 
 ## Why
 
-FR-15 (explain-it-back cards) needs two halves: the phone turns speech into text, and a model grades that text against the lesson. Edgar chose Claude now (Sonnet for grading, ADR-0001), all model calls through `backend/llm` (NFR-01), no keys in the app (NFR-02), and answers treated as data (SEC-01). This change builds the backend half, so the app half (`add-explain-it-back`) only needs an HTTP client. It is split out because #8 `add-rich-media` is being built in the app right now: the backend half can be built in parallel without touching any app file, and the app half waits for #8 to land.
+FR-15 (explain-it-back cards) needs two halves: the phone turns speech into text, and a model grades that text against the lesson. Edgar chose Claude now (Sonnet for grading, ADR-0001), all model calls through `backend/llm` (NFR-01), no keys in the app (NFR-02), and answers treated as data (SEC-01). This change builds the backend half, so the app half (`add-explain-it-back`) only needs an HTTP client. It is split out because #8 `add-rich-media` is being built in the app right now: the backend half can be built in parallel (its only app file is `SessionBuilder.kt`, for FR-01 parity), and the app half waits for #8 to land.
 
 Today the API rejects `explain_back` cards (FR-04), the seed format has no way to write them (FR-17), only the worker holds the provider key and only for the pipeline's `score` and `draft` roles (NFR-01), and `reviews.llm_grade` is an unused column.
 
@@ -51,3 +51,5 @@ FR-02 (`POST /reviews`) is used as written: late grading is an addition FR-23 st
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
