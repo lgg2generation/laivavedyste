@@ -1,0 +1,8 @@
+-- Schema 1 -> 2 (FR-08): the emergency-unlock log. Installed databases of schema 1 get
+-- the table on open; a fresh database gets it from Unlock.sq.
+CREATE TABLE emergency_unlock (
+    id TEXT NOT NULL PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    label TEXT NOT NULL
+);

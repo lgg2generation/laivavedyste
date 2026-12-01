@@ -1,0 +1,16 @@
+-- Emergency unlocks (FR-08): at most 3 in a rolling 7 days, each 5 minutes of wall-clock
+-- time. Times are epoch milliseconds; label is the blocked app or site's name, never a URL.
+-- Added in schema version 2 (migrations/1.sqm). Not synced to the backend.
+
+CREATE TABLE emergency_unlock (
+    id TEXT NOT NULL PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    label TEXT NOT NULL
+);
+
+insertEmergencyUnlock:
+INSERT INTO emergency_unlock (id, started_at, ends_at, label) VALUES (?, ?, ?, ?);
+
+emergencyUnlocks:
+SELECT * FROM emergency_unlock ORDER BY started_at, id;

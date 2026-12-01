@@ -66,7 +66,10 @@ data class SnapshotCard(
     val optionsJson: String?,
 )
 
-/** A review row; [tooFast] and [answerMode] are kept for the daily gate's counting (FR-07). */
+/**
+ * A review row; [tooFast], [answerMode] and [hasAnswerText] (the answer text is not null
+ * and not blank) are kept for the daily gate's counting (FR-07).
+ */
 data class SnapshotReview(
     val id: String,
     val cardId: String,
@@ -75,4 +78,5 @@ data class SnapshotReview(
     val rating: Int,
     val tooFast: Boolean,
     val answerMode: String?,
+    val hasAnswerText: Boolean = false,
 )

@@ -7,6 +7,7 @@ import kotlinx.datetime.Instant
 import lt.ekdev.learnunlock.db.Card
 import lt.ekdev.learnunlock.db.LearnDatabase
 import lt.ekdev.learnunlock.db.Review
+import lt.ekdev.learnunlock.domain.blocker.EmergencyUnlock
 import lt.ekdev.learnunlock.domain.fsrs.CardState
 import lt.ekdev.learnunlock.domain.fsrs.Fsrs
 import lt.ekdev.learnunlock.domain.fsrs.FsrsCard
@@ -104,6 +105,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     private val content = db.contentQueries
     private val reviews = db.reviewQueries
     private val meta = db.metaQueries
+    private val unlocks = db.unlockQueries
 
     /**
      * Records an answer to card [cardId] at [reviewedAt] (truncated to whole milliseconds):
@@ -319,6 +321,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
                     rating = it.rating.toInt(),
                     tooFast = it.too_fast != 0L,
                     answerMode = it.answer_mode,
+                    hasAnswerText = !it.answer_text.isNullOrBlank(),
                 )
             },
         )
@@ -365,6 +368,28 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
 
     suspend fun removeMeta(key: String) {
         withContext(dispatcher) { meta.deleteMeta(key) }
+    }
+
+    /**
+     * Logs an emergency unlock from [start] to [end] (epoch ms, whole milliseconds) started
+     * from [label] (FR-08). Returns the row's new version-4 UUID.
+     */
+    suspend fun recordEmergencyUnlock(start: Instant, end: Instant, label: String): String = withContext(dispatcher) {
+        val id = randomUuidV4()
+        unlocks.insertEmergencyUnlock(id, start.toEpochMilliseconds(), end.toEpochMilliseconds(), label)
+        id
+    }
+
+    /** Every logged emergency unlock, oldest start first. */
+    suspend fun emergencyUnlocks(): List<EmergencyUnlock> = withContext(dispatcher) {
+        unlocks.emergencyUnlocks().executeAsList().map {
+            EmergencyUnlock(
+                id = it.id,
+                startedAt = Instant.fromEpochMilliseconds(it.started_at),
+                endsAt = Instant.fromEpochMilliseconds(it.ends_at),
+                label = it.label,
+            )
+        }
     }
 
     suspend fun status(): StoredStatus = withContext(dispatcher) {

@@ -334,4 +334,34 @@ class LocalStoreTest {
         assertEquals(listOf(r), store.queued().map { it.id })
         assertEquals(20, store.sessionMaxReviews())
     }
+
+    @Test
+    fun fr07_snapshotReportsWhetherAnAnswerWasTyped() = runTest {
+        val store = newStore()
+        store.seed(card("t1"), card("t6"), card("t11"))
+        store.recordReview("t1", 3, t0, durationMs = 5000, answerMode = "typed", answerText = null)
+        store.recordReview("t6", 3, t0, durationMs = 5000, answerMode = "typed", answerText = "   ")
+        store.recordReview("t11", 3, t0, durationMs = 5000, answerMode = "typed", answerText = "x")
+
+        val byCard = store.snapshot().reviews.associateBy { it.cardId }
+
+        assertEquals(false, byCard.getValue("t1").hasAnswerText)
+        assertEquals(false, byCard.getValue("t6").hasAnswerText)
+        assertEquals(true, byCard.getValue("t11").hasAnswerText)
+    }
+
+    @Test
+    fun fr08_emergencyUnlocksAreLoggedAndReadBackInOrder() = runTest {
+        val store = newStore()
+        val late = Instant.parse("2026-12-02T06:00:00Z")
+        store.recordEmergencyUnlock(late, late + 5.minutes, "YouTube")
+        store.recordEmergencyUnlock(t0, t0 + 5.minutes, "Instagram")
+
+        val rows = store.emergencyUnlocks()
+
+        assertEquals(listOf("Instagram", "YouTube"), rows.map { it.label })
+        assertEquals(listOf(t0, late), rows.map { it.startedAt })
+        assertEquals(listOf(t0 + 5.minutes, late + 5.minutes), rows.map { it.endsAt })
+        assertTrue(rows.all { uuidV4.matches(it.id) })
+    }
 }
