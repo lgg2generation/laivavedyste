@@ -49,8 +49,10 @@ class ApiExplainGrader(
         }
     }
 
-    private fun ApiOutcome<GradeDto>.okGrade(): GradeDto? =
-        (this as? ApiOutcome.Ok)?.takeIf { it.status == 200 || it.status == 202 }?.value
+    private fun ApiOutcome<GradeDto>.okGrade(): GradeDto? {
+        val outcome = this
+        return if (outcome is ApiOutcome.Ok && (outcome.status == 200 || outcome.status == 202)) outcome.value else null
+    }
 
     companion object {
         private const val STATUS_PENDING = "pending"

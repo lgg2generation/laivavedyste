@@ -46,7 +46,7 @@ class SessionControllerExplainTest {
         }
     }
 
-    private suspend fun TestScope.h(grader: FakeExplainGrader = FakeExplainGrader()): H {
+    private suspend fun TestScope.harness(grader: FakeExplainGrader = FakeExplainGrader()): H {
         val h = H(this, explainStore(), grader)
         h.driver.open()
         return h
@@ -54,7 +54,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_explainCardsAreShownAsExplainCards() = runTest {
-        val h = h()
+        val h = harness()
 
         assertEquals(ExplainStore.E1, h.card.card.id)
         assertEquals(CardKind.Explain, h.card.card.kind)
@@ -63,7 +63,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_aGradedExplanationIsRecordedWithTheTappedRating() = runTest {
-        val h = h(FakeExplainGrader { GradeOutcome.Graded(graded) })
+        val h = harness(FakeExplainGrader { GradeOutcome.Graded(graded) })
         val grader = h.grader
 
         h.send(SessionAction.Type("Retrieval then generation"))
@@ -94,7 +94,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_edgarsTapWinsOverTheSuggestion() = runTest {
-        val h = h(FakeExplainGrader { GradeOutcome.Graded(Grade(2, 3, emptyList(), "ok")) })
+        val h = harness(FakeExplainGrader { GradeOutcome.Graded(Grade(2, 3, emptyList(), "ok")) })
 
         h.send(SessionAction.Type("x"))
         h.at(20, SessionAction.Check)
@@ -108,7 +108,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_spokenTextMarksTheAnswerSpoken() = runTest {
-        val h = h(FakeExplainGrader { GradeOutcome.Graded(graded) })
+        val h = harness(FakeExplainGrader { GradeOutcome.Graded(graded) })
 
         h.send(SessionAction.Heard("retrieval"))
         h.send(SessionAction.Heard("then generation"))
@@ -122,7 +122,7 @@ class SessionControllerExplainTest {
         assertEquals("spoken", r.answerMode)
         assertEquals("retrieval then generation!", r.answerText)
 
-        val typedOnly = h(FakeExplainGrader { GradeOutcome.Graded(graded) })
+        val typedOnly = harness(FakeExplainGrader { GradeOutcome.Graded(graded) })
         typedOnly.send(SessionAction.Type("retrieval"))
         typedOnly.at(20, SessionAction.Check)
         typedOnly.at(30, SessionAction.Rate(3))
@@ -131,7 +131,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_noGradeFallsBackToSelfRating() = runTest {
-        val h = h(FakeExplainGrader { GradeOutcome.Unavailable })
+        val h = harness(FakeExplainGrader { GradeOutcome.Unavailable })
 
         h.send(SessionAction.Type("Retrieval"))
         h.at(20, SessionAction.Check)
@@ -148,7 +148,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_aBlankExplanationAsksForNoGrade() = runTest {
-        val h = h()
+        val h = harness()
 
         h.send(SessionAction.Type("   "))
         h.at(20, SessionAction.Check)
@@ -168,7 +168,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_ratingsBeforeTheResultAreIgnored() = runTest {
-        val h = h()
+        val h = harness()
 
         h.at(5, SessionAction.Rate(3))
         h.send(SessionAction.Type("x"))
@@ -184,7 +184,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_rateMyselfStopsWaiting() = runTest {
-        val h = h()
+        val h = harness()
 
         h.send(SessionAction.Type("x"))
         h.at(10, SessionAction.Check)
@@ -207,7 +207,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_theLessonCanBeReadOnTheResult() = runTest {
-        val h = h(FakeExplainGrader { GradeOutcome.Graded(graded) })
+        val h = harness(FakeExplainGrader { GradeOutcome.Graded(graded) })
 
         h.send(SessionAction.Type("x"))
         h.at(10, SessionAction.Check)
@@ -223,7 +223,7 @@ class SessionControllerExplainTest {
 
     @Test
     fun fr15_reopeningDuringAPendingGradeStartsTheCardAgain() = runTest {
-        val h = h()
+        val h = harness()
 
         h.send(SessionAction.Type("Retrieval"))
         h.at(10, SessionAction.Check)
