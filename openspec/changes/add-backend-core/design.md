@@ -58,7 +58,7 @@ The API accepts `card_type` values `recall` and `multiple_choice` only (`content
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid PK | |
-| `topic_id` | uuid not null FK topics | |
+| `topic_id` | uuid not null FK topics | `PATCH` may change it; an unknown topic is 422 (body reference), not 404 |
 | `type` | lesson_type not null | immutable after create |
 | `title` | text not null | 1–200 chars |
 | `body_md` | text null | required non-empty for `text` |
@@ -66,7 +66,7 @@ The API accepts `card_type` values `recall` and `multiple_choice` only (`content
 | `video_start_s` | int null | check ≥ 0; only for `youtube` |
 | `video_end_s` | int null | check > `video_start_s` (or > 0); only for `youtube` |
 | `source_url` | text null | required http(s) for `link`; optional for others |
-| `status` | lesson_status not null default `inbox` | design doc: anything new waits in the inbox |
+| `status` | lesson_status not null default `inbox` | design doc: anything new waits in the inbox. `POST` accepts `inbox` or `active` (seed import, FR-17, needs `active`), anything else 422; `PATCH` accepts all three |
 
 Index `(status, topic_id)`. DB checks cover the numeric ranges; the per-type rules live in `content_rules.lesson_errors` and are applied to the merged state on POST and PATCH.
 
@@ -135,10 +135,11 @@ FastAPI's `/docs`, `/redoc` and `/openapi.json` are disabled (`docs_url=None` et
 ## Binding (NFR-03) and secrets (SEC-02)
 
 - Inside the container uvicorn listens on `0.0.0.0:8000` (container network only). The compose file publishes it as `"${TAILSCALE_IP:?set TAILSCALE_IP in backend/.env}:8000:8000"`, so the host port exists only on the Tailscale address and compose refuses to start without it. The `db` service publishes no ports.
+- The image uses `WORKDIR /app` (code, `alembic/` and the venv live under it) and runs as a non-root user.
 - The api container runs `alembic upgrade head` then uvicorn. Postgres data lives in a named volume.
 - `backend/.env.example` lists `TAILSCALE_IP`, `POSTGRES_PASSWORD`, `API_TOKENS` with placeholder values. Root `.gitignore` gains `.env` and `**/.env` with `!.env.example`.
 - `scripts/check_compose_binding.py` reads `docker compose config --format json` on stdin and fails unless: every published port of every service has a `host_ip` equal to `$TAILSCALE_IP`, `api` publishes 8000, and `db` publishes nothing.
-- `scripts/check_no_provider_keys.py [root]` scans git-tracked files and fails on provider key shapes (`sk-ant-…`, `sk-proj-…`, `sk-` + 40+ chars) anywhere except `scripts/tests/fixtures/`, and on provider hosts or key names (`api.anthropic.com`, `api.openai.com`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) under `learnApp/` (NFR-02). A missing `learnApp/` is fine.
+- `scripts/check_no_provider_keys.py [root]` scans git-tracked files and fails on provider key shapes (`\bsk-ant-…`, `\bsk-proj-…`, `\bsk-` + 40+ chars; the generic pattern is anchored with `\b`) anywhere except `scripts/tests/fixtures/`, and on provider hosts or key names (`api.anthropic.com`, `api.openai.com`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) under `learnApp/` (NFR-02). A missing `learnApp/` is fine.
 
 ## CI job "Backend tests"
 
@@ -166,13 +167,14 @@ backend:
     - Migrations:     uv run alembic upgrade head && uv run alembic downgrade base && uv run alembic upgrade head
     - Tests:          uv run pytest --junitxml=junit.xml || { python3 ../scripts/junit_annotations.py junit.xml --prefix backend/; exit 1; }
     - Lint:           uv run ruff check --output-format=github
-    - Image:          echo SECRET_MARKER=1 > .env && docker build -t learn-backend . && docker run --rm learn-backend sh -c 'test ! -e /app/.env'
+    - Image:          echo SECRET_MARKER=1 > .env && docker build -t learn-backend . \
+                        && docker run --rm learn-backend sh -c '! grep -rqs SECRET_MARKER /app && ! find / -xdev -name .env 2>/dev/null | grep -q .'; rc=$?; rm -f .env; exit $rc
                       (backend/.dockerignore excludes .env, .venv, tests caches)
     - Compose:        TAILSCALE_IP=100.100.100.100 POSTGRES_PASSWORD=x API_TOKENS=ci:<hash> docker compose config --format json | python3 ../scripts/check_compose_binding.py
                       and: env -u TAILSCALE_IP docker compose config must exit non-zero
     - Provider keys:  python3 ../scripts/check_no_provider_keys.py ..
 ```
 
-`junit_annotations.py` reads the JUnit XML and prints one `::error file=<prefix><path>,line=<n>,title=<test name>::<message>` per failed or errored test case. The file and line come from the last `tests/...py:<n>:` location in the failure text, falling back to the test case's `file`/`line` attributes (`junit_family = "xunit1"`, line + 1). `%`, `\r`, `\n` in the message are escaped as `%25`, `%0D`, `%0A`. These lines are what `scripts/ci-status.sh` shows without auth.
+`junit_annotations.py` reads the JUnit XML and prints one `::error file=<prefix><path>,line=<n>,title=<test name>::<message>` per failed or errored test case. The file and line come from the last `tests/...py:<n>:` location in the failure text, falling back to the test case's `file`/`line` attributes (`junit_family = "xunit1"`, line + 1). Following the workflow-command rules, the message escapes `%`, `\r`, `\n` as `%25`, `%0D`, `%0A`, and property values (`file`, `title`) additionally escape `:` and `,` as `%3A` and `%2C`, so parametrised names like `test_protected[GET:/topics]` survive. These lines are what `scripts/ci-status.sh` shows without auth.
 
-Tests share one database: the DB/API fixtures run each test inside a transaction (connection-level `begin()` + session bound with `join_transaction_mode="create_savepoint"`) and roll it back, so tests don't see each other's rows.
+Tests share one database. The seam for API tests is a FastAPI dependency override of `learn_backend.db.get_session`, bound to the same rolled-back connection as the `db_session` fixture; API tests may seed rows the API cannot create yet (e.g. a `reviews` row for "Delete a card" → 409) through that fixture. the DB/API fixtures run each test inside a transaction (connection-level `begin()` + session bound with `join_transaction_mode="create_savepoint"`) and roll it back, so tests don't see each other's rows.

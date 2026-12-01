@@ -36,8 +36,8 @@ The backend SHALL publish its HTTP port on the host only at the address in `TAIL
 - **THEN** it prints a token of at least 43 characters and a line `pixel8:<64 hex chars>`, and `verify_token` with that token and that line returns `"pixel8"`
 
 #### Scenario: Missing or malformed configuration
-- **WHEN** `load_settings` is called with `API_TOKENS` absent, empty, or containing `pixel8:nothex`, or with `DATABASE_URL` absent
-- **THEN** it raises `ConfigError` whose message names the variable and does not contain its value
+- **WHEN** `load_settings` is called with `API_TOKENS` absent, empty, or containing `pixel8:nothex`, or with `DATABASE_URL` absent or empty
+- **THEN** it raises `ConfigError` whose message names the variable and does not contain its value, and `create_app()` raises the same `ConfigError` when `API_TOKENS` is missing
 
 #### Scenario: Compose publishes the API only on the Tailscale address
 - **WHEN** `docker compose config --format json` for `backend/docker-compose.yml` with `TAILSCALE_IP=100.100.100.100` is checked by `scripts/check_compose_binding.py` in the `Backend tests` CI job
@@ -63,7 +63,7 @@ The repository MUST NOT contain LLM provider keys, and the app code under `learn
 - **THEN** it exits 0
 
 ### Requirement: SEC-02 Secrets only in env
-Backend secrets (database password, API token hashes) SHALL come only from environment variables. `backend/.env.example` SHALL list every variable with placeholder values, and `.env` files MUST be ignored by git. No secret value MUST appear in code, tests other than a fixed CI-only test token, compose files or the Docker image.
+Backend secrets (database password, API token hashes) SHALL come only from environment variables. `backend/.env.example` SHALL list every variable with placeholder values, and `.env` files MUST be ignored by git. Secret values MUST NOT appear in code, compose files or the Docker image; tests MAY contain only a fixed CI-only token.
 
 #### Scenario: .env is ignored
 - **WHEN** `git check-ignore backend/.env` and `git check-ignore .env` are run in the repository
@@ -79,4 +79,4 @@ Backend secrets (database password, API token hashes) SHALL come only from envir
 
 #### Scenario: Image carries no env file
 - **WHEN** the `Backend tests` CI job builds the image after writing a `backend/.env` containing `SECRET_MARKER=1`
-- **THEN** `docker run --rm learn-backend sh -c 'test ! -e /app/.env'` exits 0 because `.dockerignore` excludes `.env`
+- **THEN** `docker run --rm learn-backend sh -c '! grep -rqs SECRET_MARKER /app && ! find / -xdev -name .env 2>/dev/null | grep -q .'` exits 0 because `.dockerignore` excludes `.env`, and the job deletes `backend/.env` afterwards

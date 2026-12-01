@@ -16,8 +16,8 @@ Every later backend change (FSRS sessions, seed content, sync, news pipeline) ne
 
 ## Requirement IDs
 
-- FR-03 Lessons: text (Markdown), image, YouTube clip (start/end), web link — `specs/content/spec.md`
-- FR-04 Cards: recall, multiple choice; schema ready for explain-it-back, code, image occlusion — `specs/content/spec.md`
+- FR-03 Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD — `specs/content/spec.md`
+- FR-04 Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table — `specs/content/spec.md`
 - NFR-02 No provider keys or provider calls in the app — `specs/backend/spec.md`
 - NFR-03 Backend listens only on the Tailscale interface; every request carries a bearer token — `specs/backend/spec.md`
 - SEC-02 Secrets only in env; `.env` never committed — `specs/backend/spec.md`
@@ -32,7 +32,9 @@ Topics are covered under FR-03 (every lesson belongs to one topic); the `reviews
 - **Scripts** (stdlib, `unittest`, run locally with `cd scripts && python3 -m unittest discover -s tests`): `junit_annotations.py`, `check_compose_binding.py`, `check_no_provider_keys.py`, each as a function plus a `main()` exit code.
 - **CI job** `Backend tests`: Alembic up/down/up, `docker build`, `docker compose config` binding check. Read with `scripts/ci-status.sh change/add-backend-core`.
 
-Tests never reach into private helpers of routers or the ORM; API tests set up data through the API, DB tests through the session.
+- **Session override:** API tests replace the `learn_backend.db.get_session` dependency with a session on the test's rolled-back connection. API tests set up data through the API, except rows no endpoint can create yet (a `reviews` row for "Delete a card" → 409), which they insert through the same `db_session` fixture.
+
+Tests never reach into private helpers of routers or the ORM.
 
 ## Out of scope
 
@@ -40,6 +42,8 @@ Tests never reach into private helpers of routers or the ORM; API tests set up d
 - Seed content and an import command (#4). Sessions/unlocks/sources tables (#3, #7, #9). Inbox approve/archive flow and `POST /ingest` (#9). LLM module and provider keys (#9, NFR-01).
 - Card types `explain_back`, `code`, `image_occlusion` in the API (enum values only), build tasks, image uploads (media are URLs), Mermaid.
 - Pagination, search, many-to-many tags, user accounts, web admin, TLS (Tailscale encrypts the link).
+- Compose `restart: unless-stopped` and other operational tuning (log rotation, backups); Edgar can add them when he deploys.
+- Markdown/HTML sanitisation of `body_md`: it is stored as given; the app changes that render it (#6, #8) own sanitising.
 - Running the stack on the mini PC and Tailscale setup: Edgar does that by hand (`.env` from `.env.example`, `docker compose up -d`).
 - A committed `uv.lock`: it cannot be generated in the sandbox; versions are pinned in `pyproject.toml` and Edgar can add the lock later.
 - Laivavedys (`composeApp/`, `iosApp/`) — untouched. The existing `Android APK` and `iOS app` jobs are unchanged.

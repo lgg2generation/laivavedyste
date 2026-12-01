@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-03 Lessons of four types grouped by topic
-The backend SHALL store lessons of type `text` (Markdown body), `image` (image URL), `youtube` (YouTube URL with optional clip start and end in seconds) and `link` (web URL), each belonging to exactly one topic, and SHALL expose create, list, read, update and delete for topics and lessons over the authenticated HTTP API. It MUST reject a lesson whose fields do not fit its type with status 422, and it MUST NOT delete a topic or lesson that other rows still reference.
+The backend SHALL store lessons of type `text` (Markdown body), `image` (image URL), `youtube` (YouTube URL with optional clip start and end in seconds) and `link` (web URL), each belonging to exactly one topic, and SHALL expose create, list, read, update and delete for topics and lessons over the authenticated HTTP API. A new lesson SHALL start in status `inbox` unless the request sets `inbox` or `active`; a lesson MAY be moved to another existing topic. It MUST reject a lesson whose fields do not fit its type with status 422, and it MUST NOT delete a topic or lesson that other rows still reference.
 
 #### Scenario: Create a topic
 - **WHEN** `POST /topics` is sent with `{"slug": "phase-1", "name": "Phase 1: Foundations", "kind": "phase"}`
@@ -19,9 +19,17 @@ The backend SHALL store lessons of type `text` (Markdown body), `image` (image U
 - **WHEN** topics with positions 2, 0 and 1 exist and `GET /topics` is called
 - **THEN** the response is 200 and the `position` values in the returned array are 0, 1, 2
 
+#### Scenario: Update a topic
+- **WHEN** `PATCH /topics/{id}` is sent with `{"name": "Phase 1: Basics", "position": 5}`
+- **THEN** the response is 200 with the new `name` and `position`, and `GET /topics/{id}` returns them with the `slug` and `kind` unchanged
+
 #### Scenario: Create a text lesson
 - **WHEN** `POST /lessons` is sent with an existing `topic_id`, `"type": "text"`, a title and `"body_md": "# Tokens\nA token is…"`
 - **THEN** the response is 201, the body has a UUID `id`, `"status": "inbox"` and the same `body_md`, and `GET /lessons/{id}` returns 200 with that body
+
+#### Scenario: Create a lesson as active
+- **WHEN** `POST /lessons` is sent for a valid text lesson with `"status": "active"`, or with `"status": "archived"`
+- **THEN** the first returns 201 with `"status": "active"` and the lesson is listed by `GET /lessons?status=active`; the second returns 422 and no lesson row is created
 
 #### Scenario: Text lesson without a body
 - **WHEN** `POST /lessons` is sent with `"type": "text"` and no `body_md` (or an empty one)
@@ -54,6 +62,10 @@ The backend SHALL store lessons of type `text` (Markdown body), `image` (image U
 #### Scenario: Update that breaks the type rules
 - **WHEN** `PATCH /lessons/{id}` on a text lesson sets `"body_md": ""`, or sets `"type": "link"`
 - **THEN** the response is 422 and `GET /lessons/{id}` still returns the original `body_md` and `type`
+
+#### Scenario: Move a lesson to another topic
+- **WHEN** `PATCH /lessons/{id}` is sent with the `topic_id` of another existing topic, or with a random UUID as `topic_id`
+- **THEN** the first returns 200 and `GET /lessons?topic_id=<new topic>` includes the lesson; the second returns 422 and `GET /lessons/{id}` still shows the original `topic_id`
 
 #### Scenario: List lessons by topic
 - **WHEN** topic A has two lessons and topic B has one, and `GET /lessons?topic_id=<A>` is called
