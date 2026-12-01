@@ -85,12 +85,12 @@ class SessionBuilderTest {
 
         suspend fun card(lessonId: String): String = cards(lessonId, 1).single()
 
-        suspend fun cards(lessonId: String, count: Int): List<String> {
+        suspend fun cards(lessonId: String, count: Int, type: String = "recall"): List<String> {
             val ids = List(count) {
                 val id = randomUuidV4()
                 val at = stamp()
                 val fsrs = FsrsCard(CardState.NEW, null, null, null, Instant.parse(at), null, 0, 0)
-                cards += StoredCard(id, lessonId, "recall", "Q?", "A", null, null, fsrs, at, at)
+                cards += StoredCard(id, lessonId, type, "Q?", "A", null, null, fsrs, at, at)
                 id
             }
             sync()
@@ -306,18 +306,70 @@ class SessionBuilderTest {
     }
 
     @Test
-    fun fr01_appPicksTheSameNewLesson_staysNewUntilEveryCardHasAReview() = runTest {
+    fun fr01_appPicksTheSameNewLesson_aLessonWithAReviewedCardIsNoLongerNew() = runTest {
         val content = content()
-        val lessonId = content.lesson()
-        val reviewed = content.card(lessonId)
-        val unseen = content.cards(lessonId, 2)
+        val topicId = content.topic()
+        val lessonA1 = content.lesson(topicId)
+        val lessonA2 = content.lesson(topicId)
+        val reviewed = content.card(lessonA1)
+        val unseen = content.cards(lessonA1, 2)
+        val a2Cards = content.cards(lessonA2, 2)
         val yesterday = Instant.parse("2026-11-30T09:00:00Z")
         assertEquals(yesterday + easyInterval, content.review(reviewed, Fsrs.EASY, yesterday).due)
 
         val s = content.session()
 
+        assertEquals(lessonA2, s.newLesson?.lessonId)
+        assertEquals(a2Cards, s.newLesson?.cardIds)
+        assertEquals(unseen, s.reviews)
+        assertEquals(2, s.reviewsDueTotal)
+    }
+
+    @Test
+    fun fr01_appPicksTheSameNewLesson_aCardAddedToALearnedLessonIsReviewed() = runTest {
+        val content = content()
+        val topicId = content.topic()
+        val lessonL = content.lesson(topicId)
+        val lessonM = content.lesson(topicId)
+        repeat(2) { content.reviewCard(lessonL, Instant.parse("2026-12-05T09:00:00Z")) }
+        val mCards = content.cards(lessonM, 3)
+        val explain = content.cards(lessonL, 1, type = "explain_back").single()
+
+        val s = content.session()
+
+        assertEquals(lessonM, s.newLesson?.lessonId)
+        assertEquals(mCards, s.newLesson?.cardIds)
+        assertEquals(listOf(explain), s.reviews)
+        assertEquals(1, s.reviewsDueTotal)
+    }
+
+    @Test
+    fun fr01_appPicksTheSameNewLesson_newCardsOfLearnedLessonsUseReviewSlots() = runTest {
+        val content = content()
+        val added = List(3) {
+            val lessonId = content.lesson()
+            content.reviewCard(lessonId, Instant.parse("2026-12-05T09:00:00Z"))
+            content.card(lessonId)
+        }
+
+        val s = content.session(maxReviews = 2)
+
+        assertEquals(added.take(2), s.reviews)
+        assertEquals(3, s.reviewsDueTotal)
+        assertEquals(0, s.reviewsDoneToday)
+        assertNull(s.newLesson)
+    }
+
+    @Test
+    fun fr01_appPicksTheSameNewLesson_anUntouchedLessonKeepsAllItsCards() = runTest {
+        val content = content()
+        val lessonId = content.lesson()
+        val cards = content.cards(lessonId, 3)
+
+        val s = content.session()
+
         assertEquals(lessonId, s.newLesson?.lessonId)
-        assertEquals(unseen, s.newLesson?.cardIds)
+        assertEquals(cards, s.newLesson?.cardIds)
         assertEquals(emptyList(), s.reviews)
     }
 

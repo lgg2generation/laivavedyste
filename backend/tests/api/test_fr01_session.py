@@ -448,20 +448,102 @@ def test_fr01_new_lesson_cards_order_by_created_at_then_id(
     assert _ids(body["new_lesson"]["cards"]) == [*sorted([pair_x, pair_y]), late]
 
 
-def test_fr01_lesson_stays_new_until_every_card_has_a_review(
-    client: TestClient, content: Content
+def _set_card_times(db_session: Session, card_id: str, at: datetime) -> None:
+    """Pin a new card's `created_at` and `due` (the database's clock would set both)."""
+    card = db_session.get(Card, uuid.UUID(card_id))
+    assert card is not None
+    card.created_at = at
+    card.due = at
+    db_session.commit()
+
+
+def test_fr01_a_lesson_with_a_reviewed_card_is_no_longer_new(
+    client: TestClient, content: Content, db_session: Session
 ) -> None:
-    lesson_id = content.lesson()
-    reviewed = content.card(lesson_id)
-    unseen = {content.card(lesson_id), content.card(lesson_id)}
+    topic_id = content.topic()
+    lesson_a1 = content.lesson(topic_id)
+    lesson_a2 = content.lesson(topic_id)
+    reviewed = content.card(lesson_a1)
+    unseen = [content.card(lesson_a1), content.card(lesson_a1)]
+    a2_cards = {content.card(lesson_a2), content.card(lesson_a2)}
+    for i, card_id in enumerate(unseen):
+        _set_card_times(db_session, card_id, datetime(2026, 11, 29, 9, i, tzinfo=UTC))
     yesterday = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
     card = content.review(reviewed, 4, yesterday)
     assert _at(card["due"]) == yesterday + EASY_INTERVAL
 
     body = _session(client)
 
+    assert _new_lesson_id(body) == lesson_a2
+    assert set(_ids(body["new_lesson"]["cards"])) == a2_cards
+    assert _ids(body["reviews"]) == unseen
+    assert all(card["state"] == "new" for card in body["reviews"])
+    assert body["reviews_due_total"] == 2
+
+
+def test_fr01_a_card_added_to_a_learned_lesson_is_reviewed_not_re_taught(
+    client: TestClient, content: Content, db_session: Session
+) -> None:
+    topic_id = content.topic()
+    lesson_l = content.lesson(topic_id)
+    lesson_m = content.lesson(topic_id)
+    for _ in range(2):
+        content.review_card(lesson_l, datetime(2026, 12, 5, 9, 0, tzinfo=UTC))
+    m_cards = {content.card(lesson_m) for _ in range(3)}
+    response = client.post(
+        "/cards",
+        json={
+            "lesson_id": lesson_l,
+            "type": "explain_back",
+            "prompt": "Explain why Lithuanian text costs more tokens.",
+            "answer": "Tokenizers favour English; Lithuanian splits into more tokens.",
+        },
+    )
+    assert response.status_code == 201, response.text
+    explain = response.json()["id"]
+    _set_card_times(db_session, explain, NOW - timedelta(hours=1))
+
+    body = _session(client)
+
+    assert _new_lesson_id(body) == lesson_m
+    assert set(_ids(body["new_lesson"]["cards"])) == m_cards
+    assert _ids(body["reviews"]) == [explain]
+    assert body["reviews"][0]["state"] == "new"
+    assert body["reviews_due_total"] == 1
+
+
+def test_fr01_new_cards_of_learned_lessons_use_review_slots(
+    connection: Connection, db_session: Session
+) -> None:
+    app: FastAPI = create_app(app_env(SESSION_MAX_REVIEWS="2"))
+    app.dependency_overrides[get_session] = session_override(connection)
+    app.dependency_overrides[get_now] = lambda: NOW
+    with TestClient(app, headers=AUTH) as client:
+        content = Content(client)
+        added = []
+        for minute in range(3):
+            lesson_id = content.lesson()
+            content.review_card(lesson_id, datetime(2026, 12, 5, 9, 0, tzinfo=UTC))
+            card_id = content.card(lesson_id)
+            _set_card_times(db_session, card_id, datetime(2026, 11, 30, 9, minute, tzinfo=UTC))
+            added.append(card_id)
+
+        body = _session(client)
+
+    assert _ids(body["reviews"]) == added[:2]
+    assert body["reviews_due_total"] == 3
+    assert body["reviews_done_today"] == 0
+    assert body["new_lesson"] is None
+
+
+def test_fr01_an_untouched_lesson_keeps_all_its_cards(client: TestClient, content: Content) -> None:
+    lesson_id = content.lesson()
+    cards = {content.card(lesson_id) for _ in range(3)}
+
+    body = _session(client)
+
     assert _new_lesson_id(body) == lesson_id
-    assert set(_ids(body["new_lesson"]["cards"])) == unseen
+    assert set(_ids(body["new_lesson"]["cards"])) == cards
     assert body["reviews"] == []
 
 
