@@ -98,11 +98,11 @@ The backend SHALL store lessons of type `text` (Markdown body), `image` (image U
 - **THEN** the response is 422 and, for the PATCH, `GET /lessons/{id}` returns the original `position`
 
 ### Requirement: FR-04 Recall and multiple-choice cards with FSRS state
-The backend SHALL store cards that belong to one lesson and SHALL expose create, list, read, update and delete for them over the authenticated HTTP API. The API MUST accept card types `recall` (prompt and answer) and `multiple_choice` (prompt, 2–6 distinct options, answer equal to one option) and MUST reject every other type with 422. The schema SHALL already hold the later types `explain_back`, `code` and `image_occlusion`. Each card SHALL carry FSRS state — `stability`, `difficulty`, `due`, `state`, `reps`, `lapses`, `last_review` — which the API returns but MUST NOT let clients write. The schema SHALL hold a `reviews` table with one row per answer (card, rating 1–4, review time, duration, answer).
+The backend SHALL store cards that belong to one lesson and SHALL expose create, list, read, update and delete for them over the authenticated HTTP API. The API MUST accept card types `recall` (prompt and answer) and `multiple_choice` (prompt, 2–6 distinct options, answer equal to one option) and MUST reject every other type with 422. The schema SHALL already hold the later types `explain_back`, `code` and `image_occlusion`. Each card SHALL carry FSRS state — `stability`, `difficulty`, `due`, `state`, `step`, `reps`, `lapses`, `last_review` — which the API returns but MUST NOT let clients write; `step` (the learning or relearning step) MUST be set exactly when `state` is `learning` or `relearning` and null otherwise. The schema SHALL hold a `reviews` table with one row per answer (card, rating 1–4, review time, duration, answer).
 
 #### Scenario: Create a recall card
 - **WHEN** `POST /cards` is sent with an existing `lesson_id`, `"type": "recall"`, `"prompt": "What does RAG stand for?"` and `"answer": "Retrieval-augmented generation"`
-- **THEN** the response is 201 and the body has a UUID `id`, `"options": null`, `"state": "new"`, `"reps": 0`, `"lapses": 0`, `"stability": null`, `"difficulty": null`, `"last_review": null` and a `due` within 60 seconds of the request time
+- **THEN** the response is 201 and the body has a UUID `id`, `"options": null`, `"state": "new"`, `"step": null`, `"reps": 0`, `"lapses": 0`, `"stability": null`, `"difficulty": null`, `"last_review": null` and a `due` within 60 seconds of the request time
 
 #### Scenario: Create a multiple-choice card
 - **WHEN** `POST /cards` is sent with `"type": "multiple_choice"`, `"options": ["stdio", "HTTP+SSE", "gRPC"]` and `"answer": "stdio"`
@@ -125,7 +125,7 @@ The backend SHALL store cards that belong to one lesson and SHALL expose create,
 - **THEN** the insert commits and the row reads back with that type, while an insert with type `podcast` raises a database error
 
 #### Scenario: FSRS fields are read-only
-- **WHEN** `POST /cards` or `PATCH /cards/{id}` is sent with any of `stability`, `difficulty`, `due`, `state`, `reps`, `lapses` or `last_review` in the body
+- **WHEN** `POST /cards` or `PATCH /cards/{id}` is sent with any of `stability`, `difficulty`, `due`, `state`, `step`, `reps`, `lapses` or `last_review` in the body
 - **THEN** the response is 422 and `GET /cards/{id}` (for the PATCH) shows the FSRS fields unchanged
 
 #### Scenario: Card for an unknown lesson
@@ -155,6 +155,10 @@ The backend SHALL store cards that belong to one lesson and SHALL expose create,
 #### Scenario: Unknown card id
 - **WHEN** `GET`, `PATCH` or `DELETE` is sent to `/cards/{id}` with a random UUID
 - **THEN** the response is 404
+
+#### Scenario: Step matches the state
+- **WHEN** a card row is inserted through a database session with `state` `learning` and `step` null, with `state` `review` and `step` 0, or with `state` `learning` and `step` -1
+- **THEN** each commit raises an integrity error; the same row with `state` `learning` and `step` 1, or `state` `review` and `step` null, commits
 
 ### Requirement: FR-17 Seed content: Phase 1 of the AI Engineer Learning Plan, active without review
 The repository SHALL hold Phase 1 of the AI Engineer Learning Plan ("LLM fundamentals and API engineering") as seed files under `backend/seed/phase1/`: 12–15 `text` lessons and 70–90 cards of types `recall` and `multiple_choice`, every card belonging to one lesson, and the backend Docker image SHALL contain `seed/phase1`. A stdlib-only validator (`python3 -m learn_backend.seeding check <dir>`) SHALL apply the API's lesson and card rules plus the seed rules in `design.md`, report every error as `<path>:<line>: <message>`, and exit 0 when the set is valid, 1 on content errors and 2 on usage errors. An import command (`python -m learn_backend.seeding import <dir> [--dry-run]`) SHALL validate first and write nothing if validation fails; it SHALL then create or update topics, lessons and cards in one transaction, matching topics by slug and lessons and cards by stable seed keys, creating new lessons with status `active`. Re-importing MUST NOT create duplicate rows and MUST NOT change a card's FSRS state, any `reviews` row, or the status of an existing lesson. `--dry-run` MUST leave the database unchanged.
