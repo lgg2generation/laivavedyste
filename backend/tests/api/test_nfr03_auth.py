@@ -5,9 +5,11 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from apihelpers import TEST_TOKEN, app_env
+from dbfixtures import session_override
 from learn_backend.config import ConfigError
 from learn_backend.db import get_session
 from learn_backend.guard import MAX_BODY_BYTES
@@ -38,11 +40,11 @@ def test_nfr03_request_with_a_wrong_token_or_scheme(
     assert TEST_TOKEN not in response.text
 
 
-def test_nfr03_request_with_a_valid_device_token(db_session: Session) -> None:
+def test_nfr03_request_with_a_valid_device_token(connection: Connection) -> None:
     token = "T-device-token-for-pixel8"
     digest = hashlib.sha256(token.encode()).hexdigest()
     app = create_app(app_env(API_TOKENS=f"pixel8:{digest}"))
-    app.dependency_overrides[get_session] = lambda: db_session
+    app.dependency_overrides[get_session] = session_override(connection)
 
     with TestClient(app) as client:
         response = client.get("/topics", headers={"Authorization": f"Bearer {token}"})

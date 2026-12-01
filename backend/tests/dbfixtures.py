@@ -7,7 +7,7 @@ database migrated to head (CI runs `alembic upgrade head` first).
 """
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 from sqlalchemy import Connection, Engine, create_engine
@@ -34,12 +34,31 @@ def connection(engine: Engine) -> Iterator[Connection]:
             outer.rollback()
 
 
-@pytest.fixture
-def db_session(connection: Connection) -> Iterator[Session]:
-    session = Session(
+def savepoint_session(connection: Connection) -> Session:
+    """A session inside the test's outer transaction; close() drops anything uncommitted."""
+    return Session(
         bind=connection, join_transaction_mode="create_savepoint", expire_on_commit=False
     )
+
+
+@pytest.fixture
+def db_session(connection: Connection) -> Iterator[Session]:
+    session = savepoint_session(connection)
     try:
         yield session
     finally:
         session.close()
+
+
+def session_override(connection: Connection) -> Callable[[], Iterator[Session]]:
+    """`get_session` override: a fresh session per request on the test's connection,
+    so a route that forgets to commit loses its writes, as it would in production."""
+
+    def _session() -> Iterator[Session]:
+        session = savepoint_session(connection)
+        try:
+            yield session
+        finally:
+            session.close()
+
+    return _session

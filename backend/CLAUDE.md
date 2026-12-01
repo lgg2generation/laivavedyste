@@ -15,6 +15,6 @@ FastAPI + Postgres 16. Runs in Docker on Edgar's mini PC, published only on the 
 
 - `tests/unit/` — stdlib only, no conftest importing third-party packages. Runs in the sandbox: `python3 -m pytest tests/unit -q`.
 - `tests/db/` — SQLAlchemy session on the migrated schema (CI Postgres service), rolled back per test.
-- `tests/api/` — FastAPI `TestClient` with `get_session` overridden onto the same rolled-back connection.
+- `tests/api/` — FastAPI `TestClient`; `get_session` is overridden to open a fresh session per request on the test's rolled-back connection (`dbfixtures.session_override`), so a route that forgets to commit fails its test. Seed rows the API can't create through `db_session` and commit them.
 - Name tests after the requirement: `test_fr03_create_text_lesson`.
 - Full suite: `uv sync && uv run pytest` (needs `DATABASE_URL` pointing at a migrated Postgres).

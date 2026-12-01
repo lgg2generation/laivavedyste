@@ -1,14 +1,15 @@
-"""API test fixtures: a TestClient whose sessions share the test's rolled-back connection."""
+"""API test fixtures: each request gets its own session on the test's rolled-back connection."""
 
 from collections.abc import Iterator
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from apihelpers import AUTH, app_env
-from dbfixtures import connection, db_session, engine
+from dbfixtures import connection, db_session, engine, session_override
 from learn_backend.db import get_session
 from learn_backend.main import create_app
 
@@ -16,13 +17,9 @@ __all__ = ["connection", "db_session", "engine"]
 
 
 @pytest.fixture
-def app(db_session: Session) -> FastAPI:
+def app(connection: Connection, db_session: Session) -> FastAPI:
     app = create_app(app_env())
-
-    def _session() -> Iterator[Session]:
-        yield db_session
-
-    app.dependency_overrides[get_session] = _session
+    app.dependency_overrides[get_session] = session_override(connection)
     return app
 
 
