@@ -299,7 +299,7 @@ object SessionMachine {
             SessionEvent.LeaveScreen -> {
                 video ?: return state to emptyList()
                 val watch = video.watch.copy(progress = video.watch.progress.copy(lastPlayingMs = null))
-                return state.copy(media = LessonMedia.Video(watch)) to save
+                return state.copy(media = LessonMedia.Video(watch)) to listOf(SessionEffect.SaveWatch(state.lesson.id, watch.progress))
             }
             else -> Unit
         }
