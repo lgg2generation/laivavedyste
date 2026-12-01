@@ -14,6 +14,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.data.local.StoredLesson
+import lt.ekdev.learnunlock.data.local.randomUuidV4
 import lt.ekdev.learnunlock.domain.media.ImagePolicy
 import lt.ekdev.learnunlock.domain.media.LessonMedia
 import lt.ekdev.learnunlock.domain.media.UnavailableReason
@@ -22,6 +23,7 @@ import lt.ekdev.learnunlock.domain.media.WatchProgress
 import lt.ekdev.learnunlock.domain.media.YouTubeClip
 import lt.ekdev.learnunlock.domain.media.parsePlayerSample
 import lt.ekdev.learnunlock.domain.media.youTubePlayerHtml
+import lt.ekdev.learnunlock.domain.session.CARD_TYPE_EXPLAIN_BACK
 import lt.ekdev.learnunlock.domain.session.CardInfo
 import lt.ekdev.learnunlock.domain.session.CardKind
 import lt.ekdev.learnunlock.domain.session.CardStep
@@ -44,6 +46,8 @@ import lt.ekdev.learnunlock.domain.session.SessionState
 import lt.ekdev.learnunlock.domain.session.SessionSummary
 import lt.ekdev.learnunlock.domain.session.choiceOptions
 import lt.ekdev.learnunlock.domain.session.optionOrder
+import lt.ekdev.learnunlock.grading.ExplainGrader
+import lt.ekdev.learnunlock.grading.GradeOutcome
 import lt.ekdev.learnunlock.text.Strings
 
 /** What the UI sends; the controller adds the time from its clock. */
@@ -56,6 +60,15 @@ sealed interface SessionAction {
     data object ShowLesson : SessionAction
     data object CloseLesson : SessionAction
     data object LessonRead : SessionAction
+
+    /** A final speech result for the explain card (FR-15). */
+    data class Heard(val text: String) : SessionAction
+
+    /** "Check" on an explain card. */
+    data object Check : SessionAction
+
+    /** Stop waiting for the explain card's grade. */
+    data object RateMyself : SessionAction
 
     /** The raw `window.luSample()` result of the video lesson on screen (FR-16); parsed here. */
     data class VideoSample(val raw: String?) : SessionAction
@@ -84,7 +97,8 @@ data class SessionHeader(
  * the store's meta table under the mode's key, feeds [SessionMachine] with events
  * stamped by [clock], records answers with [LocalStore.recordReview] and calls
  * [onReviewRecorded] once per recorded review (the app requests a push-only sync).
- * Actions run one at a time; [open] and [send] launch in [scope].
+ * Explain answers are graded by [grader] in [scope] (FR-15); the grade only suggests a
+ * rating. Actions run one at a time; [open] and [send] launch in [scope].
  */
 class SessionController(
     private val store: LocalStore,
@@ -93,6 +107,7 @@ class SessionController(
     private val scope: CoroutineScope,
     val mode: SessionMode = SessionMode.Daily,
     private val onReviewRecorded: () -> Unit,
+    private val grader: ExplainGrader = ExplainGrader.None,
 ) {
     private val key = mode.metaKey
 
@@ -204,6 +219,10 @@ class SessionController(
             }
             SessionAction.CloseLesson -> SessionEvent.CloseLesson(now)
             SessionAction.LessonRead -> SessionEvent.LessonRead(now)
+            is SessionAction.Heard -> SessionEvent.Heard(action.text)
+            // The answer's review id is drawn here, so the grade and the review share it (FR-15).
+            SessionAction.Check -> SessionEvent.Check(now, randomUuidV4())
+            SessionAction.RateMyself -> SessionEvent.RateMyself
             // Anything that is not a valid sample is ignored (FR-16).
             is SessionAction.VideoSample -> SessionEvent.VideoSample(parsePlayerSample(action.raw) ?: return)
             is SessionAction.VideoUnavailable -> SessionEvent.VideoUnavailable(action.reason)
@@ -231,7 +250,22 @@ class SessionController(
             is SessionEffect.SaveWatch ->
                 store.putMeta(WatchProgress.metaKey(effect.lessonId), effect.progress.encode())
             SessionEffect.RequestNext -> showNext(clock.now(), keepCurrent = false)
-            is SessionEffect.RequestGrade -> Unit // wired to the grader in task 4
+            is SessionEffect.RequestGrade -> requestGrade(effect)
+        }
+    }
+
+    // Graded outside the lock; the result is fed back under it. The machine ignores it unless
+    // that answer is still being graded (a reopened card or "Rate myself" moved on).
+    private fun requestGrade(effect: SessionEffect.RequestGrade) {
+        scope.launch {
+            val outcome = try {
+                grader.grade(effect.reviewId, effect.cardId, effect.text, effect.mode)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                GradeOutcome.Unavailable
+            }
+            mutex.withLock { guarded(showFailure = false) { dispatch(SessionEvent.GradeArrived(effect.reviewId, outcome)) } }
         }
     }
 
@@ -244,6 +278,7 @@ class SessionController(
                 durationMs = effect.durationMs,
                 answerMode = effect.answerMode,
                 answerText = effect.answerText,
+                id = effect.id,
             )
         } catch (e: CancellationException) {
             throw e
@@ -344,7 +379,11 @@ class SessionController(
             prompt = card.prompt,
             answer = card.answer,
             explanation = card.explanation,
-            kind = if (options != null) CardKind.Choice(optionOrder(card.id, options, plan.date)) else CardKind.Recall,
+            kind = when {
+                card.type == CARD_TYPE_EXPLAIN_BACK -> CardKind.Explain
+                options != null -> CardKind.Choice(optionOrder(card.id, options, plan.date))
+                else -> CardKind.Recall
+            },
         )
     }
 

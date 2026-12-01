@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import lt.ekdev.learnunlock.text.Strings
 
 const val CARD_TYPE_MULTIPLE_CHOICE = "multiple_choice"
+const val CARD_TYPE_EXPLAIN_BACK = "explain_back"
 
 /**
  * The options of a valid multiple-choice card, in stored order: [type] is

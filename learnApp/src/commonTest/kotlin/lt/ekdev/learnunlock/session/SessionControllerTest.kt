@@ -126,10 +126,10 @@ class SessionControllerTest {
     private inner class Harness(val scope: TestScope, val driver: FlakyDriver, val store: LocalStore) {
         var controller = newController()
 
-        fun newController() = SessionController(store, clock, vilnius, scope) {
+        fun newController() = SessionController(store, clock, vilnius, scope, onReviewRecorded = {
             recorded++
             afterRecord()
-        }
+        })
 
         val state: SessionState get() = controller.state.value
         val card: SessionState.Card get() = assertIs<SessionState.Card>(state, "expected a card, was $state")
@@ -357,14 +357,14 @@ class SessionControllerTest {
             mc("m1", "[\"only\"]", "only", 10),
             mc("m2", "[\"a\", \"b\"]", "c", 11),
             mc("m3", "not json", "a", 12),
-            StoredCard("e1", "L", "explain_back", "Prompt e1", "Answer e1", null, null, newFsrs, at(13), at(13)),
+            StoredCard("k1", "L", "code", "Prompt k1", "Answer k1", null, null, newFsrs, at(13), at(13)),
         )
         val h = harness(lessons = listOf(lessonL), cards = cards, reviews = emptyList())
         h.open()
         assertEquals("lesson L NewLesson", h.shown())
         h.send(SessionAction.LessonRead)
 
-        for (expected in listOf("m1", "m2", "m3", "e1")) {
+        for (expected in listOf("m1", "m2", "m3", "k1")) {
             val c = h.card
             assertEquals(expected, c.card.id)
             assertEquals(CardKind.Recall, c.card.kind)

@@ -14,6 +14,7 @@ import lt.ekdev.learnunlock.blocker.GateController
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.settings.CredentialStore
+import lt.ekdev.learnunlock.grading.ApiExplainGrader
 import lt.ekdev.learnunlock.media.DefaultLessonImageLoader
 import lt.ekdev.learnunlock.media.ImageFetcher
 import lt.ekdev.learnunlock.media.LessonImageLoader
@@ -57,9 +58,10 @@ class AppDependencies(
             zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
         ): AppDependencies {
             val store = LocalStore(driver, dbDispatcher)
+            val api = LearnApi(httpEngine)
             val engine = SyncEngine(
                 store = store,
-                api = LearnApi(httpEngine),
+                api = api,
                 credentials = credentials,
                 clock = clock,
                 zone = zoneOf(),
@@ -75,6 +77,8 @@ class AppDependencies(
                 scope.launch { g.refresh() }
                 Unit
             }
+            // Explain answers are graded by the backend (FR-15, FR-24), on the shared client.
+            val grader = ApiExplainGrader(api, credentials)
             // Process scope, so rotation keeps a revealed card.
             fun controller(mode: SessionMode) = SessionController(
                 store = store,
@@ -83,6 +87,7 @@ class AppDependencies(
                 scope = scope,
                 mode = mode,
                 onReviewRecorded = onReviewRecorded,
+                grader = grader,
             )
             val session = controller(SessionMode.Daily)
             val practice = controller(SessionMode.Practice())

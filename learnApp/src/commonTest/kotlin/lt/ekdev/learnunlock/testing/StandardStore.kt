@@ -19,10 +19,12 @@ import lt.ekdev.learnunlock.data.local.inMemoryDriver
 import lt.ekdev.learnunlock.domain.fsrs.CardState
 import lt.ekdev.learnunlock.domain.fsrs.FsrsCard
 import lt.ekdev.learnunlock.domain.session.CardKind
+import lt.ekdev.learnunlock.domain.session.CardStep
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
 import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.domain.session.SessionPlan
 import lt.ekdev.learnunlock.domain.session.SessionState
+import lt.ekdev.learnunlock.grading.ExplainGrader
 import lt.ekdev.learnunlock.session.SessionAction
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
@@ -107,8 +109,9 @@ class SessionDriver(
     mode: SessionMode = SessionMode.Daily,
     onRecorded: () -> Unit = {},
     existing: SessionController? = null,
+    grader: ExplainGrader = ExplainGrader.None,
 ) {
-    val controller = existing ?: SessionController(store, clock, StandardStore.vilnius, scope, mode, onRecorded)
+    val controller = existing ?: SessionController(store, clock, StandardStore.vilnius, scope, mode, onRecorded, grader)
 
     val state: SessionState get() = controller.state.value
 
@@ -139,6 +142,12 @@ class SessionDriver(
             is CardKind.Choice -> {
                 after(5.seconds, SessionAction.Pick(assertNotNull(card.card.answer)))
                 send(SessionAction.Continue)
+            }
+            CardKind.Explain -> {
+                if (text != null) send(SessionAction.Type(text))
+                after(5.seconds, SessionAction.Check)
+                if ((state as? SessionState.Card)?.step is CardStep.Grading) send(SessionAction.RateMyself)
+                send(SessionAction.Rate(3))
             }
         }
     }
