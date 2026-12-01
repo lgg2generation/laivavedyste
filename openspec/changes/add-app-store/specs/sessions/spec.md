@@ -57,7 +57,7 @@
 - **THEN** `new_lesson.lesson.id` is A1 and `new_lesson.cards` lists A1's cards; after A1 is archived (`PATCH /lessons/{id}` with `"status": "archived"`) the next request returns A2
 
 #### Scenario: Lesson stays new until every card has a review
-- **WHEN** lesson A1 (first in order) has three cards, one reviewed yesterday and now due in 5 days, and the session is requested today
+- **WHEN** lesson A1 (first in order) has three cards, one rated Easy yesterday through `POST /reviews` and so due in 7 days, and the session is requested today
 - **THEN** `new_lesson.lesson.id` is A1 and `new_lesson.cards` holds exactly its two cards without a review
 
 #### Scenario: One new lesson per day

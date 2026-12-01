@@ -38,6 +38,8 @@ Backlog #1 `add-learn-app-shell` (Done), #3 `add-fsrs-scheduling` (`fsrs_cases.j
 
 ## Changes during implementation
 
-None yet.
+- FR-01 delta: scenario "Lesson stays new until every card has a review" carries the wording `add-daily-session` changed during its implementation (the card is rated Easy yesterday through `POST /reviews`, so due in 7 days, not 5). The landing diff against the archived FR-01 is still due (task 7).
+- `LocalStore.replaceContent(..., maxReviews: Int?, extraMeta)`: a null limit keeps the stored one (the "App limit comes from the local store" scenario needs content without a stored limit); the meta map is named `extraMeta`.
+- The queue type is `StoredReview` (one type for every review row, with `syncState`, `localSeq`, `rejectReason`), not a separate `QueuedReview`; `LocalStore` also has `review(id)`, `card(id)` and `topics()` readers.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

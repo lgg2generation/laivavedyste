@@ -203,14 +203,15 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     /**
      * Replaces topics, lessons and cards with the backend's, upserts pulled [reviewRows]
      * as synced (settling a local queued or rejected row with the same id), stores the
-     * review limit and [extraMeta], then replays queued reviews over their cards.
+     * review limit (null keeps the stored one) and [extraMeta], then replays queued
+     * reviews over their cards.
      */
     suspend fun replaceContent(
         topics: List<StoredTopic>,
         lessons: List<StoredLesson>,
         cards: List<StoredCard>,
         reviewRows: List<ServerReview>,
-        maxReviews: Int,
+        maxReviews: Int?,
         extraMeta: Map<String, String> = emptyMap(),
     ): Unit = withContext(dispatcher) {
         db.transaction {
@@ -242,7 +243,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
                     created_at = r.createdAt,
                 )
             }
-            meta.putMeta(SESSION_MAX_REVIEWS_KEY, maxReviews.toString())
+            if (maxReviews != null) meta.putMeta(SESSION_MAX_REVIEWS_KEY, maxReviews.toString())
             for ((key, value) in extraMeta) meta.putMeta(key, value)
             val byId = cards.associateBy { it.id }
             for (cardId in reviews.queuedCardIds().executeAsList()) {
