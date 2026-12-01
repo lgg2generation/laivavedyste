@@ -137,3 +137,11 @@ jobs:
           name: laivavedys-ios-simulator-app
           path: build/ios/Build/Products/Debug-iphonesimulator/iosApp.app
           if-no-files-found: error
+
+      - name: Compile Learn app Kotlin for iOS simulator
+        run: |
+          set -o pipefail
+          ./gradlew :learnApp:compileKotlinIosSimulatorArm64 2>&1 | tee learn-ios.log || {
+            python3 -I scripts/gradle_annotations.py learn-ios.log
+            exit 1
+          }
