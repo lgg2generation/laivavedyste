@@ -109,6 +109,14 @@ data class SessionOutDto(
     @SerialName("max_reviews") val maxReviews: Int,
 )
 
+/** `POST /ingest` body (FR-12): the backend forbids unknown fields, so nothing else. */
+@Serializable
+data class IngestCreateDto(val url: String, val note: String? = null)
+
+/** The part of the `POST /ingest` answer the phone reads. */
+@Serializable
+data class IngestResultDto(val created: Boolean)
+
 /** A `POST /reviews` answer in the store's types. */
 data class PostedReview(val review: ServerReview, val card: StoredCard)
 

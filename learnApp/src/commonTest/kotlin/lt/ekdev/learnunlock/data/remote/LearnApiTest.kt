@@ -202,6 +202,47 @@ class LearnApiTest {
         assertNull(LearnApi.errorCode("""{"detail":{"code":"Bearer tok_ABC"}}"""))
         assertNull(LearnApi.errorCode("""{"detail":"card not found"}"""))
     }
+
+    // FR-12: the share outbox's call.
+
+    @Test
+    fun fr12_postIngestSendsUrlAndNote() = runTest {
+        val api = api { json(TestJson.ingestResult(created = true), HttpStatusCode.Created) }
+
+        val outcome = api.postIngest(creds, "https://www.anthropic.com/news/mcp", "MCP spec change")
+
+        val ok = assertIs<ApiOutcome.Ok<Boolean>>(outcome)
+        assertEquals(true, ok.value)
+        assertEquals(201, ok.status)
+        val r = requests.single()
+        assertEquals(HttpMethod.Post, r.method)
+        assertEquals("http://minipc.tail1234.ts.net:8000/ingest", r.url.toString())
+        assertEquals("Bearer ${creds.token}", r.headers[HttpHeaders.Authorization])
+        assertEquals(
+            """{"url":"https://www.anthropic.com/news/mcp","note":"MCP spec change"}""",
+            r.body.toByteArray().decodeToString(),
+        )
+    }
+
+    @Test
+    fun fr12_postIngestWithoutNoteAndAKnownLink() = runTest {
+        val api = api { json(TestJson.ingestResult(created = false), HttpStatusCode.OK) }
+
+        val outcome = api.postIngest(creds, "https://example.org/a", null)
+
+        val ok = assertIs<ApiOutcome.Ok<Boolean>>(outcome)
+        assertEquals(false, ok.value)
+        assertEquals(200, ok.status)
+        assertEquals("""{"url":"https://example.org/a"}""", requests.single().body.toByteArray().decodeToString())
+    }
+
+    @Test
+    fun fr12_postIngestRefusalAndBadToken() = runTest {
+        val refused = api { json("""{"detail":[{"loc":["body","url"],"msg":"bad"}]}""", HttpStatusCode.UnprocessableEntity) }
+        assertIs<ApiOutcome.Rejected>(refused.postIngest(creds, "https://example.org/a", null))
+        val denied = api { json("""{"detail":"no"}""", HttpStatusCode.Unauthorized) }
+        assertEquals(ApiOutcome.Unauthorized, denied.postIngest(creds, "https://example.org/a", null))
+    }
 }
 
 /** JSON bodies the backend would send, for LearnApi and SyncEngine tests. */
@@ -251,4 +292,10 @@ internal object TestJson {
     fun session(dueTotal: Int = 0, doneToday: Int = 0, maxReviews: Int = 20): String =
         """{"date":"2026-12-01","tz":"UTC","reviews_due_total":$dueTotal,"reviews_done_today":$doneToday,""" +
             """"max_reviews":$maxReviews,"reviews":[],"new_lesson":null}"""
+
+    fun ingestResult(created: Boolean): String =
+        """{"created":$created,"item":{"id":"6f1c2d3e-4b5a-4c6d-8e7f-9a0b1c2d3e4f","origin":"webhook",""" +
+            """"url":"https://example.org/a","canonical_url":"https://example.org/a","note":null,"title":null,""" +
+            """"status":"new","relevance":null,"reason":null,"topic_slug":null,"lesson_id":null,"attempts":0,""" +
+            """"last_error":null,"created_at":"2026-12-01T07:00:00Z","updated_at":"2026-12-01T07:00:00Z"}}"""
 }

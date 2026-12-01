@@ -123,6 +123,22 @@ class LearnApi(engine: HttpClientEngine) {
         read = { r -> r.body<SessionOutDto>().toServerSession() },
     )
 
+    /**
+     * `POST /ingest` (FR-12, FR-14): queue a shared link for the news pipeline. The body holds
+     * only `url` and, when not null, `note`. Ok's value is the backend's `created` (false: it
+     * already had that link).
+     */
+    suspend fun postIngest(creds: Credentials, url: String, note: String?): ApiOutcome<Boolean> = call(
+        send = {
+            client.post("${creds.url}/ingest") {
+                auth(creds)
+                contentType(ContentType.Application.Json)
+                setBody(IngestCreateDto(url = url, note = note))
+            }
+        },
+        read = { r -> r.body<IngestResultDto>().created },
+    )
+
     private fun HttpRequestBuilder.auth(creds: Credentials) {
         header(HttpHeaders.Authorization, "Bearer ${creds.token}")
     }
