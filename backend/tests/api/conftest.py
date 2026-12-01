@@ -5,12 +5,12 @@ from collections.abc import Iterator
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from learn_backend.main import create_app
 from sqlalchemy.orm import Session
 
 from apihelpers import AUTH, app_env
 from dbfixtures import connection, db_session, engine
 from learn_backend.db import get_session
+from learn_backend.main import create_app
 
 __all__ = ["connection", "db_session", "engine"]
 

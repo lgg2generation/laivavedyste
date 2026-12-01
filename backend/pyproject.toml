@@ -44,3 +44,6 @@ ignore = ["S101"]
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311", "S603", "S607", "ANN"]
 "alembic/**" = ["ANN"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["learn_backend", "apihelpers", "dbfixtures"]
