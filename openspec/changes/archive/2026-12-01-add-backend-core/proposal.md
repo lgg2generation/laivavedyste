@@ -62,4 +62,6 @@ No spec delta changed. Implementation details that differ from or add to `design
 - **Review nits:** `.gitignore` also ignores `.env.*` (keeping `!.env.example`). Under `learnApp/` the provider-key scan now matches any `…ANTHROPIC|OPENAI|CLAUDE…_[API_]KEY` name and the `x-api-key` header, not only the two exact names. `.env.example` says `TAILSCALE_IP` must be the 100.x tailnet address, never `0.0.0.0`.
 - **Review fixes (code):** API tests open a fresh session per request on the test's rolled-back connection (`dbfixtures.session_override`), so a missing commit fails a test. `cards.options` and `reviews.llm_grade` use `JSONB(none_as_null=True)`, so Python `None` is SQL `NULL`, not JSON `null` (tested in SQL). A foreign-key violation at commit (referenced row deleted meanwhile) is a 422 on `topic_id` / `lesson_id`. Multiple-choice options and answer are compared stripped. Routers share `errors.get_or_404`. The compose check requires `api` to publish exactly `{8000}`.
 
+- Security re-check: websocket upgrades without a valid token are closed with code 1008 in the ASGI guard before reaching the app (no websocket routes exist).
+
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

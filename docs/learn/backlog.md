@@ -5,7 +5,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | # | Change | Builds | Depends on | Status |
 |---|---|---|---|---|
 | 1 | `add-learn-app-shell` | New `learnApp` KMP module, English home screen, CI job that builds its APK and reports errors as annotations | — | Done |
-| 2 | `add-backend-core` | FastAPI + Postgres + Alembic in Docker; topics, lessons, cards, reviews; CRUD; bearer token; CI job | — | In progress |
+| 2 | `add-backend-core` | FastAPI + Postgres + Alembic in Docker; topics, lessons, cards, reviews; CRUD; bearer token; CI job | — | Done |
 | 3 | `add-fsrs-sessions` | FSRS scheduling + `GET /session/today` + `POST /reviews` | 2 | Todo |
 | 4 | `add-seed-content` | Phase 1 lessons and cards as JSON + import command | 2 | Todo |
 | 5 | `add-app-sync` | SQLDelight store, Ktor client, Kotlin FSRS port, offline queue | 1, 3 | Todo |
