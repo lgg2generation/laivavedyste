@@ -45,3 +45,5 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
