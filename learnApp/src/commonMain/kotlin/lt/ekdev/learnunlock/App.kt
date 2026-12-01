@@ -17,6 +17,7 @@ import lt.ekdev.learnunlock.domain.blocker.GateState
 import lt.ekdev.learnunlock.domain.blocker.GateStatus
 import lt.ekdev.learnunlock.domain.blocker.redoButtonLabel
 import lt.ekdev.learnunlock.domain.greetingFor
+import lt.ekdev.learnunlock.domain.inbox.inboxButtonLabel
 import lt.ekdev.learnunlock.domain.session.sessionButtonLabel
 import lt.ekdev.learnunlock.domain.session.sessionSummaryLines
 import lt.ekdev.learnunlock.domain.sync.syncStatusLines
@@ -24,6 +25,8 @@ import lt.ekdev.learnunlock.text.Strings
 import lt.ekdev.learnunlock.ui.HomeScreen
 import lt.ekdev.learnunlock.ui.SettingsScreen
 import lt.ekdev.learnunlock.ui.blocker.BlockerCard
+import lt.ekdev.learnunlock.ui.inbox.InboxCard
+import lt.ekdev.learnunlock.ui.inbox.InboxScreen
 import lt.ekdev.learnunlock.ui.session.CompleteAction
 import lt.ekdev.learnunlock.ui.session.SessionScreen
 import lt.ekdev.learnunlock.ui.theme.LearnTheme
@@ -31,7 +34,7 @@ import lt.ekdev.learnunlock.ui.theme.LearnTheme
 /** Where the app opens: home, or (from Android's block screen) the session, a redo or a practice round. */
 enum class StartScreen { HOME, SESSION, REDO, PRACTICE }
 
-private enum class Screen { HOME, SETTINGS, SESSION, PRACTICE, REDO }
+private enum class Screen { HOME, SETTINGS, SESSION, PRACTICE, REDO, INBOX }
 
 private fun StartScreen.toScreen(): Screen = when (this) {
     StartScreen.HOME -> Screen.HOME
@@ -61,6 +64,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
     val status by deps.engine.status.collectAsState()
     val summary by deps.session.summary.collectAsState()
     val gate by deps.gate.status.collectAsState()
+    val inboxCount by deps.inbox.count.collectAsState()
     var now by remember { mutableStateOf(Clock.System.now()) }
     var blockerOn by remember { mutableStateOf(deps.focusGate.isEnabled()) }
 
@@ -75,6 +79,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
         if (screen == Screen.HOME && !status.running) {
             deps.session.refreshSummary()
             deps.gate.refresh()
+            deps.inbox.refreshCount()
         }
     }
 
@@ -129,6 +134,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
                 onSyncNow = { deps.engine.requestSync(pull = true) },
                 onSettings = { screen = Screen.SETTINGS },
                 blockerCard = if (deps.focusGate.supported) blockerCard else null,
+                inboxCard = { InboxCard(label = inboxButtonLabel(inboxCount), onOpen = { screen = Screen.INBOX }) },
             )
             Screen.SETTINGS -> SettingsScreen(
                 engine = deps.engine,
@@ -152,6 +158,11 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
                 title = Strings.redoTitle,
                 completeAction = nextRound(gate),
                 nothingText = Strings.redoNothingLeft,
+            )
+            Screen.INBOX -> InboxScreen(
+                controller = deps.inbox,
+                onHome = { screen = Screen.HOME },
+                onSettings = { screen = Screen.SETTINGS },
             )
         }
     }

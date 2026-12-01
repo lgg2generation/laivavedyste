@@ -14,6 +14,8 @@ import lt.ekdev.learnunlock.blocker.GateController
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.settings.CredentialStore
+import lt.ekdev.learnunlock.domain.inbox.inboxCount
+import lt.ekdev.learnunlock.inbox.InboxController
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
 import lt.ekdev.learnunlock.sync.SyncEngine
@@ -29,6 +31,8 @@ class AppDependencies(
     val redo: SessionController,
     val gate: GateController,
     val focusGate: FocusGate,
+    /** The backend inbox: review drafts, approve or archive (FR-22). */
+    val inbox: InboxController,
 ) {
     companion object {
         /**
@@ -50,9 +54,10 @@ class AppDependencies(
             zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
         ): AppDependencies {
             val store = LocalStore(driver, dbDispatcher)
+            val api = LearnApi(httpEngine)
             val engine = SyncEngine(
                 store = store,
-                api = LearnApi(httpEngine),
+                api = api,
                 credentials = credentials,
                 clock = clock,
                 zone = zoneOf(),
@@ -94,7 +99,14 @@ class AppDependencies(
             scope.launch {
                 engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
-            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate)
+            val inbox = InboxController(
+                api = api,
+                credentials = credentials,
+                scope = scope,
+                requestSync = { engine.requestSync(pull = true) },
+                countInbox = { inboxCount(store.snapshot()) },
+            )
+            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, inbox)
         }
     }
 }

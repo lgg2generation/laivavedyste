@@ -23,7 +23,7 @@ import lt.ekdev.learnunlock.text.Strings
 /**
  * Home screen: app title, time-of-day [greeting], today's session card ([sessionLines] and
  * a Start / Continue / Review button, FR-18), the [blockerCard] where blocking is supported
- * (FR-05) and the sync status card (FR-19).
+ * (FR-05), the [inboxCard] (FR-22) and the sync status card (FR-19).
  */
 @Composable
 fun HomeScreen(
@@ -37,6 +37,7 @@ fun HomeScreen(
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
     blockerCard: (@Composable () -> Unit)? = null,
+    inboxCard: (@Composable () -> Unit)? = null,
 ) {
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -87,6 +88,7 @@ fun HomeScreen(
                 }
             }
             blockerCard?.invoke()
+            inboxCard?.invoke()
             SyncStatusCard(
                 lines = syncLines,
                 syncing = syncing,

@@ -18,12 +18,15 @@ import lt.ekdev.learnunlock.blocker.FocusGate
 import lt.ekdev.learnunlock.blocker.ProcessBootClock
 import lt.ekdev.learnunlock.data.local.inMemoryDriver
 import lt.ekdev.learnunlock.domain.blocker.GateState
+import lt.ekdev.learnunlock.domain.inbox.InboxEvent
+import lt.ekdev.learnunlock.domain.inbox.InboxPhase
+import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.sync.FakeCredentialStore
 import lt.ekdev.learnunlock.testing.SessionDriver
 import lt.ekdev.learnunlock.testing.StandardStore
 import lt.ekdev.learnunlock.testing.TestClock
 
-/** FR-05: the app's wiring refreshes the gate after every recorded answer and every sync run. */
+/** FR-05: the app's wiring refreshes the gate after every recorded answer and every sync run; FR-22: it holds the inbox. */
 class AppDependenciesTest {
 
     private val clock = TestClock(Instant.parse("2026-12-01T06:00:00Z"))
@@ -84,6 +87,27 @@ class AppDependenciesTest {
         deps.engine.requestSync(pull = true)
         advanceUntilIdle()
         assertEquals(GateState.EMERGENCY, deps.gate.status.value.state)
+        app.cancel()
+    }
+
+    @Test
+    fun fr22_theGraphHasTheInboxAndItsHomeCount() = runTest {
+        val app = appScope()
+        val deps = deps(app)
+        val inboxLessons = StandardStore.lessons.take(2).map { it.copy(status = LessonStatus.INBOX) }
+        deps.store.replaceContent(
+            StandardStore.topics, inboxLessons + StandardStore.lessons.drop(2), StandardStore.cards, StandardStore.history, maxReviews = 20,
+        )
+        advanceUntilIdle()
+        assertEquals(0, deps.inbox.count.value)
+
+        deps.inbox.refreshCount()
+
+        assertEquals(2, deps.inbox.count.value)
+        // Not configured: opening the inbox makes no request and says so.
+        deps.inbox.send(InboxEvent.Load)
+        advanceUntilIdle()
+        assertEquals(InboxPhase.NotConfigured, deps.inbox.state.value.phase)
         app.cancel()
     }
 }
