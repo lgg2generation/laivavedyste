@@ -11,7 +11,7 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from learn_backend.models import LessonStatus, LessonType, TopicKind
+from learn_backend.models import CardState, CardType, LessonStatus, LessonType, TopicKind
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 INT32_MAX = 2**31 - 1
@@ -23,6 +23,8 @@ Int32 = Annotated[int, Field(ge=-INT32_MAX, le=INT32_MAX)]
 Url = Annotated[str, StringConstraints(max_length=2048)]
 Title = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 Markdown = Annotated[str, StringConstraints(max_length=200_000)]
+CardText = Annotated[str, StringConstraints(max_length=20_000)]
+Option = Annotated[str, StringConstraints(max_length=500)]
 
 
 class RequestModel(BaseModel):
@@ -120,5 +122,49 @@ class LessonOut(ResponseModel):
     video_end_s: int | None
     source_url: str | None
     status: LessonStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+# Cards
+
+
+class CardCreate(RequestModel):
+    """FSRS fields are not accepted here (extra="forbid"); change #3 owns scheduling."""
+
+    lesson_id: uuid.UUID
+    type: CardType
+    prompt: CardText
+    answer: CardText | None = None
+    explanation: CardText | None = None
+    options: list[Option] | None = None
+
+
+class CardUpdate(UpdateModel):
+    """`type`, `lesson_id` and the FSRS fields cannot be changed (sending them is a 422)."""
+
+    nullable_fields: ClassVar[frozenset[str]] = frozenset({"answer", "explanation", "options"})
+
+    prompt: CardText | None = None
+    answer: CardText | None = None
+    explanation: CardText | None = None
+    options: list[Option] | None = None
+
+
+class CardOut(ResponseModel):
+    id: uuid.UUID
+    lesson_id: uuid.UUID
+    type: CardType
+    prompt: str
+    answer: str | None
+    explanation: str | None
+    options: list[str] | None
+    stability: float | None
+    difficulty: float | None
+    due: datetime
+    state: CardState
+    reps: int
+    lapses: int
+    last_review: datetime | None
     created_at: datetime
     updated_at: datetime

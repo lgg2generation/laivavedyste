@@ -90,3 +90,39 @@ def lesson_errors(fields: Mapping[str, Any]) -> Errors:
         errors.append(("source_url", "is required for a link lesson"))
 
     return errors
+
+
+def _options_errors(options: object) -> Errors:
+    if not isinstance(options, list):
+        return [("options", f"must be a list of {MIN_OPTIONS}-{MAX_OPTIONS} strings")]
+    if not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
+        return [("options", f"must hold {MIN_OPTIONS}-{MAX_OPTIONS} options")]
+    if any(_blank(option) or not isinstance(option, str) for option in options):
+        return [("options", "must be non-empty strings")]
+    if len({option.strip() for option in options}) != len(options):
+        return [("options", "must be distinct")]
+    return []
+
+
+def card_errors(fields: Mapping[str, Any]) -> Errors:
+    card_type = fields.get("type")
+    if card_type not in SUPPORTED_CARD_TYPES:
+        return [("type", "must be recall or multiple_choice (other types come later)")]
+
+    errors: Errors = []
+    answer, options = fields.get("answer"), fields.get("options")
+    if _blank(fields.get("prompt")):
+        errors.append(("prompt", "is required"))
+    if _blank(answer):
+        errors.append(("answer", "is required"))
+
+    if card_type == "recall":
+        if options is not None:
+            errors.append(("options", "must be null for a recall card"))
+    else:
+        option_errors = _options_errors(options)
+        errors.extend(option_errors)
+        if not option_errors and not _blank(answer) and answer not in options:
+            errors.append(("answer", "must be one of the options"))
+
+    return errors

@@ -5,12 +5,12 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
-from learn_backend.main import create_app
 from sqlalchemy.orm import Session
 
 from apihelpers import TEST_TOKEN, app_env
 from learn_backend.config import ConfigError
 from learn_backend.db import get_session
+from learn_backend.main import create_app
 
 
 def _assert_unauthorized(response) -> None:
@@ -77,3 +77,56 @@ def test_nfr03_create_app_refuses_missing_configuration(missing: str) -> None:
 
 def test_nfr03_unknown_route_does_not_reveal_auth(anon_client: TestClient) -> None:
     assert anon_client.get(f"/nothing/{uuid.uuid4()}").status_code == 404
+
+
+ROUTES = [
+    (method, path)
+    for collection in ("topics", "lessons", "cards")
+    for method, path in (
+        ("POST", f"/{collection}"),
+        ("GET", f"/{collection}"),
+        ("GET", f"/{collection}/{{id}}"),
+        ("PATCH", f"/{collection}/{{id}}"),
+        ("DELETE", f"/{collection}/{{id}}"),
+    )
+]
+
+
+@pytest.fixture
+def seeded(client: TestClient) -> dict[str, dict]:
+    topic = client.post("/topics", json={"slug": "phase-1", "name": "P1", "kind": "phase"})
+    lesson = client.post(
+        "/lessons",
+        json={"topic_id": topic.json()["id"], "type": "text", "title": "T", "body_md": "B"},
+    )
+    card = client.post(
+        "/cards",
+        json={"lesson_id": lesson.json()["id"], "type": "recall", "prompt": "Q", "answer": "A"},
+    )
+    rows = {"topics": topic, "lessons": lesson, "cards": card}
+    assert all(r.status_code == 201 for r in rows.values()), [r.text for r in rows.values()]
+    return {name: r.json() for name, r in rows.items()}
+
+
+def _snapshot(client: TestClient) -> dict[str, list]:
+    return {name: client.get(f"/{name}").json() for name in ("topics", "lessons", "cards")}
+
+
+@pytest.mark.parametrize(("method", "path"), ROUTES, ids=[f"{m}:{p}" for m, p in ROUTES])
+def test_nfr03_every_content_route_is_protected(
+    client: TestClient,
+    anon_client: TestClient,
+    seeded: dict[str, dict],
+    method: str,
+    path: str,
+) -> None:
+    collection = path.split("/")[1]
+    row = seeded[collection]
+    body = {k: v for k, v in row.items() if k not in ("id", "created_at", "updated_at")}
+    before = _snapshot(client)
+
+    kwargs = {"json": body} if method in ("POST", "PATCH") else {}
+    response = anon_client.request(method, path.format(id=row["id"]), **kwargs)
+
+    _assert_unauthorized(response)
+    assert _snapshot(client) == before

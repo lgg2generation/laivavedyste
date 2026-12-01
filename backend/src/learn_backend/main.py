@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from learn_backend.api import lessons, topics
+from learn_backend.api import cards, lessons, topics
 from learn_backend.config import load_settings
 from learn_backend.db import make_engine, make_session_factory
 
@@ -37,4 +37,5 @@ def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
 
     app.include_router(topics.router)
     app.include_router(lessons.router)
+    app.include_router(cards.router)
     return app
