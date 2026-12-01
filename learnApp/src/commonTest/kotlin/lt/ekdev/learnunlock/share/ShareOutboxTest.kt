@@ -14,6 +14,7 @@ import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -133,11 +134,11 @@ class ShareOutboxTest {
 
         s.backend.default = created
         status.value = status.value.copy(lastSyncAt = Instant.parse("2026-12-01T07:00:00Z"))
-        advanceUntilIdle()
+        // The engine answers on its own thread: wait for the follower's flush to empty the outbox.
+        s.outbox.counts.first { it.pending == 0 }
 
         assertEquals(listOf("https://a.example/1", "https://a.example/1", "https://a.example/1", "https://a.example/2"), s.backend.urls())
         assertEquals(emptyList(), s.queuedUrls())
-        assertEquals(0, s.outbox.counts.value.pending)
     }
 
     @Test
