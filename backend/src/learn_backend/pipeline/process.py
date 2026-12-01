@@ -1,4 +1,4 @@
-"""One pipeline run: queued items → inbox lessons (FR-13, NFR-01, SEC-01, design §2-§7).
+"""One pipeline run: queued items → inbox lessons (FR-13, FR-20, NFR-01, SEC-01).
 
 For each item, oldest first: skip it if its URL is already a lesson; fetch it
 with the safe fetcher and extract its text; skip it if the same text was seen
@@ -254,14 +254,19 @@ class _Run:
                 self._transient(item, str(exc))
             self._finish(item, IngestStatus.failed, str(exc))
         extracted = html_to_text(fetched.body, fetched.content_type)
+        text, title = extracted.text, extracted.title
+        if len(text) < MIN_TEXT_CHARS and len(item.feed_summary or "") >= MIN_TEXT_CHARS:
+            # Short page (a video, a JS-only site): the entry's feed summary and title
+            # stand in. Still untrusted text, still only in data blocks (SEC-01).
+            text, title = item.feed_summary or "", title or item.title
         self.staged = staged = _Staged(
-            title=extracted.title,
-            text=extracted.text[: prompts.MAX_MODEL_TEXT],
-            chars=extracted.chars,
+            title=title,
+            text=text[: prompts.MAX_MODEL_TEXT],
+            chars=len(text),
         )
-        if extracted.chars < MIN_TEXT_CHARS:
+        if len(text) < MIN_TEXT_CHARS:
             self._finish(item, IngestStatus.failed, "too little text")
-        staged.content_hash = content_hash(extracted.text)
+        staged.content_hash = content_hash(text)
         duplicate = self._read(
             select(IngestItem.id)
             .where(
