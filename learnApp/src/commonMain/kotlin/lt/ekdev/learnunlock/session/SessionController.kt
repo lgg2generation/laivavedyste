@@ -231,6 +231,7 @@ class SessionController(
             is SessionEffect.SaveWatch ->
                 store.putMeta(WatchProgress.metaKey(effect.lessonId), effect.progress.encode())
             SessionEffect.RequestNext -> showNext(clock.now(), keepCurrent = false)
+            is SessionEffect.RequestGrade -> Unit // wired to the grader in task 4
         }
     }
 

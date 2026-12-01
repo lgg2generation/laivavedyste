@@ -103,3 +103,14 @@ fun sessionButtonLabel(summary: SessionSummary): String = when (summary) {
     is SessionSummary.InProgress -> Strings.sessionContinue
     is SessionSummary.Done -> Strings.sessionReview
 }
+
+/**
+ * [heard] (a final speech result) appended to the explain card's [current] text (FR-15):
+ * both trimmed, one space between; a blank [heard] changes nothing.
+ */
+fun appendHeard(current: String, heard: String): String {
+    val h = heard.trim()
+    if (h.isEmpty()) return current
+    val c = current.trim()
+    return if (c.isEmpty()) h else "$c $h"
+}

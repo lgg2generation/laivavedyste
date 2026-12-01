@@ -5,12 +5,17 @@ import lt.ekdev.learnunlock.domain.media.LessonMedia
 import lt.ekdev.learnunlock.domain.media.PlayerSample
 import lt.ekdev.learnunlock.domain.media.UnavailableReason
 import lt.ekdev.learnunlock.domain.media.WatchProgress
+import lt.ekdev.learnunlock.grading.Grade
+import lt.ekdev.learnunlock.grading.GradeOutcome
 import lt.ekdev.learnunlock.text.Strings
 
 /** How a card is answered. [Choice.options] are in display order ([optionOrder]). */
 sealed interface CardKind {
     data object Recall : CardKind
     data class Choice(val options: List<String>) : CardKind
+
+    /** `explain_back`: explained in Edgar's own words, spoken or typed, and graded (FR-15). */
+    data object Explain : CardKind
 }
 
 /** A card's content as the session shows it; resolved from the store by the controller. */
@@ -45,6 +50,25 @@ sealed interface CardStep {
 
     /** Multiple choice, already recorded; [detour] is the card's lesson, opened by Continue when wrong. */
     data class Graded(val picked: String, val correct: Boolean, val detour: LessonInfo?) : CardStep
+
+    /** Explain, before "Check"; [spoken] once recognized text was appended (FR-15). */
+    data class Answering(val text: String, val spoken: Boolean) : CardStep
+
+    /** Explain, checked at [checkedAt] as review [reviewId]; waiting for its grade. */
+    data class Grading(val text: String, val spoken: Boolean, val checkedAt: Instant, val reviewId: String) : CardStep
+
+    /**
+     * Explain, the answer and ratings shown. [grade] null: none was asked ([asked] false, a
+     * blank answer) or none came ([asked] true: unavailable or "Rate myself").
+     */
+    data class ExplainResult(
+        val text: String,
+        val spoken: Boolean,
+        val checkedAt: Instant,
+        val reviewId: String,
+        val grade: Grade?,
+        val asked: Boolean,
+    ) : CardStep
 }
 
 sealed interface LessonPurpose {
@@ -100,6 +124,18 @@ sealed interface SessionEvent {
     data class Reveal(val at: Instant) : SessionEvent
     data class Rate(val rating: Int, val at: Instant) : SessionEvent
     data class Pick(val option: String, val at: Instant) : SessionEvent
+
+    /** A final speech result for the explain card on screen; appended with [appendHeard] (FR-15). */
+    data class Heard(val text: String) : SessionEvent
+
+    /** "Check" on an explain card; [reviewId] is the answer's new review id, drawn by the controller. */
+    data class Check(val at: Instant, val reviewId: String) : SessionEvent
+
+    /** The grader's answer for [reviewId]; ignored unless that answer is still being graded. */
+    data class GradeArrived(val reviewId: String, val outcome: GradeOutcome) : SessionEvent
+
+    /** Stop waiting for the grade and rate without it. */
+    data object RateMyself : SessionEvent
     data class Continue(val at: Instant) : SessionEvent
 
     /** [lesson] is the current card's lesson (null when the store no longer holds it). */
@@ -135,7 +171,12 @@ sealed interface SessionEffect {
         val durationMs: Long,
         val answerMode: String,
         val answerText: String?,
+        /** The review id drawn at "Check" (explain cards); null draws a new one. */
+        val id: String? = null,
     ) : SessionEffect
+
+    /** Ask the grader for a grade of explain answer [reviewId] (FR-15); answered by [SessionEvent.GradeArrived]. */
+    data class RequestGrade(val reviewId: String, val cardId: String, val text: String, val mode: String) : SessionEffect
 
     data class MarkLessonRead(val lessonId: String, val at: Instant) : SessionEffect
 
@@ -148,6 +189,7 @@ sealed interface SessionEffect {
 
 const val ANSWER_MODE_TYPED = "typed"
 const val ANSWER_MODE_CHOICE = "choice"
+const val ANSWER_MODE_SPOKEN = "spoken"
 
 /**
  * The session's pure state machine (FR-18, `add-session-screen` design §4): retrieval
@@ -171,7 +213,11 @@ object SessionMachine {
         is Resolved.ACard -> SessionState.Card(
             card = item.card,
             phase = item.phase,
-            step = if (item.card.kind is CardKind.Choice) CardStep.Choosing else CardStep.Prompt(""),
+            step = when (item.card.kind) {
+                is CardKind.Choice -> CardStep.Choosing
+                CardKind.Explain -> CardStep.Answering("", spoken = false)
+                CardKind.Recall -> CardStep.Prompt("")
+            },
             shownAt = event.at,
         )
     }
@@ -180,8 +226,46 @@ object SessionMachine {
         val unchanged = state to emptyList<SessionEffect>()
         val step = state.step
         return when (event) {
-            is SessionEvent.Type ->
-                if (!state.busy && step is CardStep.Prompt) state.copy(step = step.copy(typed = event.text)) to emptyList() else unchanged
+            is SessionEvent.Type -> when {
+                state.busy -> unchanged
+                step is CardStep.Prompt -> state.copy(step = step.copy(typed = event.text)) to emptyList()
+                step is CardStep.Answering -> state.copy(step = step.copy(text = event.text)) to emptyList()
+                else -> unchanged
+            }
+
+            is SessionEvent.Heard ->
+                if (!state.busy && step is CardStep.Answering && event.text.isNotBlank()) {
+                    state.copy(step = CardStep.Answering(appendHeard(step.text, event.text), spoken = true)) to emptyList()
+                } else {
+                    unchanged
+                }
+
+            is SessionEvent.Check -> {
+                if (state.busy || step !is CardStep.Answering) return unchanged
+                val text = sanitizeAnswerText(step.text)
+                val mode = if (step.spoken) ANSWER_MODE_SPOKEN else ANSWER_MODE_TYPED
+                if (text == null) {
+                    // Nothing to grade: straight to the result, no grade asked.
+                    state.copy(
+                        step = CardStep.ExplainResult(step.text, step.spoken, event.at, event.reviewId, grade = null, asked = false),
+                        error = null,
+                    ) to emptyList()
+                } else {
+                    state.copy(step = CardStep.Grading(step.text, step.spoken, event.at, event.reviewId), error = null) to
+                        listOf(SessionEffect.RequestGrade(event.reviewId, state.card.id, text, mode))
+                }
+            }
+
+            is SessionEvent.GradeArrived ->
+                if (step is CardStep.Grading && step.reviewId == event.reviewId) {
+                    val grade = (event.outcome as? GradeOutcome.Graded)?.grade
+                    state.copy(step = step.toResult(grade)) to emptyList()
+                } else {
+                    unchanged
+                }
+
+            SessionEvent.RateMyself ->
+                if (step is CardStep.Grading) state.copy(step = step.toResult(null)) to emptyList() else unchanged
 
             is SessionEvent.Reveal ->
                 if (!state.busy && step is CardStep.Prompt) {
@@ -200,6 +284,18 @@ object SessionMachine {
                             durationMs = clampDurationMs(step.answeredAt.toEpochMilliseconds() - state.shownAt.toEpochMilliseconds()),
                             answerMode = ANSWER_MODE_TYPED,
                             answerText = sanitizeAnswerText(step.typed),
+                        ),
+                    )
+                } else if (!state.busy && step is CardStep.ExplainResult && event.rating in 1..4) {
+                    state.copy(pending = PendingAnswer(event.rating), error = null) to listOf(
+                        SessionEffect.RecordReview(
+                            cardId = state.card.id,
+                            rating = event.rating,
+                            reviewedAt = event.at,
+                            durationMs = clampDurationMs(step.checkedAt.toEpochMilliseconds() - state.shownAt.toEpochMilliseconds()),
+                            answerMode = if (step.spoken) ANSWER_MODE_SPOKEN else ANSWER_MODE_TYPED,
+                            answerText = sanitizeAnswerText(step.text),
+                            id = step.reviewId,
                         ),
                     )
                 } else {
@@ -261,7 +357,7 @@ object SessionMachine {
 
             is SessionEvent.ShowLesson -> {
                 val lesson = event.lesson
-                val answered = step is CardStep.Revealed || step is CardStep.Graded
+                val answered = step is CardStep.Revealed || step is CardStep.Graded || step is CardStep.ExplainResult
                 if (!state.busy && answered && lesson != null) {
                     SessionState.Lesson(lesson, LessonPurpose.FromCard(state)) to emptyList()
                 } else {
@@ -274,6 +370,9 @@ object SessionMachine {
             -> unchanged
         }
     }
+
+    private fun CardStep.Grading.toResult(grade: Grade?) =
+        CardStep.ExplainResult(text, spoken, checkedAt, reviewId, grade, asked = true)
 
     private fun onLesson(state: SessionState.Lesson, event: SessionEvent): Pair<SessionState, List<SessionEffect>> {
         val video = state.media as? LessonMedia.Video

@@ -11,6 +11,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import lt.ekdev.learnunlock.domain.session.ANSWER_MODE_CHOICE
+import lt.ekdev.learnunlock.domain.session.ANSWER_MODE_SPOKEN
 import lt.ekdev.learnunlock.domain.session.ANSWER_MODE_TYPED
 import lt.ekdev.learnunlock.domain.session.SnapshotReview
 import lt.ekdev.learnunlock.domain.session.SyncState
@@ -294,6 +295,17 @@ class GateRulesTest {
             (6..10).map { typed("t$it", z("06:10"), text = "   ") } +
             (11..15).map { typed("t$it", z("06:10"), text = "x") }
         assertOpen(eval(passedInput(extra)), 2_400_000L, 0)
+    }
+
+    @Test
+    fun fr15_explainAnswersCountLikeTypedOnes() {
+        fun spoken(card: String, text: String?, durationMs: Long) =
+            typed(card, z("06:10"), text = text, durationMs = durationMs).copy(answerMode = ANSWER_MODE_SPOKEN)
+        val extra = (1..5).map { spoken("t$it", "x", 3_000) } +
+            (6..10).map { spoken("t$it", "x", 2_999) } +
+            (11..15).map { spoken("t$it", null, 5_000) }
+        assertOpen(eval(passedInput(extra)), 2_400_000L, 0)
+        assertEquals(2, GateRules.answerWeightHalves(spoken("a", "x", 3_000)))
     }
 
     @Test

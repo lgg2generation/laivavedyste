@@ -73,6 +73,7 @@ fun ChoiceCardView(state: SessionState.Card, send: (SessionAction) -> Unit) {
                 }
             }
             is CardStep.Prompt, is CardStep.Revealed -> Unit // recall steps are drawn by RecallCardView
+            is CardStep.Answering, is CardStep.Grading, is CardStep.ExplainResult -> Unit // explain steps: ExplainCardView
         }
     }
 }

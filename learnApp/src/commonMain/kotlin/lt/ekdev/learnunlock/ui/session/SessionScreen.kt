@@ -83,6 +83,7 @@ fun SessionScreen(
                     is SessionState.Card -> when (s.card.kind) {
                         CardKind.Recall -> RecallCardView(s, send)
                         is CardKind.Choice -> ChoiceCardView(s, send)
+                        CardKind.Explain -> Unit // task 5: ExplainCardView
                     }
                     // A new lesson (or the same lesson opened for another purpose) gets fresh
                     // composition state: its own player view and image load (FR-16, FR-23).
