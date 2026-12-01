@@ -32,7 +32,7 @@ class MigrationTest {
         LearnDatabase.Schema.migrate(driver, 1, 2)
 
         assertEquals(2L, LearnDatabase.Schema.version)
-        val columns = driver.executeQuery(
+        val columns: List<String?> = driver.executeQuery<List<String?>>(
             identifier = null,
             sql = "PRAGMA table_info(emergency_unlock)",
             mapper = { cursor ->
@@ -42,7 +42,7 @@ class MigrationTest {
             },
             parameters = 0,
         ).value
-        assertEquals(listOf("id", "started_at", "ends_at", "label"), columns)
+        assertEquals(listOf<String?>("id", "started_at", "ends_at", "label"), columns)
         val kept = assertNotNull(store.review("r1"))
         assertEquals("c1", kept.cardId)
         assertEquals(reviewedAt, kept.reviewedAt)
