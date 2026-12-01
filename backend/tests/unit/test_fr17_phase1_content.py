@@ -6,25 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from learn_backend.content_quality import VOLATILE
 from learn_backend.seeding.format import SeedSet, body_segments, load_seed
 
 PHASE1 = Path(__file__).resolve().parents[2] / "seed" / "phase1"
 DATED = "as of late 2026"
-# Prices and model versions: true only for a while, so they must carry a date.
-VOLATILE = re.compile(
-    r"\$\d"
-    r"|per (?:1M|million) (?:input |output )?tokens"
-    r"|/\s?MTok"
-    r"|claude[ -](?:[a-z]+[ -])?\d"
-    r"|(?:sonnet|opus|haiku|fable|mythos)[ -]\d"
-    r"|gpt[ -]\d"
-    r"|gemini[ -]\d"
-    r"|llama[ -]?\d"
-    r"|mistral[ -](?:[a-z]+[ -])?\d"
-    r"|\bo\d\b"
-    r"|embedding-\d",
-    re.IGNORECASE,
-)
 PYTHON_FENCE = re.compile(r"^```python\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
