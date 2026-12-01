@@ -84,6 +84,39 @@ object Strings {
     const val sessionLoadFailed = "Today's session could not be read on this phone."
     const val sessionRetry = "Try again"
 
+    const val blockerTitle = "App blocker"
+    const val blockerIntro = "Instagram, Facebook, LinkedIn, YouTube, TikTok, X and Reddit stay locked until today's session is done. Phone, messages, maps and banking apps are never blocked."
+    const val blockerPrivacy = "The blocker sees only which app is in front and the address bar of Chrome and Samsung Internet. It stores and sends nothing."
+    const val blockerSetupTitle = "Turn it on (once):"
+    const val blockerSetupStep1 = "1. Tap Turn on blocker, open Installed apps, choose Learn to Unlock: app blocker and switch it on."
+    const val blockerSetupStep2 = "2. If Android says Restricted setting: tap App info, open the menu at the top right, choose Allow restricted settings, then repeat step 1. This is needed because the app is not from the Play Store."
+    const val blockerSetupLaivavedys = "If the Laivavedys lock is on too, switch it off to avoid two block screens."
+    const val blockerAppInfo = "App info"
+    const val blockerTurnOn = "Turn on blocker"
+    const val gateLockedSession = "Locked until today's session is done. Cards done:"
+    const val gateLockedRedo = "Locked. Cards that need a real answer:"
+    const val gateNoContent = "No learning content yet. Open Settings and sync."
+    const val gateOpen = "Open. Time left:"
+    const val gateOutOfTime = "Out of time."
+    const val gateTowardNext = "Cards toward the next +20 min:"
+    const val gateEmergency = "Emergency unlock. Time left:"
+    const val gateEmergenciesLeft = "Emergency unlocks left this week:"
+    const val gateNextEmergency = "Next emergency unlock:"
+    const val gateEarnMoreTime = "Earn more time"
+    const val gateRedoPrefix = "Answer"
+    const val gateRedoSuffix = "cards properly"
+    const val gateOpenSession = "Open today's session"
+    const val gateEmergencyButton = "Emergency unlock (5 min)"
+    const val gateClose = "Close"
+    const val gateIsLocked = "is locked"
+    const val gateBlockedApps = "Social media"
+    const val gateOneMinuteLeft = "1 minute left"
+    const val gateLeft = "left"
+    const val practiceTitle = "Practice round"
+    const val redoTitle = "Redo round"
+    const val practiceNothingLeft = "Nothing left to practise today."
+    const val redoNothingLeft = "Every card of today's session has a real answer."
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -156,5 +189,37 @@ object Strings {
         sessionComplete,
         sessionLoadFailed,
         sessionRetry,
+        blockerTitle,
+        blockerIntro,
+        blockerPrivacy,
+        blockerSetupTitle,
+        blockerSetupStep1,
+        blockerSetupStep2,
+        blockerSetupLaivavedys,
+        blockerAppInfo,
+        blockerTurnOn,
+        gateLockedSession,
+        gateLockedRedo,
+        gateNoContent,
+        gateOpen,
+        gateOutOfTime,
+        gateTowardNext,
+        gateEmergency,
+        gateEmergenciesLeft,
+        gateNextEmergency,
+        gateEarnMoreTime,
+        gateRedoPrefix,
+        gateRedoSuffix,
+        gateOpenSession,
+        gateEmergencyButton,
+        gateClose,
+        gateIsLocked,
+        gateBlockedApps,
+        gateOneMinuteLeft,
+        gateLeft,
+        practiceTitle,
+        redoTitle,
+        practiceNothingLeft,
+        redoNothingLeft,
     )
 }

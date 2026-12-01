@@ -13,6 +13,13 @@ class StringsTest {
     }
 
     @Test
+    fun nfr04_blockerStringsAreEnglish() {
+        assertEquals("Earn more time", Strings.gateEarnMoreTime)
+        assertEquals("Emergency unlock (5 min)", Strings.gateEmergencyButton)
+        assertEquals("Turn on blocker", Strings.blockerTurnOn)
+    }
+
+    @Test
     fun nfr04_everyStringIsNonBlankPrintableAscii() {
         assertTrue(Strings.all.isNotEmpty())
         for (s in Strings.all) {
@@ -95,6 +102,38 @@ class StringsTest {
             Strings.sessionComplete,
             Strings.sessionLoadFailed,
             Strings.sessionRetry,
+            Strings.blockerTitle,
+            Strings.blockerIntro,
+            Strings.blockerPrivacy,
+            Strings.blockerSetupTitle,
+            Strings.blockerSetupStep1,
+            Strings.blockerSetupStep2,
+            Strings.blockerSetupLaivavedys,
+            Strings.blockerAppInfo,
+            Strings.blockerTurnOn,
+            Strings.gateLockedSession,
+            Strings.gateLockedRedo,
+            Strings.gateNoContent,
+            Strings.gateOpen,
+            Strings.gateOutOfTime,
+            Strings.gateTowardNext,
+            Strings.gateEmergency,
+            Strings.gateEmergenciesLeft,
+            Strings.gateNextEmergency,
+            Strings.gateEarnMoreTime,
+            Strings.gateRedoPrefix,
+            Strings.gateRedoSuffix,
+            Strings.gateOpenSession,
+            Strings.gateEmergencyButton,
+            Strings.gateClose,
+            Strings.gateIsLocked,
+            Strings.gateBlockedApps,
+            Strings.gateOneMinuteLeft,
+            Strings.gateLeft,
+            Strings.practiceTitle,
+            Strings.redoTitle,
+            Strings.practiceNothingLeft,
+            Strings.redoNothingLeft,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

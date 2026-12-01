@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import lt.ekdev.learnunlock.blocker.IosFocusGate
 import lt.ekdev.learnunlock.data.local.DriverFactory
 import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
 
@@ -18,6 +19,7 @@ private val deps: AppDependencies by lazy {
         // The engine catches its own failures; this keeps anything left from crashing the app.
         // It logs nothing: an exception's text may hold the backend URL.
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> }),
+        focusGate = IosFocusGate,
     )
 }
 

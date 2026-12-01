@@ -33,12 +33,21 @@ import lt.ekdev.learnunlock.session.SessionHeader
 import lt.ekdev.learnunlock.text.Strings
 
 /**
- * Today's session (FR-18): a top bar with "Home" and the progress header, and the body for
- * the controller's state. Opening the screen calls [SessionController.open], which keeps
- * the current card when the session is resumed.
+ * Today's session (FR-18), or a practice or redo round with [title]: a top bar with "Home"
+ * and the progress header, and the body for the controller's state. Opening the screen
+ * calls [SessionController.open], which keeps the current card when the session is resumed.
+ * [completeAction] adds a button to the complete view; [nothingText] replaces "Nothing to
+ * learn today."
  */
 @Composable
-fun SessionScreen(controller: SessionController, onHome: () -> Unit, modifier: Modifier = Modifier) {
+fun SessionScreen(
+    controller: SessionController,
+    onHome: () -> Unit,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    completeAction: CompleteAction? = null,
+    nothingText: String = Strings.sessionNothingToLearn,
+) {
     LaunchedEffect(controller) { controller.open() }
     val state by controller.state.collectAsState()
     val header by controller.header.collectAsState()
@@ -54,6 +63,9 @@ fun SessionScreen(controller: SessionController, onHome: () -> Unit, modifier: M
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onHome, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(text = Strings.sessionHome)
+                }
+                if (title != null) {
+                    Text(text = title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                 }
             }
             header?.let { ProgressHeader(it, state) }
@@ -71,7 +83,7 @@ fun SessionScreen(controller: SessionController, onHome: () -> Unit, modifier: M
                             send(if (s.purpose == LessonPurpose.NewLesson) SessionAction.LessonRead else SessionAction.CloseLesson)
                         },
                     )
-                    is SessionState.Complete -> SessionCompleteView(s.nothingToLearn, header, onHome)
+                    is SessionState.Complete -> SessionCompleteView(s.nothingToLearn, header, onHome, completeAction, nothingText)
                     is SessionState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(text = s.message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
                         Button(

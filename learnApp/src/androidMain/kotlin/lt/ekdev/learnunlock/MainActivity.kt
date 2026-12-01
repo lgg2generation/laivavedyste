@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import lt.ekdev.learnunlock.blocker.FocusGate
 import lt.ekdev.learnunlock.data.local.DriverFactory
 import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
 
@@ -37,5 +38,14 @@ private object AppGraph {
         // The engine catches its own failures; this keeps anything left from crashing the app.
         // It logs nothing: an exception's text may hold the backend URL.
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> }),
+        focusGate = NoBlocker,
     ).also { deps = it }
+}
+
+/** Until the Android blocker lands (task 7): the home blocker card stays hidden. */
+private object NoBlocker : FocusGate {
+    override val supported: Boolean = false
+    override fun isEnabled(): Boolean = false
+    override fun openServiceSettings() {}
+    override fun openAppInfo() {}
 }
