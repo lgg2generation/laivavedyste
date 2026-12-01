@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import lt.ekdev.learnunlock.domain.markdown.MdBlock
 import lt.ekdev.learnunlock.domain.markdown.MdInline
+import lt.ekdev.learnunlock.domain.markdown.isOpenableLink
 import lt.ekdev.learnunlock.domain.markdown.links
 import lt.ekdev.learnunlock.domain.markdown.plainText
 import lt.ekdev.learnunlock.domain.markdown.visibleTarget
@@ -171,20 +172,27 @@ private fun TableRow(cells: List<List<MdInline>>, widths: List<Dp>, bold: Boolea
 }
 
 @Composable
-private fun LinkTarget(link: MdInline.Link) {
-    val label = visibleTarget(link.target)
-    if (link.openable) {
+private fun LinkTarget(link: MdInline.Link) = LinkTargetButton(link.target)
+
+/**
+ * [target] shown as itself ([visibleTarget]); a full-width 48 dp button that opens the
+ * browser when [isOpenableLink], plain text otherwise (FR-18).
+ */
+@Composable
+fun LinkTargetButton(target: String, modifier: Modifier = Modifier) {
+    val label = visibleTarget(target)
+    if (isOpenableLink(target)) {
         val uriHandler = LocalUriHandler.current
         OutlinedButton(
             onClick = {
                 // No browser or a refused intent: nothing to do, and no exception text is shown.
                 try {
-                    uriHandler.openUri(link.target)
+                    uriHandler.openUri(target)
                 } catch (e: Exception) {
                     Unit
                 }
             },
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
         ) {
@@ -195,6 +203,7 @@ private fun LinkTarget(link: MdInline.Link) {
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier,
         )
     }
 }

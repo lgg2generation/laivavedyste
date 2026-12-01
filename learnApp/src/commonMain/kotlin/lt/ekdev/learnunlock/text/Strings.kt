@@ -12,7 +12,6 @@ object Strings {
     const val greetingEvening = "Good evening"
 
     const val todaySessionTitle = "Today's session"
-    const val todaySessionPlaceholder = "Your lessons and review cards will appear here."
 
     const val settingsUrlInvalid =
         "Use https://, or http:// only to a Tailscale name ending in .ts.net. No path or query."
@@ -55,6 +54,33 @@ object Strings {
     const val sessionSummaryDone = "Done for today."
     const val sessionNothingToLearn = "Nothing to learn today."
     const val sessionSaveFailed = "The answer could not be saved on this phone. Try again."
+    const val sessionStart = "Start session"
+    const val sessionContinue = "Continue session"
+    const val sessionReview = "Review today's session"
+    const val sessionHome = "Home"
+    const val sessionPhaseReviews = "Reviews"
+    const val sessionPhaseLesson = "New lesson"
+    const val sessionPhaseLessonCards = "Lesson cards"
+    const val sessionCardOf = "Card"
+    const val sessionCardsDone = "Cards done:"
+    const val sessionReviewsToday = "Reviews today:"
+    const val sessionTypeHint = "Type your answer"
+    const val sessionShowAnswer = "Show answer"
+    const val sessionYourAnswer = "Your answer"
+    const val sessionNoAnswerTyped = "No answer typed"
+    const val sessionAnswer = "Answer"
+    const val sessionWhy = "Why"
+    const val rateAgain = "Again"
+    const val rateHard = "Hard"
+    const val rateGood = "Good"
+    const val rateEasy = "Easy"
+    const val sessionCorrect = "Correct"
+    const val sessionIncorrect = "Not quite"
+    const val sessionShowLesson = "Show lesson"
+    const val sessionContinueButton = "Continue"
+    const val sessionLessonRead = "I've read it - start the cards"
+    const val sessionBackToCards = "Back to the cards"
+    const val sessionComplete = "Session complete"
 
     val all: List<String> = listOf(
         appTitle,
@@ -62,7 +88,6 @@ object Strings {
         greetingAfternoon,
         greetingEvening,
         todaySessionTitle,
-        todaySessionPlaceholder,
         settingsUrlInvalid,
         settingsTokenInvalid,
         settingsTokenMissing,
@@ -100,5 +125,32 @@ object Strings {
         sessionSummaryDone,
         sessionNothingToLearn,
         sessionSaveFailed,
+        sessionStart,
+        sessionContinue,
+        sessionReview,
+        sessionHome,
+        sessionPhaseReviews,
+        sessionPhaseLesson,
+        sessionPhaseLessonCards,
+        sessionCardOf,
+        sessionCardsDone,
+        sessionReviewsToday,
+        sessionTypeHint,
+        sessionShowAnswer,
+        sessionYourAnswer,
+        sessionNoAnswerTyped,
+        sessionAnswer,
+        sessionWhy,
+        rateAgain,
+        rateHard,
+        rateGood,
+        rateEasy,
+        sessionCorrect,
+        sessionIncorrect,
+        sessionShowLesson,
+        sessionContinueButton,
+        sessionLessonRead,
+        sessionBackToCards,
+        sessionComplete,
     )
 }

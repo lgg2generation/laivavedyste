@@ -9,9 +9,10 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
   - `App.kt` — shared entry point `App(deps)` (`MainActivity` on Android, `MainViewController` on iOS build `AppDependencies` once per process); screen switching is a remembered enum, no navigation library.
   - `data/local/` — SQLDelight `LocalStore` (FR-10). `data/remote/` — Ktor `LearnApi` and DTOs (FR-19). `data/settings/` — `CredentialStore` (`PlatformCredentialStore`: Android Keystore AES-GCM; iOS in memory).
   - `sync/SyncEngine.kt` — push the queue, pull content, status `StateFlow` (FR-19).
-  - `domain/` — plain Kotlin decisions, no Compose or Android imports, tested in `commonTest`.
+  - `session/SessionController.kt` — runs today's session on the store: plan in meta `session_plan`, answers via `recordReview`, push-only sync per answer, `progressToday()` for the gate (FR-18).
+  - `domain/` — plain Kotlin decisions, no Compose or Android imports, tested in `commonTest`. `domain/session/` holds `SessionBuilder` (FR-01) and the session's `SessionPlan`, `SessionProgress`, `SessionMachine` and `Answers`; `domain/markdown/` the lesson Markdown parser (no HTML, no image loading, only `http(s)` links open).
   - `text/Strings.kt` — every UI string (plain Kotlin, so `domain/` can use it without importing `ui/`); list each new string in `Strings.all` too.
-  - `ui/` — Compose screens; `ui/theme/` the Material 3 light/dark theme.
+  - `ui/` — Compose screens; `ui/theme/` the Material 3 light/dark theme; `ui/session/` the session screen and its card, lesson and complete views; `ui/markdown/` `markdownItems` for a lazy list. `scripts/check_no_remote_media.py` fails CI on `AsyncImage`, `coil` or `WebView` under `commonMain`.
 - `src/commonTest/kotlin/` — `kotlin.test`, run on the JVM with `./gradlew :learnApp:testDebugUnitTest`. Name tests after the requirement: `fun nfr04_morningGreeting()`.
 - `src/androidMain/` — thin Android glue: `MainActivity`, manifest, resources.
 - `src/iosMain/` — `MainViewController`.

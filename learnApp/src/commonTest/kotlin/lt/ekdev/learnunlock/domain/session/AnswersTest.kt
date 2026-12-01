@@ -61,5 +61,8 @@ class AnswersTest {
             listOf(Strings.sessionSummaryNotStarted + " 0", Strings.syncNewLesson + " " + Strings.syncNoNewLesson),
             sessionSummaryLines(SessionSummary.NotStarted(0, null)),
         )
+        assertEquals(Strings.sessionStart, sessionButtonLabel(SessionSummary.NotStarted(3, null)))
+        assertEquals(Strings.sessionContinue, sessionButtonLabel(SessionSummary.InProgress(2, 5)))
+        assertEquals(Strings.sessionReview, sessionButtonLabel(SessionSummary.Done(nothingToLearn = false)))
     }
 }

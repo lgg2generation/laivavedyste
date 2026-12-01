@@ -9,12 +9,14 @@ import kotlinx.datetime.TimeZone
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.settings.CredentialStore
+import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.sync.SyncEngine
 
 /** What [App] needs, built once per process by the platform entry point. */
 class AppDependencies(
     val store: LocalStore,
     val engine: SyncEngine,
+    val session: SessionController,
 ) {
     companion object {
         /**
@@ -38,7 +40,15 @@ class AppDependencies(
                 scope = scope,
             )
             engine.start()
-            return AppDependencies(store, engine)
+            // Process scope, so rotation keeps a revealed card; each recorded answer is pushed (FR-18, FR-19).
+            val session = SessionController(
+                store = store,
+                clock = Clock.System,
+                zone = TimeZone.currentSystemDefault(),
+                scope = scope,
+                onReviewRecorded = { engine.requestSync(pull = false) },
+            )
+            return AppDependencies(store, engine, session)
         }
     }
 }

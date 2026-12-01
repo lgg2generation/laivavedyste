@@ -96,3 +96,10 @@ fun sessionSummaryLines(summary: SessionSummary): List<String> = when (summary) 
     is SessionSummary.Done ->
         if (summary.nothingToLearn) listOf(Strings.sessionSummaryDone, Strings.sessionNothingToLearn) else listOf(Strings.sessionSummaryDone)
 }
+
+/** The home card's button: start (no plan yet), continue, or review a finished session. */
+fun sessionButtonLabel(summary: SessionSummary): String = when (summary) {
+    SessionSummary.Unknown, is SessionSummary.NotStarted -> Strings.sessionStart
+    is SessionSummary.InProgress -> Strings.sessionContinue
+    is SessionSummary.Done -> Strings.sessionReview
+}

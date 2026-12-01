@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -19,12 +21,15 @@ import androidx.compose.ui.unit.dp
 import lt.ekdev.learnunlock.text.Strings
 
 /**
- * Home screen: app title, time-of-day [greeting], today's session card (placeholder) and
- * the sync status card (FR-19).
+ * Home screen: app title, time-of-day [greeting], today's session card ([sessionLines] and
+ * a Start / Continue / Review button, FR-18) and the sync status card (FR-19).
  */
 @Composable
 fun HomeScreen(
     greeting: String,
+    sessionLines: List<String>,
+    sessionButton: String,
+    onSession: () -> Unit,
     syncLines: List<String>,
     syncing: Boolean,
     onSyncNow: () -> Unit,
@@ -62,11 +67,21 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Text(
-                        text = Strings.todaySessionPlaceholder,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                    for (line in sessionLines) {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Button(
+                        onClick = onSession,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Text(text = sessionButton)
+                    }
                 }
             }
             SyncStatusCard(
