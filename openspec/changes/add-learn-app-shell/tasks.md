@@ -6,6 +6,6 @@
 - [x] 4. Home screen: `ui/Strings.kt` with its test (strings scenario), `ui/theme/Theme.kt` (light/dark), `ui/HomeScreen.kt`, `App()`. [NFR-04]
 - [x] 5. CI job "Learn app APK": `./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug`, annotations on failure, fail if `grep -rEn 'Text\(\s*(text\s*=\s*)?"' ` matches under `ui/`, package/label check with `aapt2` (it is at `$ANDROID_HOME/build-tools/<ver>/aapt2`, not on PATH; take the newest version), upload `learn-unlock-debug-apk`. [NFR-04, NFR-05]
 - [x] 6. iOS check: in the existing macOS job add a step `./gradlew :learnApp:compileKotlinIosSimulatorArm64` so `iosMain` compiles; Laivavedys's steps unchanged. [NFR-04]
-- [ ] 7. CI green on `change/add-learn-app-shell`.
+- [x] 7. CI green on `change/add-learn-app-shell`.
 - [ ] 8. `test-runner`, then `code-reviewer`; fix Blocking findings.
 - [ ] 9. Archive: deltas into `openspec/specs/app/spec.md`, folder to `archive/`, register NFR-04 and NFR-05 → Spec, backlog #1 → Done; land on the default branch.
