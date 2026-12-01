@@ -6,8 +6,8 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 |---|---|---|---|---|
 | FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-fsrs-sessions | Planned |
 | FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-sessions | Planned |
-| FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Planned |
-| FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Planned |
+| FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Proposed |
+| FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Proposed |
 | FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Planned |
 | FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Planned |
 | FR-07 | Anti-gaming: answers under 3 s don't count; multiple choice counts half | blocker | add-daily-gate-blocker | Planned |
@@ -23,9 +23,9 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-17 | Seed content: Phase 1 of the AI Engineer Learning Plan, active without review | content | add-seed-content | Planned |
 | FR-18 | Session screen: lessons render, cards are answered and rated, progress is shown | app | add-session-screen | Planned |
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Planned |
-| NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Planned |
-| NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Planned |
+| NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Proposed |
+| NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Proposed |
 | NFR-04 | App UI in English | app | add-learn-app-shell | Spec |
 | NFR-05 | CI reports Kotlin compile errors, failing tests and Gradle failures as `::error` annotations with workspace-relative paths | app | add-learn-app-shell | Spec |
 | SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Planned |
-| SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Planned |
+| SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Proposed |

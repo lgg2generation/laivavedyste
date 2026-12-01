@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-03 Lessons of four types grouped by topic
-The backend SHALL store lessons of type `text` (Markdown body), `image` (image URL), `youtube` (YouTube URL with optional clip start and end in seconds) and `link` (web URL), each belonging to exactly one topic, and SHALL expose create, list, read, update and delete for topics and lessons over the authenticated HTTP API. A new lesson SHALL start in status `inbox` unless the request sets `inbox` or `active`; a lesson MAY be moved to another existing topic. It MUST reject a lesson whose fields do not fit its type with status 422, and it MUST NOT delete a topic or lesson that other rows still reference.
+The backend SHALL store lessons of type `text` (Markdown body), `image` (image URL), `youtube` (YouTube URL with optional clip start and end in seconds) and `link` (web URL), each belonging to exactly one topic, and SHALL expose create, list, read, update and delete for topics and lessons over the authenticated HTTP API. A new lesson SHALL start in status `inbox` unless the request sets `status` to `active`; any other requested status MUST be rejected with 422. It MUST reject a lesson whose fields do not fit its type with status 422, and it MUST NOT delete a topic or lesson that other rows still reference.
 
 #### Scenario: Create a topic
 - **WHEN** `POST /topics` is sent with `{"slug": "phase-1", "name": "Phase 1: Foundations", "kind": "phase"}`

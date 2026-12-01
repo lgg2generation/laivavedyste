@@ -51,3 +51,5 @@ Tests never reach into private helpers of routers or the ORM.
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
