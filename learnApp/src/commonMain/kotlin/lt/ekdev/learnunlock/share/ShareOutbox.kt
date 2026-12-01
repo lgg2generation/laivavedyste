@@ -2,6 +2,7 @@ package lt.ekdev.learnunlock.share
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -124,8 +125,10 @@ class ShareOutbox(
     /**
      * Sends after every successful sync: each new, non-null `lastSyncAt` after the one seen
      * when following starts (that one is skipped; the start-up send is an explicit [flush]).
+     * Subscribes before returning (undispatched), so a sync that ends right after this call
+     * is not mistaken for the starting value.
      */
-    fun followSyncs(status: StateFlow<SyncStatus>): Job = scope.launch {
+    fun followSyncs(status: StateFlow<SyncStatus>): Job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
         status.map { it.lastSyncAt }.distinctUntilChanged().drop(1).collect { at ->
             if (at != null) {
                 try {

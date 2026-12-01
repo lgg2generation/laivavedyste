@@ -41,7 +41,7 @@ The product design lets Edgar send anything he finds to the learning library: sh
 - The status line for refused links uses `Strings.shareRejectedCount` (as the spec delta's scenario says), not `Strings.shareRejected` (design §2 wording); `shareRejected` is the toast.
 - `FlushResult` is `FlushResult(sent, refused, stoppedBy: SaveReason?)` (`NOT_CONFIGURED`, `UNAUTHORIZED` or `OFFLINE`; null when the outbox was emptied); the design did not fix its shape. `ShareOutbox.counts` is a `StateFlow<ShareCounts(pending, rejected)>`, also refreshed when home is shown.
 - `submit` calls `onStored` even when it throws (so the share activity always closes); a failing local store gives no toast. `refreshCounts` never throws. A failing credential store counts as not set up.
-- The start-up status read by `SyncEngine.start()` can move `lastSyncAt` from null to the stored time after `followSyncs` began; that triggers one extra (harmless) flush at start.
+- `followSyncs` subscribes undispatched (`CoroutineStart.UNDISPATCHED`), so the value it drops is the one current at the call, not whatever is current when the coroutine first runs. The start-up status read by `SyncEngine.start()` can still move `lastSyncAt` from null to the stored time afterwards; that triggers one extra (harmless) flush at start.
 - The share theme `Theme.LearnUnlock.Share` (parent `android:Theme.Translucent.NoTitleBar`, no dim, no animation) is the same in `values` and `values-night`; it draws nothing.
 - `ShareActivity` also caps `EXTRA_SUBJECT` at 10 000 characters before cleaning, treats a `text/plain; charset=...` type as plain text, and finishes at once when re-created from saved state.
 
