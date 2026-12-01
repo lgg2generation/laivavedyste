@@ -15,7 +15,7 @@ A chat request is not one string. It is a list of messages with **roles**, plus 
 - **Assistant**: the model's earlier answers, which you send back as history.
 - **Tool results**: outputs of functions the model asked you to run (covered in the tool-use lesson).
 
-Providers place the system instructions differently. Anthropic's Messages API has a top-level `system` parameter and only `user` and `assistant` roles in `messages`. OpenAI accepts `system`/`developer` messages, and the Responses API also has an `instructions` parameter. Google's Gemini API has a system instruction field. The concept is the same: stable developer instructions, separate from the changing conversation.
+Providers place the system instructions differently. Anthropic's Messages API has a top-level `system` parameter, and `messages` holds the `user` and `assistant` turns; as of late 2026 some newer Claude models also accept a `system`-role message partway through the conversation, to add instructions without invalidating the cached prefix. OpenAI accepts `system`/`developer` messages, and the Responses API also has an `instructions` parameter. Google's Gemini API has a system instruction field. The concept is the same: stable developer instructions, separate from the changing conversation.
 
 ## What goes where
 
@@ -55,12 +55,12 @@ Models are trained to give system or developer instructions more weight than use
 
 ## History and prefill
 
-Because the API is stateless, you can construct the history yourself, including earlier assistant turns, for example to replay a conversation. One older trick no longer works everywhere: **prefilling**, which means ending the request with a partial assistant message for the model to continue (such as `{`, to force JSON). Starting with Claude 4.6 models, prefilling the last assistant turn returns a 400 error. Use structured outputs for format control instead.
+Because the API is stateless, you can construct the history yourself, including earlier assistant turns, for example to replay a conversation. One older trick no longer works everywhere: **prefilling**, which means ending the request with a partial assistant message for the model to continue (such as `{`, to force JSON). Starting with Claude 4.6 models, prefilling the last assistant turn returns a 400 error (as of late 2026). Use structured outputs for format control instead.
 
 ## Key points
 
 - System/developer instructions are stable rules and format; the user turn carries the per-request input.
-- Anthropic uses a top-level `system` parameter; OpenAI uses `system`/`developer` messages or `instructions`.
+- Anthropic uses a top-level `system` parameter (plus mid-conversation `system` messages on some newer models, as of late 2026); OpenAI uses `system`/`developer` messages or `instructions`.
 - Explain the reason behind instructions; models generalize from the reason.
 - The role hierarchy is a tendency, not a security boundary: delimit untrusted input and enforce rules in code.
 - Prefilling the final assistant turn returns a 400 on recent Claude models; use structured outputs.
@@ -70,7 +70,7 @@ Because the API is stateless, you can construct the history yourself, including 
 ### recall anthropic-system
 Q: In Anthropic's Messages API, where do system instructions go?
 A: The top-level system parameter
-Why: The messages list holds only user and assistant turns.
+Why: The messages list holds the user and assistant turns; some newer models also accept mid-conversation system messages (as of late 2026).
 
 ### mcq system-vs-user
 Q: Which content belongs in the system prompt rather than the user turn?
@@ -93,7 +93,7 @@ Why: Role priority is a trained tendency; enforce permissions and validation in 
 ### recall prefill-400
 Q: What happens if you prefill the last assistant turn on recent Claude models?
 A: The API returns a 400 error
-Why: Unsupported from Claude 4.6 models on; use structured outputs for format control.
+Why: Unsupported from Claude 4.6 models on (as of late 2026); use structured outputs for format control.
 
 ### recall colleague-test
 Q: A quick test for whether a prompt is clear enough?

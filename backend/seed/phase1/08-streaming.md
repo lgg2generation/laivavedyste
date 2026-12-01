@@ -53,7 +53,7 @@ Tool arguments stream as fragments of a JSON string (Anthropic: `input_json_delt
 
 ## Errors after a 200
 
-Once the stream has started, the HTTP status is already 200. If the provider then fails — for example, it is overloaded — it sends an `error` event inside the stream and ends it. SDKs turn that into an exception, but do not retry it for you. Your code must treat whatever arrived as **incomplete**: discard it and retry, or keep the text received so far and ask the model to continue from it. Tool calls and partial JSON can't be resumed; request them again.
+Once the stream has started, the HTTP status is already 200. If the provider then fails — for example, it is overloaded — it sends an `error` event inside the stream and ends it. SDKs turn that into an exception; their automatic retries cover the initial request, not a stream that already started. Your code must treat whatever arrived as **incomplete**: discard it and retry, or keep the text received so far and ask the model to continue from it. Tool calls and partial JSON can't be resumed; request them again.
 
 ## Relaying a stream through FastAPI
 
@@ -122,7 +122,7 @@ Why: Each partial_json fragment on its own is usually not valid JSON.
 ### recall error-after-200
 Q: A stream started with HTTP 200, then sent an error event. What is the output so far?
 A: Incomplete: discard and retry, or ask to continue
-Why: SDKs raise an exception but don't retry mid-stream errors.
+Why: SDKs raise an exception; their automatic retries cover the initial request, not a started stream.
 
 ### recall stream-usage
 Q: How do you get token usage from an OpenAI Chat Completions stream?

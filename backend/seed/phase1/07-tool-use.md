@@ -72,7 +72,7 @@ def run_tools(
 
 ## Controlling tool choice
 
-`tool_choice` decides whether the model may, must or must not call tools: `auto` (its choice), "must call some tool" (Anthropic `any`, OpenAI `required`), a specific named tool, or `none`. Forcing a specific tool is also a way to get structured data out, though structured outputs are the more direct route today.
+`tool_choice` decides whether the model may, must or must not call tools: `auto` (its choice), "must call some tool" (Anthropic `any`, OpenAI `required`), a specific named tool, or `none`. Forcing is not universal: as of late 2026 Anthropic's newest models reject `any` and named-tool choices with a 400 and support only `auto` and `none`, so prefer `auto` with a strict tool schema, or structured outputs, when you need guaranteed structured data.
 
 ## Designing tools safely
 

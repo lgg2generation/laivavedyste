@@ -11,7 +11,7 @@ Two formulas cover most of the economics of an LLM call:
 - **Cost** ≈ input tokens × input price + output tokens × output price (reasoning tokens count as output).
 - **Latency** ≈ time to first token + output tokens ÷ generation speed.
 
-Output tokens are usually priced several times higher than input tokens (as of late 2026, a ratio around four to five is common), and they are generated one at a time. So the cheapest, fastest tokens are the output tokens you never ask for: concise formats, a sensible `max_tokens`, no "explain your reasoning" unless you use it.
+Output tokens are usually priced several times higher than input tokens (as of late 2026, a ratio of about five to six is common), and they are generated one at a time. So the cheapest, fastest tokens are the output tokens you never ask for: concise formats, a sensible `max_tokens`, no "explain your reasoning" unless you use it.
 
 ## A worked example
 

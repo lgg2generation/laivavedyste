@@ -15,13 +15,14 @@ LLM APIs fail more often than a typical internal service: shared capacity runs o
 | 400 | Invalid request (bad parameter, input too long, unsupported feature) | No — fix the request |
 | 401 / 403 | Bad key / no permission | No |
 | 404, 413 | Wrong path or model id / request too large | No |
+| 408, 409 | Request timeout / conflict | Yes, with backoff |
 | 429 | Rate limit (or quota/spend cap) | Usually, after waiting |
 | 500, 503, 504 | Provider error or timeout | Yes, with backoff |
 | 529 | Anthropic: API overloaded | Yes, with backoff |
 
-Connection errors and client-side timeouts are retryable too. Retrying a 400 just repeats the same failure and costs time.
+Connection errors and client-side timeouts are retryable too, and so are 408 (request timeout) and 409 (conflict), which the official SDKs also retry. Retrying a 400 just repeats the same failure and costs time.
 
-**Not every 429 is temporary.** A rate-limit 429 clears in seconds. A 429 because you exhausted a monthly spend cap or prepaid quota will fail until someone changes billing: Anthropic marks it with an error code and sends no `retry-after` header, and OpenAI returns an `insufficient_quota` error. Detect these by the error code in the body, not by the message text, and stop retrying.
+**Not every 429 is temporary.** A rate-limit 429 clears in seconds. A 429 because you exhausted a monthly spend cap or prepaid quota will fail until someone changes billing: Anthropic marks a usage-tier spend-cap 429 with an error code (`error.details.error_code`) and sends no `retry-after` header (a spend limit you set yourself returns a 400 instead, as of late 2026), and OpenAI returns an `insufficient_quota` error. Detect these by the error code in the body, not by the message text, and stop retrying.
 
 ## How rate limits work
 
@@ -74,7 +75,7 @@ Finally, log the provider's request id (Anthropic: `request-id` header) with eve
 
 ## Key points
 
-- Retry 429, 5xx, 529 and network errors with backoff; never retry 400/401/403/404/413.
+- Retry 408, 409, 429, 5xx, 529 and network errors with backoff; never retry 400/401/403/404/413.
 - Quota or spend-cap 429s are not temporary; detect them by error code and stop.
 - Limits are per minute for requests and tokens; bursts can trip a continuously refilling bucket.
 - Full jitter: `random(0, min(cap, base·2^n))`, but honour `retry-after` when present.
@@ -85,7 +86,7 @@ Finally, log the provider's request id (Anthropic: `request-id` header) with eve
 ### recall retry-400
 Q: Should you retry a 400 invalid_request_error?
 A: No; fix the request
-Why: The same request fails the same way; only 429, 5xx, 529 and network errors are worth retrying.
+Why: The same request fails the same way; retry only 408, 409, 429, 5xx, 529 and network errors.
 
 ### recall retry-after
 Q: After a 429, which response header tells you how long to wait?

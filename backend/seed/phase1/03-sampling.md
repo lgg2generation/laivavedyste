@@ -10,7 +10,7 @@ At each step the model produces a probability for every token in its vocabulary.
 
 ## Temperature, top-p and top-k
 
-- **Temperature** rescales the distribution before sampling. Lower values sharpen it towards the most likely tokens; higher values flatten it so less likely tokens get picked more often. Temperature near 0 approaches greedy decoding (always the top token). Ranges differ: Anthropic's API takes 0–1 with a default of 1, OpenAI's chat API takes 0–2.
+- **Temperature** rescales the distribution before sampling. Lower values sharpen it towards the most likely tokens; higher values flatten it so less likely tokens get picked more often. Temperature near 0 approaches greedy decoding (always the top token). Ranges differ: Anthropic's API took 0–1 with a default of 1 (removed in API version 2026-10-21, as of late 2026), OpenAI's chat API takes 0–2.
 - **Top-p** (nucleus sampling) keeps only the smallest set of tokens whose probabilities add up to at least `p`, then samples from that set. With `top_p = 0.9`, the long tail of unlikely tokens is cut off.
 - **Top-k** keeps only the `k` most likely tokens.
 
@@ -18,7 +18,7 @@ Providers advise changing temperature *or* top-p, not both. And even at temperat
 
 ## The late-2026 reality: sampling knobs are disappearing
 
-As of late 2026, many current models no longer accept custom sampling values. Anthropic's newer models return a 400 error when `temperature`, `top_p` or `top_k` is set to a non-default value, and OpenAI's reasoning models generally accept only the defaults. On those models you steer output with the prompt, examples, structured outputs and reasoning-effort settings instead. Keep sampling parameters out of shared request builders, or make them per-model, so that switching models doesn't break requests.
+As of late 2026, many current models no longer accept custom sampling values. On Anthropic's API, Claude 4.7 and later models return a 400 error when `temperature`, `top_p` or `top_k` is set to a non-default value, and with API version 2026-10-21 (the default in the current SDKs) sending these parameters at all returns a 400, on every model. OpenAI's reasoning models generally accept only the defaults (some accept them only with reasoning turned off). On those models you steer output with the prompt, examples, structured outputs and reasoning-effort settings instead. Keep sampling parameters out of shared request builders, or make them per-model, so that switching models doesn't break requests.
 
 ## max_tokens: a hard cap, not a target
 
@@ -91,7 +91,7 @@ Why: Check the stop reason and raise the cap or ask for less output.
 ### recall sampling-400
 Q: Why might a request with temperature 0.2 fail with a 400 on a recent model?
 A: Many new models accept only default sampling values
-Why: True of Anthropic's newer models and OpenAI's reasoning models as of late 2026.
+Why: True of Anthropic's newer models and OpenAI's reasoning models as of late 2026; Anthropic's 2026-10-21 API version rejects the parameters entirely.
 
 ### recall max-tokens-billing
 Q: Do you pay for unused max_tokens headroom?
