@@ -45,11 +45,15 @@ INT32_MAX = 2**31 - 1
 # Seed rules, stricter than the API.
 MIN_CARDS, MAX_CARDS = 3, 8
 MAX_RECALL_ANSWER = 60
+# An explain-back answer lists the key points an explanation must cover (FR-23).
+MAX_EXPLAIN_ANSWER = 400
+MAX_EXPLAIN_CARDS = 1
 MIN_SEED_OPTIONS, MAX_SEED_OPTIONS = 3, 5
 MAX_SEED_OPTION = 120
 MIN_WORDS, MAX_WORDS = 300, 1100
 
-CARD_KINDS = {"recall": "recall", "mcq": "multiple_choice"}
+CARD_KINDS = {"recall": "recall", "mcq": "multiple_choice", "explain": "explain_back"}
+HEADER_HELP = "'### recall <key>', '### mcq <key>' or '### explain <key>'"
 FRONT_MATTER_NAMES = ("key", "topic", "title", "source", "type", "media", "start", "end")
 REQUIRED_FRONT_MATTER = ("key", "topic", "title", "source")
 
@@ -76,7 +80,7 @@ class SeedTopic:
 class SeedCard:
     key: str
     seed_key: str
-    type: str  # "recall" | "multiple_choice"
+    type: str  # "recall" | "multiple_choice" | "explain_back"
     prompt: str
     answer: str
     options: list[str] | None
@@ -486,7 +490,8 @@ class _CardDraft:
 def _parse_cards(
     lines: list[str], marker_line: int | None, set_name: str, lesson_key: str, out: _Lines
 ) -> tuple[list[SeedCard], int]:
-    """Valid cards, and the number of card blocks (valid or not)."""
+    """Valid cards, and the number of card blocks (valid or not) other than explain cards,
+    which do not count toward a lesson's 3-8 cards."""
     if marker_line is None:
         return [], 0
     drafts: list[_CardDraft] = []
@@ -499,13 +504,13 @@ def _parse_cards(
         if header:
             kind, key = header.group(1), header.group(2)
             if kind not in CARD_KINDS or key is None:
-                out.add(line_no, "card header must be '### recall <key>' or '### mcq <key>'")
+                out.add(line_no, f"card header must be {HEADER_HELP}")
                 drafts.append(_CardDraft(kind="invalid", key=key or "?", line=line_no))
                 continue
             drafts.append(_CardDraft(kind=kind, key=key, line=line_no))
             continue
         if not drafts:
-            out.add(line_no, "expected a card header ('### recall <key>' or '### mcq <key>')")
+            out.add(line_no, f"expected a card header ({HEADER_HELP})")
             continue
         draft = drafts[-1]
         option = OPTION_RE.match(line)
@@ -528,9 +533,15 @@ def _parse_cards(
 
     cards: list[SeedCard] = []
     seen: set[str] = set()
+    explains = 0
     for draft in drafts:
         if draft.kind == "invalid":
             continue
+        if draft.kind == "explain":
+            explains += 1
+            if explains > MAX_EXPLAIN_CARDS:
+                out.add(draft.line, f"card {draft.key}: a lesson holds at most one explain card")
+                continue
         if not SLUG_RE.match(draft.key):
             out.add(draft.line, f"card key {draft.key!r} must be a slug")
         if draft.key in seen:
@@ -539,7 +550,7 @@ def _parse_cards(
         card = _card(draft, set_name, lesson_key, out)
         if card is not None:
             cards.append(card)
-    return cards, len(drafts)
+    return cards, sum(1 for draft in drafts if draft.kind != "explain")
 
 
 def _card(draft: _CardDraft, set_name: str, lesson_key: str, out: _Lines) -> SeedCard | None:
@@ -553,15 +564,21 @@ def _card(draft: _CardDraft, set_name: str, lesson_key: str, out: _Lines) -> See
     skip_answer_rule = False
     label = f"card {draft.key}"
 
-    if card_type == "recall":
+    if card_type in ("recall", "explain_back"):
         answer, answer_line = draft.values.get("answer", ("", draft.line))
         if draft.options:
             options = [text for text, _, _ in draft.options]
-        if len(answer) > MAX_RECALL_ANSWER:
+        if card_type == "recall" and len(answer) > MAX_RECALL_ANSWER:
             out.add(
                 answer_line,
                 f"{label}: answer has {len(answer)} characters; a recall "
                 f"answer must be at most {MAX_RECALL_ANSWER} (typed on a phone)",
+            )
+        if card_type == "explain_back" and len(answer) > MAX_EXPLAIN_ANSWER:
+            out.add(
+                answer_line,
+                f"{label}: answer has {len(answer)} characters; an explain "
+                f"answer must be at most {MAX_EXPLAIN_ANSWER}",
             )
     else:
         if "answer" in draft.values:

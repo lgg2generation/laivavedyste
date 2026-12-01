@@ -188,3 +188,32 @@ def test_fr17_unseeded_lessons_in_a_seeded_topic_are_reported(db_session: Sessio
     assert str(manual.id) in report.warnings[0]
     assert "position 0" in report.warnings[0]
     assert any(line.startswith("warning: ") for line in report.lines())
+
+
+def test_fr17_import_creates_an_explain_card(db_session: Session, tmp_path: Path) -> None:
+    answer = "k" * 400
+    prompt = "Explain, as to a colleague, why prices are per token."
+    folder = edited_copy(
+        tmp_path,
+        {
+            "01-tokens.md": [
+                (
+                    "Why: About 0.75 words per token.",
+                    "Why: About 0.75 words per token.\n\n"
+                    f"### explain why-tokens\nQ: {prompt}\nA: {answer}",
+                )
+            ]
+        },
+    )
+
+    import_seed(db_session, load(folder))
+    db_session.flush()
+
+    card = _card(db_session, "fixture/tokens/why-tokens")
+    assert (card.type.value, card.prompt, card.answer, card.options, card.state) == (
+        "explain_back",
+        prompt,
+        answer,
+        None,
+        CardState.new,
+    )

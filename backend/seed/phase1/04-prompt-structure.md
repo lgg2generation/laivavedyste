@@ -99,3 +99,7 @@ Why: Unsupported from Claude 4.6 models on (as of late 2026); use structured out
 Q: A quick test for whether a prompt is clear enough?
 A: Could a new colleague do the task from it alone?
 Why: If they would need to ask questions, the model is missing context too.
+
+### explain why-system-prompt
+Q: Explain, as to a colleague, what belongs in the system prompt and why it is not a security boundary.
+A: The system prompt holds stable rules and format, the user turn the per-request input; explaining the reason behind a rule helps the model generalize; role priority is only a tendency, so delimit untrusted input and enforce rules in code.

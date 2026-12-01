@@ -120,3 +120,7 @@ Why: Plus stop reason and computed cost; never secrets or unmasked personal data
 Q: Why check the stop reason before using a model's output?
 A: Truncated or refused output can still look plausible
 Why: A 200 response is not a complete answer; max_tokens or refusal stops need handling.
+
+### explain why-gateway
+Q: Explain, as to a colleague, the main parts of a production-ready LLM API client.
+A: One server-side gateway holds the keys behind one provider interface; stable prefix first, untrusted input delimited, schemas for machine-read output; one retry layer with timeouts; validate output and treat it as untrusted; log tokens, cost and latency and run evals on every change.

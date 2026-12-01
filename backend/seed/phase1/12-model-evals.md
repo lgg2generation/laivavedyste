@@ -115,3 +115,7 @@ Why: Keep the eval set separate from anything the model is shown.
 Q: Which cost metric is better than cost per request when comparing models?
 A: Cost per successful item
 Why: A cheap model that fails often can cost more per useful answer.
+
+### explain why-eval-set
+Q: Explain, as to a colleague, how to compare two models fairly for your task.
+A: Build a fixed set of task-specific inputs with golden answers and automated grading; run both models on identical items; compare accuracy, valid-output rate, latency and cost per successful item; with few items, repeat runs and ignore one-item differences.

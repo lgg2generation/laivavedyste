@@ -106,3 +106,7 @@ Why: <-> is Euclidean (L2) distance and <#> is negative inner product.
 Q: Why combine embedding search with keyword search?
 A: Exact identifiers match poorly by meaning
 Why: Order numbers, VAT codes or part numbers need exact matching (hybrid search).
+
+### explain why-embeddings
+Q: Explain, as to a colleague, how embeddings find similar texts and where they fall short.
+A: An embedding is a vector of meaning, similar texts land close together; compare with cosine similarity; vectors from different models are not comparable, so store the model name; chunk long documents; exact identifiers and negation are weak, so add keyword search.
