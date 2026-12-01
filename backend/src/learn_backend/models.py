@@ -1,6 +1,6 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revision 0001; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0002; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
@@ -120,6 +120,7 @@ class Lesson(Base):
         CheckConstraint("char_length(title) BETWEEN 1 AND 200", name="title_length"),
         CheckConstraint("video_start_s >= 0", name="video_start_nonnegative"),
         CheckConstraint("video_end_s > COALESCE(video_start_s, 0)", name="video_end_after_start"),
+        CheckConstraint("position >= 0", name="position_nonnegative"),
         Index("ix_lessons_status_topic_id", "status", "topic_id"),
     )
 
@@ -137,6 +138,10 @@ class Lesson(Base):
     status: Mapped[LessonStatus] = mapped_column(
         _pg_enum(LessonStatus, "lesson_status"), nullable=False, server_default=text("'inbox'")
     )
+    # Order within the topic; seed lessons use their file number (FR-03, FR-17).
+    position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    # Stable key of a seeded lesson, `<set>/<lesson-key>`; never exposed by the API (FR-17).
+    seed_key: Mapped[str | None] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
@@ -160,6 +165,8 @@ class Card(Base):
     answer: Mapped[str | None] = mapped_column(Text)
     explanation: Mapped[str | None] = mapped_column(Text)
     options: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    # Stable key of a seeded card, `<set>/<lesson-key>/<card-key>` (FR-17).
+    seed_key: Mapped[str | None] = mapped_column(Text, unique=True)
     # FSRS state: read-only through the API; change #3 owns the scheduling.
     stability: Mapped[float | None] = mapped_column(Double)
     difficulty: Mapped[float | None] = mapped_column(Double)

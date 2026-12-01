@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from learn_backend.models import Lesson
+from learn_backend.models import Lesson, LessonType
 
 YOUTUBE = "https://www.youtube.com/watch?v=zjkBMFhNj_g"
 
@@ -212,6 +212,7 @@ def test_fr03_move_a_lesson_to_another_topic(client: TestClient, topic_id: str) 
 
     moved = client.patch(f"/lessons/{lesson['id']}", json={"topic_id": other})
     assert moved.status_code == 200
+    assert moved.json()["position"] == lesson["position"]
     assert lesson["id"] in _ids(client.get("/lessons", params={"topic_id": other}))
 
     unknown = client.patch(f"/lessons/{lesson['id']}", json={"topic_id": str(uuid.uuid4())})
@@ -257,3 +258,57 @@ def test_fr03_unknown_lesson_id(client: TestClient, method: str) -> None:
     response = client.request(method, f"/lessons/{uuid.uuid4()}", **kwargs)
 
     assert response.status_code == 404
+
+
+def _lesson_with_position(db_session: Session, topic_id: str, position: int) -> Lesson:
+    lesson = Lesson(
+        topic_id=uuid.UUID(topic_id),
+        type=LessonType.text,
+        title=f"Lesson {position}",
+        body_md="# Body",
+        position=position,
+    )
+    db_session.add(lesson)
+    db_session.commit()
+    return lesson
+
+
+def test_fr03_lessons_are_listed_by_position(
+    client: TestClient, topic_id: str, db_session: Session
+) -> None:
+    for position in (2, 0, 1):
+        _lesson_with_position(db_session, topic_id, position)
+
+    response = client.get("/lessons", params={"topic_id": topic_id})
+
+    assert response.status_code == 200
+    assert [lesson["position"] for lesson in response.json()] == [0, 1, 2]
+
+
+def test_fr03_api_created_lesson_goes_last_in_its_topic(
+    client: TestClient, topic_id: str, db_session: Session
+) -> None:
+    for position in (1, 2, 3):
+        _lesson_with_position(db_session, topic_id, position)
+
+    created = _create(client, _text_body(topic_id))
+    empty_topic = _topic(client, "empty")
+    first = _create(client, _text_body(empty_topic))
+
+    assert created["position"] == 4
+    assert _ids(client.get("/lessons", params={"topic_id": topic_id}))[-1] == created["id"]
+    assert first["position"] == 0
+
+
+def test_fr03_lesson_position_is_read_only_through_the_api(
+    client: TestClient, topic_id: str, db_session: Session
+) -> None:
+    before = _lesson_count(db_session)
+    created = client.post("/lessons", json=_text_body(topic_id, position=3))
+    assert created.status_code == 422
+    assert _lesson_count(db_session) == before
+
+    lesson = _create(client, _text_body(topic_id))
+    patched = client.patch(f"/lessons/{lesson['id']}", json={"position": 3})
+    assert patched.status_code == 422
+    assert client.get(f"/lessons/{lesson['id']}").json()["position"] == lesson["position"]

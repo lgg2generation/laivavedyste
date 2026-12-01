@@ -4,7 +4,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import Depends, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
@@ -32,6 +32,14 @@ def _check(session: Session, fields: dict[str, Any]) -> None:
         raise field_errors(errors)
 
 
+def _next_position(session: Session, topic_id: uuid.UUID) -> int:
+    """API-created lessons go after every lesson already in the topic (FR-03)."""
+    highest = session.scalar(
+        select(func.coalesce(func.max(Lesson.position), -1)).where(Lesson.topic_id == topic_id)
+    )
+    return int(highest if highest is not None else -1) + 1
+
+
 def _saved(session: Session, lesson: Lesson) -> LessonOut:
     commit_or_422(session, "topic_id")
     session.refresh(lesson)
@@ -43,6 +51,7 @@ def create_lesson(body: LessonCreate, session: SessionDep) -> LessonOut:
     fields = body.model_dump()
     _check(session, fields)
     fields["status"] = LessonStatus(fields["status"])
+    fields["position"] = _next_position(session, fields["topic_id"])
     lesson = Lesson(**fields)
     session.add(lesson)
     return _saved(session, lesson)
@@ -54,7 +63,7 @@ def list_lessons(
     status: LessonStatus | None = None,
     topic_id: uuid.UUID | None = None,
 ) -> list[LessonOut]:
-    query = select(Lesson).order_by(Lesson.created_at, Lesson.id)
+    query = select(Lesson).order_by(Lesson.position, Lesson.created_at, Lesson.id)
     if status is not None:
         query = query.where(Lesson.status == status)
     if topic_id is not None:

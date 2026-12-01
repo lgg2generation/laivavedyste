@@ -129,6 +129,7 @@ class LessonOut(ResponseModel):
     video_end_s: int | None
     source_url: str | None
     status: LessonStatus
+    position: int
     created_at: datetime
     updated_at: datetime
 
