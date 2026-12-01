@@ -2,6 +2,7 @@
 
 import uuid
 from collections.abc import Iterable
+from typing import Literal
 
 from fastapi import HTTPException, status
 from psycopg import errors as pg_errors
@@ -17,9 +18,10 @@ def conflict(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
-def field_errors(errors: Iterable[tuple[str, str]], location: str = "body") -> HTTPException:
-    """422 in FastAPI's validation shape, so clients parse one format.
-    `location` is "body" or "query"."""
+def field_errors(
+    errors: Iterable[tuple[str, str]], location: Literal["body", "query"] = "body"
+) -> HTTPException:
+    """422 in FastAPI's validation shape, so clients parse one format."""
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         detail=[

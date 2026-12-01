@@ -14,6 +14,9 @@ from sqlalchemy.orm import Session, aliased
 from learn_backend.days import DayWindow
 from learn_backend.models import Card, CardState, Lesson, LessonStatus, Review, Topic
 
+# Guard only: `again` and today's lesson cards have no slot limit by design (design.md §3).
+MAX_UNCAPPED_ROWS = 500
+
 
 @dataclass(frozen=True)
 class TodaySession:
@@ -54,11 +57,12 @@ def _new_lesson_cards(session: Session, lesson: Lesson, window: DayWindow) -> li
             select(Card)
             .where(Card.lesson_id == lesson.id, (~ever_reviewed) | (Card.due < window.end))
             .order_by(Card.created_at, Card.id)
+            .limit(MAX_UNCAPPED_ROWS)
         )
     )
 
 
-def _outside(
+def _not_in_lesson(
     lesson_column: ColumnElement[uuid.UUID], lesson_id: uuid.UUID | None
 ) -> list[ColumnElement[bool]]:
     return [] if lesson_id is None else [lesson_column != lesson_id]
@@ -72,7 +76,7 @@ def _due(window: DayWindow, excluded: uuid.UUID | None) -> Select[tuple[Card]]:
             Lesson.status == LessonStatus.active,
             Card.state != CardState.new,
             Card.due < window.end,
-            *_outside(Card.lesson_id, excluded),
+            *_not_in_lesson(Card.lesson_id, excluded),
         )
     )
 
@@ -90,14 +94,20 @@ def build_session(session: Session, window: DayWindow, max_reviews: int) -> Toda
         .where(
             Review.reviewed_at >= window.start,
             Review.reviewed_at < window.end,
-            *_outside(reviewed_card.lesson_id, excluded),
+            *_not_in_lesson(reviewed_card.lesson_id, excluded),
         )
     )
     done_today = session.scalar(select(func.count()).select_from(reviewed_today.subquery())) or 0
     due = _due(window, excluded)
     due_total = session.scalar(select(func.count()).select_from(due.subquery())) or 0
     # Cards already reviewed today and due again take no slot (design.md §3).
-    again = list(session.scalars(due.where(Card.id.in_(reviewed_today))))
+    again = list(
+        session.scalars(
+            due.where(Card.id.in_(reviewed_today))
+            .order_by(Card.due, Card.id)
+            .limit(MAX_UNCAPPED_ROWS)
+        )
+    )
     fresh = list(
         session.scalars(
             due.where(Card.id.not_in(reviewed_today))

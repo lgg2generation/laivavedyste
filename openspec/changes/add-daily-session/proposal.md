@@ -38,6 +38,11 @@ No new IDs.
 
 - Scenario "Lesson stays new until every card has a review": the reviewed card is rated Easy yesterday through `POST /reviews`, which makes it due in 7 days, not 5 (a new card rated Easy is due 8 days later under FR-02; the scenario's point, not due today, is unchanged).
 - `api/errors.field_errors` gained a `location` argument so the 422 for a bad `tz` has FastAPI's `["query", "tz"]` shape.
+- Review fixes (code-review, no Blocking; orchestrator decision):
+  - FR-01 now says `reviews_done_today` counts today's reviews "whatever the status of the card's lesson"; scenario "Only active lessons count" gained an archived card answered today (`reviews_done_today` 1). design.md §3 notes for #5 that the phone needs those review rows to count offline.
+  - New tests: `reviews` merges Again and fresh cards by `due` then `id` below the cap (incl. a `due` tie); card-`id` tie-break on equal `due`; new-lesson `created_at`/`id` tie-breakers; `new_lesson.cards` `created_at`/`id` order.
+  - design.md §3: ids order as unsigned bytes / lowercase hex (the phone must not use Kotlin's signed `UUID.compareTo`); `again` and `new_lesson.cards` capped at 500 rows as a guard (`sessions.MAX_UNCAPPED_ROWS`); READ COMMITTED may let the counts disagree by a concurrent review, noted for #7.
+  - `field_errors(location: Literal["body", "query"])`; `_outside` renamed `_not_in_lesson`; unused test fixture params dropped.
 - `day_window` rejects malformed names with a character whitelist (letters, digits, `_`, `+`, `-`, `/`-separated segments, no `.`/`..`) before any zone lookup; a naive `now` is a `TypeError` (programming error, never a 422).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -42,7 +42,7 @@ reviews       = (again ∪ fresh) ORDER BY c.due, c.id
 
 A card already reviewed today that is due again before `day_end` (rated Again → relearning step, or a learning step) was already counted in `done_today`; giving it a second slot would drop it once the cap is reached and leave Edgar a card he just failed. So it is always returned and the cap limits only cards not yet seen today.
 
-`done_today` counts every review row in the window, `applied` or history-only: both are answers Edgar gave today. Cards of today's new lesson neither use review slots nor appear in `reviews`; they are returned under `new_lesson.cards`, so the lesson's learning steps never compete with old cards for the 20 slots.
+`done_today` counts every review row in the window, `applied` or history-only: both are answers Edgar gave today. It also counts reviews of cards whose lesson is `inbox` or `archived` (orchestrator decision during implementation): the limit measures answers given today, not where the card lives. Note for #5: to count offline, the phone needs today's review rows of those cards too, not only of active lessons. Cards of today's new lesson neither use review slots nor appear in `reviews`; they are returned under `new_lesson.cards`, so the lesson's learning steps never compete with old cards for the 20 slots.
 
 Response:
 
@@ -59,7 +59,13 @@ Response:
 }
 ```
 
-Queries live in `learn_backend/sessions.py` (SQLAlchemy 2 `select()`); `ix_cards_due` and `ix_reviews_card_id_reviewed_at` cover them. What "session done" means for the gate is #6/#7's concern.
+Queries live in `learn_backend/sessions.py` (SQLAlchemy 2 `select()`); `ix_cards_due` and `ix_reviews_card_id_reviewed_at` cover them.
+
+**Order and ties.** Every ordering ends in `id`, compared as Postgres compares `uuid`: unsigned bytes, which equals comparing the lowercase hex strings. Note for #5: Kotlin's (and Java's) `UUID.compareTo` compares the two halves as *signed* longs, so the phone must sort by the lowercase string (or unsigned bytes), never by `UUID.compareTo`.
+
+**Bounds.** `again` and `new_lesson.cards` have no slot limit by design; both are capped at 500 rows (`sessions.MAX_UNCAPPED_ROWS`) only as a guard against a runaway response. One user answering more than 500 cards in a day, or a lesson with more than 500 cards, is not expected.
+
+**Consistency.** The route runs several queries under Postgres's default READ COMMITTED, so a review stored by another request between them can make `reviews_done_today`, `reviews_due_total` and `reviews` disagree by that one review for that one response. Harmless for building a session; note for #7: whatever decides "session done" must not rely on these numbers being one snapshot (use one REPEATABLE READ transaction or recompute from rows). What "session done" means for the gate is #6/#7's concern.
 
 ## 4. Configuration
 

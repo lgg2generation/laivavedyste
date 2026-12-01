@@ -21,7 +21,7 @@ from dbfixtures import session_override
 from learn_backend.clock import get_now
 from learn_backend.db import get_session
 from learn_backend.main import create_app
-from learn_backend.models import Lesson
+from learn_backend.models import Card, Lesson
 
 VILNIUS = "Europe/Vilnius"
 # Local date 2026-12-01 in Vilnius: [2026-11-30T22:00Z, 2026-12-01T22:00Z).
@@ -259,6 +259,40 @@ def test_fr01_the_limit_counts_cards_reviewed_today(client: TestClient, content:
     assert body["reviews_due_total"] == 25
 
 
+def test_fr01_reviews_merge_again_and_fresh_cards_by_due_then_id(
+    client: TestClient, content: Content
+) -> None:
+    content.reviewed_today(4)
+    again = content.due_cards(1, start=datetime(2026, 11, 25, 9, 0, tzinfo=UTC))[0]
+    relearning = content.review(again, 1, TODAY)
+    again_due = _at(relearning["due"])
+    assert again_due == TODAY + timedelta(minutes=10)
+    # Fresh cards due 08:00, 08:01, ... today: the one due 08:10 ties with the Again card.
+    start = TODAY
+    fresh = content.due_cards(25, start=start)
+    dues = {card_id: start + timedelta(minutes=i) for i, card_id in enumerate(fresh)}
+    dues[again] = again_due
+
+    body = _session(client)
+
+    assert body["reviews_done_today"] == 5
+    assert body["reviews_due_total"] == 26
+    expected = sorted([*fresh[:15], again], key=lambda card_id: (dues[card_id], card_id))
+    assert _ids(body["reviews"]) == expected
+
+
+def test_fr01_equal_due_is_ordered_by_card_id(client: TestClient, content: Content) -> None:
+    lesson_id = content.lesson()
+    earlier = content.review_card(lesson_id, datetime(2026, 11, 30, 8, 0, tzinfo=UTC))
+    same_due = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+    tied = [content.review_card(lesson_id, same_due) for _ in range(4)]
+
+    body = _session(client)
+
+    # Postgres orders uuid as unsigned bytes = lowercase hex string order.
+    assert _ids(body["reviews"]) == [earlier, *sorted(tied)]
+
+
 def test_fr01_cards_rated_again_today_come_back_after_the_cap(
     client: TestClient, content: Content
 ) -> None:
@@ -310,9 +344,7 @@ def test_fr01_todays_lesson_cards_dont_use_review_slots(
     assert body["reviews_done_today"] == 20
 
 
-def test_fr01_review_limit_is_configurable(
-    connection: Connection, db_session: Session, set_now: Callable[[datetime], None]
-) -> None:
+def test_fr01_review_limit_is_configurable(connection: Connection) -> None:
     app: FastAPI = create_app(app_env(SESSION_MAX_REVIEWS="5"))
     app.dependency_overrides[get_session] = session_override(connection)
     app.dependency_overrides[get_now] = lambda: NOW
@@ -332,12 +364,16 @@ def test_fr01_only_active_lessons_count(client: TestClient, content: Content) ->
         content.card(lesson_id)
         content.review_card(lesson_id, yesterday)
         if status == "archived":
+            answered_today = content.review_card(lesson_id, yesterday)
+            content.review(answered_today, 1, TODAY)  # relearning, due today
             content.set_status(lesson_id, "archived")
 
     body = _session(client)
 
     assert body["reviews"] == []
     assert body["reviews_due_total"] == 0
+    # Answers given today count whatever the status of the card's lesson.
+    assert body["reviews_done_today"] == 1
     assert body["new_lesson"] is None
 
 
@@ -370,6 +406,46 @@ def test_fr01_new_lesson_pick_order(
     content.set_status(lesson_a1, "archived")
 
     assert _new_lesson_id(_session(client)) == lesson_a2
+
+
+def _set_created_at(db_session: Session, model: type[Any], row_id: str, at: datetime) -> None:
+    row = db_session.get(model, uuid.UUID(row_id))
+    assert row is not None
+    row.created_at = at
+    db_session.commit()
+
+
+def test_fr01_new_lesson_ties_break_on_created_at_then_id(
+    client: TestClient, content: Content, db_session: Session
+) -> None:
+    topic_id = content.topic()
+    late, pair_x, pair_y = (content.lesson(topic_id) for _ in range(3))
+    early = datetime(2026, 11, 1, tzinfo=UTC)
+    for lesson_id, at in ((late, early + timedelta(days=1)), (pair_x, early), (pair_y, early)):
+        _set_position(db_session, lesson_id, 0)
+        _set_created_at(db_session, Lesson, lesson_id, at)
+        content.card(lesson_id)
+    first, second = sorted([pair_x, pair_y])
+
+    assert _new_lesson_id(_session(client)) == first
+    content.set_status(first, "archived")
+    assert _new_lesson_id(_session(client)) == second
+    content.set_status(second, "archived")
+    assert _new_lesson_id(_session(client)) == late
+
+
+def test_fr01_new_lesson_cards_order_by_created_at_then_id(
+    client: TestClient, content: Content, db_session: Session
+) -> None:
+    lesson_id = content.lesson()
+    late, pair_x, pair_y = (content.card(lesson_id) for _ in range(3))
+    early = datetime(2026, 11, 1, tzinfo=UTC)
+    for card_id, at in ((late, early + timedelta(days=1)), (pair_x, early), (pair_y, early)):
+        _set_created_at(db_session, Card, card_id, at)
+
+    body = _session(client)
+
+    assert _ids(body["new_lesson"]["cards"]) == [*sorted([pair_x, pair_y]), late]
 
 
 def test_fr01_lesson_stays_new_until_every_card_has_a_review(
