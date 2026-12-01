@@ -62,6 +62,11 @@ class StringsTest {
             Strings.settingsSaveFailed,
             Strings.settingsSaving,
             Strings.markdownImageNotLoaded,
+            Strings.sessionSummaryNotStarted,
+            Strings.sessionSummaryInProgress,
+            Strings.sessionSummaryDone,
+            Strings.sessionNothingToLearn,
+            Strings.sessionSaveFailed,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

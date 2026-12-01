@@ -1,0 +1,261 @@
+package lt.ekdev.learnunlock.domain.session
+
+import kotlinx.datetime.Instant
+import lt.ekdev.learnunlock.text.Strings
+
+/** How a card is answered. [Choice.options] are in display order ([optionOrder]). */
+sealed interface CardKind {
+    data object Recall : CardKind
+    data class Choice(val options: List<String>) : CardKind
+}
+
+/** A card's content as the session shows it; resolved from the store by the controller. */
+data class CardInfo(
+    val id: String,
+    val lessonId: String,
+    val prompt: String,
+    val answer: String?,
+    val explanation: String?,
+    val kind: CardKind,
+)
+
+/** A lesson as the session shows it. */
+data class LessonInfo(
+    val id: String,
+    val title: String,
+    val type: String,
+    val bodyMd: String?,
+    val mediaUrl: String?,
+)
+
+sealed interface CardStep {
+    /** Recall, before "Show answer". */
+    data class Prompt(val typed: String) : CardStep
+
+    /** Recall, answer and rating buttons shown; [answeredAt] ends the timed duration. */
+    data class Revealed(val typed: String, val answeredAt: Instant) : CardStep
+
+    /** Multiple choice, options shown. */
+    data object Choosing : CardStep
+
+    /** Multiple choice, already recorded; [detour] is the card's lesson, opened by Continue when wrong. */
+    data class Graded(val picked: String, val correct: Boolean, val detour: LessonInfo?) : CardStep
+}
+
+sealed interface LessonPurpose {
+    /** Today's new lesson, read before its cards. */
+    data object NewLesson : LessonPurpose
+
+    /** Opened after a wrong answer to [cardId]; closing it moves on. */
+    data class AfterCard(val cardId: String) : LessonPurpose
+
+    /** Opened from an answered card; closing it returns to [back] exactly. */
+    data class FromCard(val back: SessionState.Card) : LessonPurpose
+}
+
+/** A rating waiting for its store write ([picked] for choice); while set the card is busy and ignores answers. */
+data class PendingAnswer(val rating: Int, val picked: String? = null)
+
+sealed interface SessionState {
+    data object Loading : SessionState
+
+    data class Lesson(val lesson: LessonInfo, val purpose: LessonPurpose) : SessionState
+
+    data class Card(
+        val card: CardInfo,
+        val phase: Phase,
+        val step: CardStep,
+        val shownAt: Instant,
+        val pending: PendingAnswer? = null,
+        val error: String? = null,
+    ) : SessionState {
+        val busy: Boolean get() = pending != null
+    }
+
+    data class Complete(val nothingToLearn: Boolean) : SessionState
+}
+
+/** What the controller resolved for `SessionProgress.next()`. */
+sealed interface Resolved {
+    data class ACard(val card: CardInfo, val phase: Phase) : Resolved
+    data class ALesson(val lesson: LessonInfo) : Resolved
+}
+
+/** Inputs of [SessionMachine.reduce]; times are stamped by the controller from its clock. */
+sealed interface SessionEvent {
+    data class Type(val text: String) : SessionEvent
+    data class Reveal(val at: Instant) : SessionEvent
+    data class Rate(val rating: Int, val at: Instant) : SessionEvent
+    data class Pick(val option: String, val at: Instant) : SessionEvent
+    data class Continue(val at: Instant) : SessionEvent
+
+    /** [lesson] is the current card's lesson (null when the store no longer holds it). */
+    data class ShowLesson(val lesson: LessonInfo?) : SessionEvent
+    data class CloseLesson(val at: Instant) : SessionEvent
+    data class LessonRead(val at: Instant) : SessionEvent
+
+    /** The pending answer was stored; [detour] is the card's lesson, or null if missing. */
+    data class Recorded(val detour: LessonInfo?, val at: Instant) : SessionEvent
+    data object RecordFailed : SessionEvent
+
+    /** The next item, or null when complete; [nothingToLearn] for an empty plan. */
+    data class Next(val item: Resolved?, val nothingToLearn: Boolean, val at: Instant) : SessionEvent
+}
+
+sealed interface SessionEffect {
+    data class RecordReview(
+        val cardId: String,
+        val rating: Int,
+        val reviewedAt: Instant,
+        val durationMs: Long,
+        val answerMode: String,
+        val answerText: String?,
+    ) : SessionEffect
+
+    data class MarkLessonRead(val lessonId: String, val at: Instant) : SessionEffect
+
+    /** Re-read progress from the store and send [SessionEvent.Next]. */
+    data object RequestNext : SessionEffect
+}
+
+const val ANSWER_MODE_TYPED = "typed"
+const val ANSWER_MODE_CHOICE = "choice"
+
+/**
+ * The session's pure state machine (FR-18, `add-session-screen` design §4): retrieval
+ * before re-reading, one record per answer, a wrong answer opens the lesson behind it.
+ * Order is never decided here: [SessionEvent.Next] carries what progress says comes next.
+ */
+object SessionMachine {
+
+    fun reduce(state: SessionState, event: SessionEvent): Pair<SessionState, List<SessionEffect>> {
+        if (event is SessionEvent.Next) return next(event) to emptyList()
+        return when (state) {
+            is SessionState.Card -> onCard(state, event)
+            is SessionState.Lesson -> onLesson(state, event)
+            SessionState.Loading, is SessionState.Complete -> state to emptyList()
+        }
+    }
+
+    private fun next(event: SessionEvent.Next): SessionState = when (val item = event.item) {
+        null -> SessionState.Complete(event.nothingToLearn)
+        is Resolved.ALesson -> SessionState.Lesson(item.lesson, LessonPurpose.NewLesson)
+        is Resolved.ACard -> SessionState.Card(
+            card = item.card,
+            phase = item.phase,
+            step = if (item.card.kind is CardKind.Choice) CardStep.Choosing else CardStep.Prompt(""),
+            shownAt = event.at,
+        )
+    }
+
+    private fun onCard(state: SessionState.Card, event: SessionEvent): Pair<SessionState, List<SessionEffect>> {
+        val unchanged = state to emptyList<SessionEffect>()
+        val step = state.step
+        return when (event) {
+            is SessionEvent.Type ->
+                if (!state.busy && step is CardStep.Prompt) state.copy(step = step.copy(typed = event.text)) to emptyList() else unchanged
+
+            is SessionEvent.Reveal ->
+                if (!state.busy && step is CardStep.Prompt) {
+                    state.copy(step = CardStep.Revealed(step.typed, event.at), error = null) to emptyList()
+                } else {
+                    unchanged
+                }
+
+            is SessionEvent.Rate ->
+                if (!state.busy && step is CardStep.Revealed && event.rating in 1..4) {
+                    state.copy(pending = PendingAnswer(event.rating), error = null) to listOf(
+                        SessionEffect.RecordReview(
+                            cardId = state.card.id,
+                            rating = event.rating,
+                            reviewedAt = event.at,
+                            durationMs = clampDurationMs(step.answeredAt.toEpochMilliseconds() - state.shownAt.toEpochMilliseconds()),
+                            answerMode = ANSWER_MODE_TYPED,
+                            answerText = sanitizeAnswerText(step.typed),
+                        ),
+                    )
+                } else {
+                    unchanged
+                }
+
+            is SessionEvent.Pick -> {
+                val kind = state.card.kind
+                if (!state.busy && step is CardStep.Choosing && kind is CardKind.Choice && event.option in kind.options) {
+                    val rating = choiceRating(event.option, state.card.answer)
+                    state.copy(pending = PendingAnswer(rating, event.option), error = null) to listOf(
+                        SessionEffect.RecordReview(
+                            cardId = state.card.id,
+                            rating = rating,
+                            reviewedAt = event.at,
+                            durationMs = clampDurationMs(event.at.toEpochMilliseconds() - state.shownAt.toEpochMilliseconds()),
+                            answerMode = ANSWER_MODE_CHOICE,
+                            answerText = event.option,
+                        ),
+                    )
+                } else {
+                    unchanged
+                }
+            }
+
+            is SessionEvent.Recorded -> {
+                val pending = state.pending ?: return unchanged
+                when (step) {
+                    is CardStep.Choosing -> {
+                        val correct = pending.rating >= 2
+                        state.copy(
+                            step = CardStep.Graded(pending.picked ?: "", correct, if (correct) null else event.detour),
+                            pending = null,
+                        ) to emptyList()
+                    }
+                    else ->
+                        if (pending.rating == 1 && event.detour != null) {
+                            SessionState.Lesson(event.detour, LessonPurpose.AfterCard(state.card.id)) to emptyList()
+                        } else {
+                            state to listOf(SessionEffect.RequestNext)
+                        }
+                }
+            }
+
+            SessionEvent.RecordFailed ->
+                if (state.busy) state.copy(pending = null, error = Strings.sessionSaveFailed) to emptyList() else unchanged
+
+            is SessionEvent.Continue ->
+                if (!state.busy && step is CardStep.Graded) {
+                    val detour = step.detour
+                    if (!step.correct && detour != null) {
+                        SessionState.Lesson(detour, LessonPurpose.AfterCard(state.card.id)) to emptyList()
+                    } else {
+                        state to listOf(SessionEffect.RequestNext)
+                    }
+                } else {
+                    unchanged
+                }
+
+            is SessionEvent.ShowLesson -> {
+                val lesson = event.lesson
+                val answered = step is CardStep.Revealed || step is CardStep.Graded
+                if (!state.busy && answered && lesson != null) {
+                    SessionState.Lesson(lesson, LessonPurpose.FromCard(state)) to emptyList()
+                } else {
+                    unchanged
+                }
+            }
+
+            is SessionEvent.CloseLesson, is SessionEvent.LessonRead, is SessionEvent.Next -> unchanged
+        }
+    }
+
+    private fun onLesson(state: SessionState.Lesson, event: SessionEvent): Pair<SessionState, List<SessionEffect>> =
+        when (val purpose = state.purpose) {
+            LessonPurpose.NewLesson ->
+                if (event is SessionEvent.LessonRead) {
+                    state to listOf(SessionEffect.MarkLessonRead(state.lesson.id, event.at), SessionEffect.RequestNext)
+                } else {
+                    state to emptyList()
+                }
+            is LessonPurpose.AfterCard ->
+                if (event is SessionEvent.CloseLesson) state to listOf(SessionEffect.RequestNext) else state to emptyList()
+            is LessonPurpose.FromCard ->
+                if (event is SessionEvent.CloseLesson) purpose.back to emptyList() else state to emptyList()
+        }
+}

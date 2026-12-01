@@ -50,6 +50,12 @@ object Strings {
 
     const val markdownImageNotLoaded = "Image not loaded:"
 
+    const val sessionSummaryNotStarted = "Not started. Reviews due:"
+    const val sessionSummaryInProgress = "In progress. Cards done:"
+    const val sessionSummaryDone = "Done for today."
+    const val sessionNothingToLearn = "Nothing to learn today."
+    const val sessionSaveFailed = "The answer could not be saved on this phone. Try again."
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -89,5 +95,10 @@ object Strings {
         settingsSaveFailed,
         settingsSaving,
         markdownImageNotLoaded,
+        sessionSummaryNotStarted,
+        sessionSummaryInProgress,
+        sessionSummaryDone,
+        sessionNothingToLearn,
+        sessionSaveFailed,
     )
 }
