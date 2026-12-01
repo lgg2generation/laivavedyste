@@ -51,6 +51,33 @@
           "required": true
         }
       }
+    },
+    "grader": {
+      "image": "learn-backend",
+      "command": [
+        "python",
+        "-m",
+        "learn_backend.worker",
+        "grade-loop"
+      ],
+      "environment": {
+        "ANTHROPIC_API_KEY": "x",
+        "DATABASE_URL": "postgresql+psycopg://learn:x@db:5432/learn",
+        "GRADE_MAX_TOKENS_PER_DAY": "200000",
+        "GRADE_POLL_SECONDS": "1",
+        "LLM_MODEL_GRADE": "m",
+        "LLM_PROVIDER": "claude"
+      },
+      "depends_on": {
+        "api": {
+          "condition": "service_started",
+          "required": true
+        },
+        "db": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      }
     }
   },
   "volumes": {

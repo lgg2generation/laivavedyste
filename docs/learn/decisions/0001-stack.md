@@ -17,7 +17,7 @@
 | LLM | `backend/llm` provider interface; Claude API first (Haiku for drafting cards, Sonnet for grading), local Ollama later | Edgar: "Claude now, local later" |
 | Hosting | Docker Compose on the Dell mini PC, bound to the Tailscale interface; bearer token per device | Private, free, reachable from anywhere |
 | YouTube | IFrame Player API in a WebView with the app ID as Referer | The native Android player API is gone since 2023 |
-| Speech-to-text | Android `SpeechRecognizer`, on-device where available | Free; Edgar's choice |
+| Speech-to-text | Android `SpeechRecognizer`, on-device only; typing otherwise | Free; Edgar's choice |
 | Build check | GitHub Actions; errors surfaced as `::error::` annotations | The agent sandbox has no Android SDK or package downloads |
 
 ## Amended 2026-12-01: FSRS runtime
@@ -27,6 +27,14 @@ Runtime uses a stdlib port of py-fsrs 6.3.4, checked against py-fsrs in CI on ev
 ## Amended 2026-12-01: app transport over the tailnet (Hosting)
 
 The app talks plain HTTP to the backend over the tailnet, and only to `*.ts.net` (Tailscale MagicDNS) names; WireGuard encrypts the transport. The Android network security config permits cleartext for `ts.net` subdomains only, checked in CI. Risk: if a `*.ts.net` name resolves outside the tailnet (MagicDNS off, a public DNS answer), the bearer token is sent in clear. Alternative: `tailscale serve` HTTPS with a `ts.net` certificate (would need an NFR-03 change). This amendment is the orchestrator's (change `add-app-sync`); Edgar may switch.
+
+## Amended 2026-12-01: grading process
+
+Explain-it-back grading (FR-23) runs in a separate `grader` compose service (same image, no port) that holds the provider key, not in the API: the API stays key-free, the phone polls `GET /grades/{id}`. The orchestrator's choice (change `add-explain-grading`); Edgar may switch to synchronous grading in the API.
+
+## Amended 2026-12-01: speech-to-text
+
+The row's "on-device where available" means: on-device recognition only (`SpeechRecognizer.createOnDeviceSpeechRecognizer`); where the phone has none, the explain card offers typing only, and no audio leaves the device (Edgar's answer: "Android on-device speech-to-text"; change `add-explain-it-back`).
 
 ## Consequences
 
