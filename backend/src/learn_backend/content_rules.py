@@ -14,7 +14,12 @@ Errors = list[tuple[str, str]]
 
 LESSON_TYPES = frozenset({"text", "image", "youtube", "link"})
 SUPPORTED_CARD_TYPES = frozenset({"recall", "multiple_choice"})
+# Length limits shared by the API schemas and the seed validator (FR-17).
 MAX_URL_LENGTH = 2048
+MAX_TITLE = 200
+MAX_BODY_MD = 200_000
+MAX_CARD_TEXT = 20_000
+MAX_OPTION = 500
 MIN_OPTIONS, MAX_OPTIONS = 2, 6
 
 _YOUTUBE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")

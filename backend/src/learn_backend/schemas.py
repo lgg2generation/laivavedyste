@@ -11,6 +11,13 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from learn_backend.content_rules import (
+    MAX_BODY_MD,
+    MAX_CARD_TEXT,
+    MAX_OPTION,
+    MAX_TITLE,
+    MAX_URL_LENGTH,
+)
 from learn_backend.models import CardState, CardType, LessonStatus, LessonType, TopicKind
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -20,11 +27,11 @@ Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN, max_length=80)]
 TopicName = Annotated[str, StringConstraints(min_length=1, max_length=120)]
 Position = Annotated[int, Field(ge=0, le=INT32_MAX)]
 Int32 = Annotated[int, Field(ge=-INT32_MAX, le=INT32_MAX)]
-Url = Annotated[str, StringConstraints(max_length=2048)]
-Title = Annotated[str, StringConstraints(min_length=1, max_length=200)]
-Markdown = Annotated[str, StringConstraints(max_length=200_000)]
-CardText = Annotated[str, StringConstraints(max_length=20_000)]
-Option = Annotated[str, StringConstraints(max_length=500)]
+Url = Annotated[str, StringConstraints(max_length=MAX_URL_LENGTH)]
+Title = Annotated[str, StringConstraints(min_length=1, max_length=MAX_TITLE)]
+Markdown = Annotated[str, StringConstraints(max_length=MAX_BODY_MD)]
+CardText = Annotated[str, StringConstraints(max_length=MAX_CARD_TEXT)]
+Option = Annotated[str, StringConstraints(max_length=MAX_OPTION)]
 
 
 class RequestModel(BaseModel):
