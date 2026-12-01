@@ -45,6 +45,10 @@ FR-07 is used as written (an explain answer with text counts like a typed one; a
 
 ## Changes during implementation
 
-None yet.
+- `SessionController`'s `grader` parameter sits after `onReviewRecorded` as designed, but one existing test passed `onReviewRecorded` as a trailing lambda; that call now names the argument (`SessionControllerTest`). The test driver (`SessionDriver`) gained a `grader` parameter and answers explain cards (type, Check, Rate myself if still grading, Good).
+- `SpeechInput` also exposes `listening: StateFlow<Boolean>` (the microphone button toggles Speak / Stop listening) and `refresh()` (re-reads availability and the permission when a card is shown, e.g. after granting it in system settings). `AppDependencies` carries the platform's `speech` (constructor and `create` parameter, default `TypeOnlySpeechInput`); `App` passes it to `SessionScreen`.
+- Grade text from the backend is model output, so `ApiExplainGrader` cleans it once at the boundary with `plainGradeText`: control characters and line breaks become spaces, format characters (bidi controls, zero-width, tags) and lone surrogates are dropped, at most 10 missing points of 300 code points and feedback of 1 000 code points. A `done` grade without `missing_points` or `feedback` is `Unavailable`; a `GET` answering a status other than pending, grading, done or failed is `Unavailable`; 2xx codes other than 200/202 are treated like any other unexpected answer.
+- Extra strings beyond design §5: `explainListening`, `explainScoreOutOf`, `explainFeedback`. The suggested rating is marked as the one filled rating button plus "Suggested: <rating>" next to the score.
+- FR-18's "Cards that cannot be multiple choice are shown as recall" test used an `explain_back` card as its non-choice example; it now uses type `code`, as the spec delta says.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

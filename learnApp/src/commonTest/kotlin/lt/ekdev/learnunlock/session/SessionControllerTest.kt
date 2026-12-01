@@ -162,6 +162,12 @@ class SessionControllerTest {
                     assertTrue(kind.options.isNotEmpty())
                     send(SessionAction.Continue)
                 }
+                CardKind.Explain -> {
+                    send(SessionAction.Type("x"))
+                    after(5.seconds, SessionAction.Check)
+                    send(SessionAction.RateMyself)
+                    send(SessionAction.Rate(3))
+                }
             }
         }
 
