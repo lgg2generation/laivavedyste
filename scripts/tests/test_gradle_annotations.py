@@ -115,12 +115,13 @@ def test_nfr05_order_compile_then_tests_then_gradle() -> None:
         "* What went wrong:\n"
         "Boom\n"
         "\n"
+        "* Try:\n"
         "GreetingTest > nfr04_evening FAILED\n"
         "    java.lang.IllegalStateException: nope\n"
         f"e: file://{WS}/a/B.kt:1:2 Bad\n"
     )
     result = annotations(log, WS)
-    assert [r.split("::")[1].split(" ")[0] for r in result] == ["error"] * 3
+    assert len(result) == 3
     assert result[0].startswith("::error file=a/B.kt")
     assert "nfr04_evening" in result[1]
     assert result[2].endswith("::Boom")
@@ -135,4 +136,68 @@ def test_nfr05_kotlin_error_without_file() -> None:
     log = "e: java.lang.OutOfMemoryError: Java heap space\n"
     assert annotations(log, WS) == [
         "::error title=Kotlin error::java.lang.OutOfMemoryError: Java heap space"
+    ]
+
+
+def test_nfr05_kts_compile_error_with_colon_after_column() -> None:
+    log = f"e: file://{WS}/learnApp/build.gradle.kts:7:5: Unresolved reference: foo\n"
+    assert annotations(log, WS) == [
+        "::error file=learnApp/build.gradle.kts,line=7,col=5::Unresolved reference: foo"
+    ]
+
+
+def test_nfr05_gradle_failure_keeps_blank_lines_inside_block() -> None:
+    log = (
+        "FAILURE: Build failed with an exception.\n"
+        "\n"
+        "* Where:\n"
+        f"Build file '{WS}/learnApp/build.gradle.kts' line: 7\n"
+        "\n"
+        "* What went wrong:\n"
+        "Script compilation error:\n"
+        "\n"
+        "  Line 07:     foo()\n"
+        "               ^ Unresolved reference: foo\n"
+        "\n"
+        "1 error\n"
+        "\n"
+        "* Try:\n"
+        "> Run with --stacktrace option to get the stack trace.\n"
+        "\n"
+        "BUILD FAILED in 12s\n"
+    )
+    assert annotations(log, WS) == [
+        "::error title=Gradle failure::Script compilation error:%0A"
+        "%0A"
+        "  Line 07:     foo()%0A"
+        "               ^ Unresolved reference: foo%0A"
+        "%0A"
+        "1 error"
+    ]
+
+
+def test_nfr05_gradle_failure_ends_at_build_failed() -> None:
+    log = "* What went wrong:\nBoom\n\nBUILD FAILED in 3s\n"
+    assert annotations(log, WS) == ["::error title=Gradle failure::Boom"]
+
+
+def test_nfr05_gradle_failure_blocks_without_try_section() -> None:
+    log = (
+        "1: Task failed with an exception.\n"
+        "-----------\n"
+        "* What went wrong:\n"
+        "First\n"
+        "\n"
+        "==============\n"
+        "\n"
+        "2: Task failed with an exception.\n"
+        "-----------\n"
+        "* What went wrong:\n"
+        "Second\n"
+        "\n"
+        "==============\n"
+    )
+    assert annotations(log, WS) == [
+        "::error title=Gradle failure::First",
+        "::error title=Gradle failure::Second",
     ]

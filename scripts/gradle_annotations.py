@@ -3,7 +3,8 @@
 
 Reports, in this order: Kotlin compiler errors (``e: file:///...:12:5 msg``),
 failing tests (``Class > method FAILED`` plus the first indented exception
-line) and each ``* What went wrong:`` block. Paths are made relative to the
+line) and each ``* What went wrong:`` block (up to the next ``* `` section or
+``BUILD FAILED``, blank lines inside kept). Paths are made relative to the
 workspace so annotations point at repository files.
 
 Usage: gradle_annotations.py <build.log> [workspace]
@@ -19,11 +20,19 @@ import sys
 
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _KOTLIN_ERROR = re.compile(
-    r"^e: (?:file://)?(?P<path>[^\s:][^:]*?\.kts?):(?P<line>\d+)(?::(?P<col>\d+))? (?P<msg>.+)$"
+    r"^e: (?:file://)?(?P<path>[^\s:][^:]*?\.kts?):(?P<line>\d+)(?::(?P<col>\d+))?:? (?P<msg>.+)$"
 )
 _KOTLIN_ERROR_NO_FILE = re.compile(r"^e: (?P<msg>.+)$")
 _TEST_FAILED = re.compile(r"^(?P<name>\S.* > .+?) FAILED$")
+_NUMBERED_FAILURE = re.compile(r"^\d+: Task failed")
 _WHAT_WENT_WRONG = "* What went wrong:"
+
+
+def _ends_block(line: str) -> bool:
+    """A 'What went wrong' block runs until the next '* Section:' or BUILD FAILED."""
+    return line.startswith(("* ", "BUILD FAILED", "FAILURE:", "=====")) or bool(
+        _NUMBERED_FAILURE.match(line)
+    )
 
 
 def _escape_data(text: str) -> str:
@@ -89,9 +98,13 @@ def annotations(log: str, workspace: str) -> list[str]:
         if line.strip() == _WHAT_WENT_WRONG:
             block: list[str] = []
             j = i + 1
-            while j < len(lines) and lines[j].strip() and not lines[j].startswith("* "):
+            while j < len(lines) and not _ends_block(lines[j]):
                 block.append(lines[j])
                 j += 1
+            while block and not block[-1].strip():
+                block.pop()
+            while block and not block[0].strip():
+                block.pop(0)
             if block:
                 msg = _strip_workspace("\n".join(block), workspace)
                 gradle_failures.append(f"::error title=Gradle failure::{_escape_data(msg)}")
