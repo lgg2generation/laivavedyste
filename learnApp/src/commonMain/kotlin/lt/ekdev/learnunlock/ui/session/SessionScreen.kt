@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -83,16 +84,20 @@ fun SessionScreen(
                         CardKind.Recall -> RecallCardView(s, send)
                         is CardKind.Choice -> ChoiceCardView(s, send)
                     }
-                    is SessionState.Lesson -> LessonView(
-                        lesson = s.lesson,
-                        media = s.media,
-                        isNewLesson = s.purpose == LessonPurpose.NewLesson,
-                        onDone = {
-                            send(if (s.purpose == LessonPurpose.NewLesson) SessionAction.LessonRead else SessionAction.CloseLesson)
-                        },
-                        send = send,
-                        imageLoader = imageLoader,
-                    )
+                    // A new lesson (or the same lesson opened for another purpose) gets fresh
+                    // composition state: its own player view and image load (FR-16, FR-23).
+                    is SessionState.Lesson -> key(s.lesson.id, s.purpose) {
+                        LessonView(
+                            lesson = s.lesson,
+                            media = s.media,
+                            isNewLesson = s.purpose == LessonPurpose.NewLesson,
+                            onDone = {
+                                send(if (s.purpose == LessonPurpose.NewLesson) SessionAction.LessonRead else SessionAction.CloseLesson)
+                            },
+                            send = send,
+                            imageLoader = imageLoader,
+                        )
+                    }
                     is SessionState.Complete -> SessionCompleteView(s.nothingToLearn, header, onHome, completeAction, nothingText)
                     is SessionState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(text = s.message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)

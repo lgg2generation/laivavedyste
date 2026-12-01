@@ -50,12 +50,26 @@ import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.text.Strings
 
 /**
- * An image lesson's picture (FR-23): loaded with [loader] only when [mayLoad] (else "Image
- * not loaded" and the URL as text), shown at content width; a tap opens the full-screen
- * viewer. The result is remembered while the lesson is on screen; nothing is cached.
+ * Loads an image lesson's picture once per lesson shown (FR-23): only when [mayLoad], with
+ * [loader]; null while loading or when nothing may load. Kept by the lesson, outside the
+ * lazy list, so scrolling the image out and back never fetches it again. Nothing is cached.
  */
 @Composable
-fun LessonImageView(url: String?, mayLoad: Boolean, loader: LessonImageLoader) {
+fun rememberLessonImage(lessonId: String, url: String?, mayLoad: Boolean, loader: LessonImageLoader): ImageLoad? {
+    var load by remember(lessonId, url) { mutableStateOf<ImageLoad?>(null) }
+    LaunchedEffect(lessonId, url, mayLoad) {
+        if (url != null && mayLoad) load = loader.load(url)
+    }
+    return load
+}
+
+/**
+ * An image lesson's picture (FR-23): [load] from [rememberLessonImage] when [mayLoad] (else
+ * "Image not loaded" and the URL as text), shown at content width; a tap opens the
+ * full-screen viewer.
+ */
+@Composable
+fun LessonImageView(url: String?, mayLoad: Boolean, load: ImageLoad?) {
     if (url == null || !mayLoad) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(text = Strings.imageNotLoaded, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -65,9 +79,7 @@ fun LessonImageView(url: String?, mayLoad: Boolean, loader: LessonImageLoader) {
         }
         return
     }
-    var load by remember(url) { mutableStateOf<ImageLoad?>(null) }
     var viewer by remember(url) { mutableStateOf(false) }
-    LaunchedEffect(url) { load = loader.load(url) }
     when (val l = load) {
         null -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
@@ -139,7 +151,11 @@ private fun ZoomableImage(image: ImageBitmap, modifier: Modifier) {
         modifier = modifier
             .clipToBounds()
             .background(Color.Black)
-            .onSizeChanged { viewport = it }
+            .onSizeChanged {
+                viewport = it
+                // A new viewport (rotation) re-clamps, so the image never leaves its bounds.
+                zoom = zoom.clamp(view(), content())
+            }
             .pointerInput(image) {
                 detectTapGestures(onDoubleTap = { at -> zoom = zoom.doubleTap(ZoomPoint(at.x, at.y), view(), content()) })
             }

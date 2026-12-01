@@ -116,6 +116,9 @@ sealed interface SessionEvent {
     /** The session screen goes away (Home, or the activity stops): watched parts are stored. */
     data object LeaveScreen : SessionEvent
 
+    /** The player fits the screen again: clears only [UnavailableReason.TOO_SMALL]. */
+    data object VideoFits : SessionEvent
+
     /** The pending answer was stored; [detour] is the card's lesson, or null if missing. */
     data class Recorded(val detour: LessonInfo?, val at: Instant) : SessionEvent
     data object RecordFailed : SessionEvent
@@ -267,7 +270,7 @@ object SessionMachine {
             }
 
             is SessionEvent.CloseLesson, is SessionEvent.LessonRead, is SessionEvent.Next,
-            is SessionEvent.VideoSample, is SessionEvent.VideoUnavailable, SessionEvent.LeaveScreen,
+            is SessionEvent.VideoSample, is SessionEvent.VideoUnavailable, SessionEvent.LeaveScreen, SessionEvent.VideoFits,
             -> unchanged
         }
     }
@@ -288,7 +291,16 @@ object SessionMachine {
                 if (video == null || video.watch.unavailable != null) return state to emptyList()
                 return state.copy(media = LessonMedia.Video(video.watch.copy(unavailable = event.reason))) to emptyList()
             }
-            SessionEvent.LeaveScreen -> return state to save
+            SessionEvent.VideoFits -> {
+                if (video == null || video.watch.unavailable != UnavailableReason.TOO_SMALL) return state to emptyList()
+                return state.copy(media = LessonMedia.Video(video.watch.copy(unavailable = null))) to emptyList()
+            }
+            // Playback stops with the screen: the next sample starts a new step (FR-16).
+            SessionEvent.LeaveScreen -> {
+                video ?: return state to emptyList()
+                val watch = video.watch.copy(progress = video.watch.progress.copy(lastPlayingMs = null))
+                return state.copy(media = LessonMedia.Video(watch)) to save
+            }
             else -> Unit
         }
         return when (val purpose = state.purpose) {

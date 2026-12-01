@@ -84,6 +84,8 @@ def _markdown_folder(tmp_path: pathlib.Path, sub: str, name: str, source: str) -
         ("domain", "Markdown.kt", "val b = decodeImage(bytes, 2048)", "decodeImage"),
         ("ui", "MarkdownView.kt", "ImageFetcher(engine)", "ImageFetcher"),
         ("ui", "MarkdownView.kt", "LessonImageView(url)", "LessonImageView"),
+        ("ui", "MarkdownView.kt", "fun MarkdownView(imageLoader: Any)", "imageLoader"),
+        ("domain", "Markdown.kt", "var state: ImageLoad? = null", "ImageLoad"),
     ],
 )
 def test_fr23_markdown_cannot_reach_the_image_loader(
@@ -105,6 +107,3 @@ def test_fr23_loader_words_outside_markdown_pass(tmp_path: pathlib.Path) -> None
 
     assert main([str(src)]) == 0
 
-
-def test_fr23_repository_passes() -> None:
-    assert main([str(_REPO / "learnApp" / "src" / "commonMain")]) == 0

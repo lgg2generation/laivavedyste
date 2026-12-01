@@ -12,7 +12,7 @@ deliberately adds a viewer outside ``commonMain`` or changes this guard.
 FR-23 (``add-rich-media``): image lessons load their picture through
 ``ImageFetcher`` / ``LessonImageLoader``; a file under ``ui/markdown/`` or
 ``domain/markdown/`` that mentions ``ImageFetcher``, ``LessonImageLoader``,
-``LessonImageView`` or ``decodeImage`` fails too, so Markdown can never reach
+``LessonImageView``, ``decodeImage``, ``imageLoader`` or ``ImageLoad`` fails too, so Markdown can never reach
 the image loader.
 
 Usage: check_no_remote_media.py [src_dir]   (default learnApp/src/commonMain)
@@ -39,7 +39,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 
 _LOADER_WORDS: list[tuple[str, re.Pattern[str]]] = [
     (word, re.compile(rf"(?<![A-Za-z0-9_]){word}(?![A-Za-z0-9_])"))
-    for word in ("ImageFetcher", "LessonImageLoader", "LessonImageView", "decodeImage")
+    for word in ("ImageFetcher", "LessonImageLoader", "LessonImageView", "decodeImage", "imageLoader", "ImageLoad")
 ]
 
 _MARKDOWN_DIRS = (("ui", "markdown"), ("domain", "markdown"))

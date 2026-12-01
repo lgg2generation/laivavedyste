@@ -54,5 +54,19 @@ The share intent of backlog #8 (FR-12) is split out as #8b `add-share-intent`: i
 - **Strings:** besides design §4, one short reason per image failure kind (`imageFailed*`), since the spec asks for a short reason on a failed load.
 - **iOS `decodeImage`** refuses images with a side over 2048 px instead of downsampling (iOS is compiled, not shipped).
 - **Player panel layout:** in a video lesson the title and body are in the lazy list below the panel (the panel's height goes to the player); the 128 dp below the player hold the progress line and the button.
+- **After review (code-reviewer, security-reviewer, 2026-12-01):**
+  - **Each clip gets its own player view.** `YouTubeClipPlayer` is keyed by the clip, and the session screen keys `LessonView` by lesson id and purpose. Back-to-back video lessons therefore get a fresh view instead of the previous lesson's destroyed one.
+  - **Any main-frame page start after the initial load stops the page** (`onPageStarted`) and makes the video unavailable (`PLAYER_ERROR`). The first start is our `loadDataWithBaseURL`; its reported URL differs between WebView versions, so it is not compared.
+  - **The CSP `frame-src` allows only `https://www.youtube-nocookie.com`.** Design §2 also listed `www.youtube.com`; the documented youtube.com fallback would widen it again in its own commit.
+  - **`TOO_SMALL` is no longer permanent.** A new `VideoFits` event (and `SessionAction.VideoFits`) clears only `TOO_SMALL` once the player fits again, and the lesson again needs 80 % watched. The panel measures the progress line and button first (`SubcomposeLayout`) instead of reserving a fixed 128 dp.
+  - **`LeaveScreen` also clears `lastPlayingMs`,** so the first sample after coming back starts a new step.
+  - **The image URL policy also refuses** `.internal`, `.lan`, `.home.arpa` and `.localhost` names (and the bare names), as well as `.ts.net`, `.local` and `localhost`.
+  - **`ImageFetcher` has a 10 s socket timeout.** The image load is kept by `LessonView` (`rememberLessonImage`), outside the lazy list.
+  - **`check_player_lockdown.py` is stricter:**
+    - it flags `android.webkit.` anywhere outside the player file;
+    - it also forbids `androidx.webkit`, web messaging, file-URL access, `MIXED_CONTENT_ALWAYS_ALLOW`, and file/content access or third-party cookies switched on;
+    - it requires `javaScriptCanOpenWindowsAutomatically = false`, `onPermissionRequest` and `onPageStarted`, counting only code (not comments or strings).
+  - **`check_no_remote_media.py` also bans `imageLoader` and `ImageLoad`** in Markdown code.
+  - **Lesson types come from `LessonType`** in `domain/session/`.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -44,6 +44,7 @@ class ImageFetcher(engine: HttpClientEngine) {
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000
             requestTimeoutMillis = 30_000
+            socketTimeoutMillis = 10_000
         }
     }
 

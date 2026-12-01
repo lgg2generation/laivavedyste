@@ -74,3 +74,65 @@ def test_fr16_debugging_switch_fails(tmp_path: pathlib.Path, capsys: pytest.Capt
 
     assert main([str(root)]) == 1
     assert "setWebContentsDebuggingEnabled" in capsys.readouterr().out
+
+
+def _append(root: pathlib.Path, rel: str, text: str) -> None:
+    path = root / rel
+    path.write_text(path.read_text(encoding="utf-8") + "\n" + text + "\n", encoding="utf-8")
+
+
+_APP = "learnApp/src/commonMain/kotlin/lt/ekdev/learnunlock/App.kt"
+_ACTIVITY = "learnApp/src/androidMain/kotlin/lt/ekdev/learnunlock/MainActivity.kt"
+
+
+@pytest.mark.parametrize(
+    ("rel", "line", "word"),
+    [
+        (_APP, "// implementation(androidx.webkit)", "androidx.webkit"),
+        (_ACTIVITY, "// WebViewCompat.addWebMessageListener(v, n, s, l)", "addWebMessageListener"),
+        (_ACTIVITY, "// val ch = v.createWebMessageChannel()", "createWebMessageChannel"),
+        (_ACTIVITY, "// v.postWebMessage(m, u)", "postWebMessage"),
+        (str(PLAYER), "// settings.allowFileAccessFromFileURLs = false", "allowFileAccessFromFileURLs"),
+        (str(PLAYER), "// settings.allowUniversalAccessFromFileURLs = false", "allowUniversalAccessFromFileURLs"),
+        (str(PLAYER), "// x = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW", "MIXED_CONTENT_ALWAYS_ALLOW"),
+        (str(PLAYER), "// allowFileAccess = true", "allowFileAccess = true"),
+        (str(PLAYER), "// allowContentAccess = true", "allowContentAccess = true"),
+        (str(PLAYER), "// CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)", "setAcceptThirdPartyCookies"),
+        (_ACTIVITY, "val s = android.webkit.WebSettings.LOAD_DEFAULT", "android.webkit"),
+        (_APP, "// android.webkit.CookieManager", "android.webkit"),
+    ],
+)
+def test_fr16_loosening_or_bridging_anywhere_fails(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], rel: str, line: str, word: str
+) -> None:
+    root = _copy(tmp_path)
+    _append(root, rel, line)
+
+    assert main([str(root)]) == 1
+    out = capsys.readouterr().out
+    assert pathlib.PurePosixPath(rel).name in out and word in out
+
+
+@pytest.mark.parametrize(
+    "setting", ["javaScriptCanOpenWindowsAutomatically = false", "onPermissionRequest", "onPageStarted"]
+)
+def test_fr16_new_required_settings(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], setting: str) -> None:
+    root = _copy(tmp_path)
+    player = root / PLAYER
+    player.write_text(player.read_text(encoding="utf-8").replace(setting, "removed"), encoding="utf-8")
+
+    assert main([str(root)]) == 1
+    assert setting in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("wrap", ["// {}", "/* {} */", 'val s = "{}"'])
+def test_fr16_required_setting_in_a_comment_or_string_does_not_count(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str], wrap: str
+) -> None:
+    root = _copy(tmp_path)
+    player = root / PLAYER
+    text = player.read_text(encoding="utf-8").replace("allowContentAccess = false", "removed")
+    player.write_text(text + "\n" + wrap.format("allowContentAccess = false") + "\n", encoding="utf-8")
+
+    assert main([str(root)]) == 1
+    assert "lock-down setting missing: allowContentAccess = false" in capsys.readouterr().out

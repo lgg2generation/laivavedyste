@@ -1,9 +1,9 @@
 package lt.ekdev.learnunlock.domain.media
 
 import lt.ekdev.learnunlock.domain.session.LessonStatus
+import lt.ekdev.learnunlock.domain.session.LessonType
 
 private const val MAX_URL_LENGTH = 2048
-private const val LESSON_TYPE_IMAGE = "image"
 
 /**
  * Which image URLs the phone may fetch (FR-23, `add-rich-media` design §3). Name-based
@@ -12,12 +12,15 @@ private const val LESSON_TYPE_IMAGE = "image"
  */
 object ImagePolicy {
 
+    /** Names (and their subdomains) that only exist on a LAN, the tailnet or the device. */
+    private val PRIVATE_NAMES = listOf("localhost", "ts.net", "local", "internal", "lan", "home.arpa")
+
     /**
      * `https` only; no user info, no port but 443, at most 2048 characters, no whitespace,
      * control or bidirectional characters; the host, lowercased and without one trailing
      * dot, has at least two LDH labels (not starting or ending with a hyphen), a last label
      * with a letter (no IPv4 form; bracketed IPv6 fails LDH), and is not `localhost` or a
-     * name ending in `.ts.net` or `.local`.
+     * name ending in `.ts.net`, `.local`, `.internal`, `.lan`, `.home.arpa` or `.localhost`.
      */
     fun check(url: String): Boolean {
         if (url.length > MAX_URL_LENGTH) return false
@@ -30,7 +33,7 @@ object ImagePolicy {
         if (':' in authority && authority.substringAfter(':') != "443") return false
         var host = hostPart.lowercase()
         if (host.endsWith(".")) host = host.dropLast(1)
-        if (host == "localhost" || host.endsWith(".ts.net") || host.endsWith(".local")) return false
+        if (PRIVATE_NAMES.any { host == it || host.endsWith(".$it") }) return false
         val labels = host.split('.')
         if (labels.size < 2 || labels.any { !isLdhLabel(it) }) return false
         return labels.last().any { it in 'a'..'z' }
@@ -38,7 +41,7 @@ object ImagePolicy {
 
     /** Only an `active` `image` lesson whose URL passes [check] loads its image. */
     fun mayLoad(type: String, status: LessonStatus, mediaUrl: String?): Boolean =
-        type == LESSON_TYPE_IMAGE && status == LessonStatus.ACTIVE && mediaUrl != null && check(mediaUrl)
+        type == LessonType.IMAGE && status == LessonStatus.ACTIVE && mediaUrl != null && check(mediaUrl)
 
     private fun isLdhLabel(label: String): Boolean =
         label.length in 1..63 && label.first() != '-' && label.last() != '-' &&

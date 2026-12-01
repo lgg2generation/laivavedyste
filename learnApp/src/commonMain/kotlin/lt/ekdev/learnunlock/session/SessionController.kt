@@ -27,6 +27,7 @@ import lt.ekdev.learnunlock.domain.session.CardKind
 import lt.ekdev.learnunlock.domain.session.CardStep
 import lt.ekdev.learnunlock.domain.session.LessonInfo
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
+import lt.ekdev.learnunlock.domain.session.LessonType
 import lt.ekdev.learnunlock.domain.session.NextItem
 import lt.ekdev.learnunlock.domain.session.Phase
 import lt.ekdev.learnunlock.domain.session.PracticePicker
@@ -62,10 +63,10 @@ sealed interface SessionAction {
 
     /** The session screen goes away (Home or the activity stopping). */
     data object LeaveScreen : SessionAction
-}
 
-private const val LESSON_TYPE_YOUTUBE = "youtube"
-private const val LESSON_TYPE_IMAGE = "image"
+    /** The player fits the screen again after [UnavailableReason.TOO_SMALL]. */
+    data object VideoFits : SessionAction
+}
 
 /** The session screen's progress header (design §5). */
 data class SessionHeader(
@@ -207,6 +208,7 @@ class SessionController(
             is SessionAction.VideoSample -> SessionEvent.VideoSample(parsePlayerSample(action.raw) ?: return)
             is SessionAction.VideoUnavailable -> SessionEvent.VideoUnavailable(action.reason)
             SessionAction.LeaveScreen -> SessionEvent.LeaveScreen
+            SessionAction.VideoFits -> SessionEvent.VideoFits
         }
         dispatch(event)
     }
@@ -351,7 +353,7 @@ class SessionController(
     // A youtube lesson starts from its stored watched spans (anything undecodable: nothing
     // watched); an image lesson loads only under ImagePolicy (FR-16, FR-23).
     private suspend fun mediaOf(lesson: StoredLesson): LessonMedia = when (lesson.type) {
-        LESSON_TYPE_YOUTUBE -> {
+        LessonType.YOUTUBE -> {
             val clip = YouTubeClip.from(lesson.mediaUrl, lesson.videoStartS, lesson.videoEndS)
             val progress = WatchProgress.decode(store.metaValue(WatchProgress.metaKey(lesson.id))) ?: WatchProgress()
             val badClip = clip != null && youTubePlayerHtml(clip) == null
@@ -359,7 +361,7 @@ class SessionController(
                 VideoWatch(clip, progress).let { if (badClip) it.copy(unavailable = UnavailableReason.BAD_CLIP) else it },
             )
         }
-        LESSON_TYPE_IMAGE -> LessonMedia.Image(lesson.mediaUrl, ImagePolicy.mayLoad(lesson.type, lesson.status, lesson.mediaUrl))
+        LessonType.IMAGE -> LessonMedia.Image(lesson.mediaUrl, ImagePolicy.mayLoad(lesson.type, lesson.status, lesson.mediaUrl))
         else -> LessonMedia.None
     }
 

@@ -69,6 +69,22 @@ class YouTubeTest {
     }
 
     @Test
+    fun fr16_placeholderNamesInTheIdAreNotReplaced() {
+        val page = assertNotNull(youTubePlayerHtml(lessonL.copy(videoId = "xORIGINabcd")))
+        assertTrue("videoId:'xORIGINabcd'" in page)
+        assertTrue("origin:'https://lt.ekdev.learnunlock'" in page)
+        assertFalse("{{" in page)
+    }
+
+    @Test
+    fun fr16_cspFramesOnlyThePrivacyHost() {
+        val page = assertNotNull(youTubePlayerHtml(lessonL))
+        val csp = Regex("Content-Security-Policy\" content=\"([^\"]*)\"").find(page)?.groupValues?.get(1)
+        val frameSrc = assertNotNull(csp).split(';').map { it.trim() }.single { it.startsWith("frame-src") }
+        assertEquals("frame-src https://www.youtube-nocookie.com", frameSrc)
+    }
+
+    @Test
     fun fr16_playerFitsTheScreen() {
         assertEquals(607, playerHeightPx(1080, 2000))
         assertEquals(1000, playerHeightPx(2400, 1000))

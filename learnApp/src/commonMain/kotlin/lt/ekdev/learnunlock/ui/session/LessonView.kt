@@ -18,15 +18,15 @@ import androidx.compose.ui.unit.dp
 import lt.ekdev.learnunlock.domain.markdown.MarkdownParser
 import lt.ekdev.learnunlock.domain.media.LessonMedia
 import lt.ekdev.learnunlock.domain.session.LessonInfo
+import lt.ekdev.learnunlock.domain.session.LessonType
 import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionAction
 import lt.ekdev.learnunlock.text.Strings
 import lt.ekdev.learnunlock.ui.markdown.LinkTargetButton
 import lt.ekdev.learnunlock.ui.markdown.markdownItems
 import lt.ekdev.learnunlock.ui.media.LessonImageView
+import lt.ekdev.learnunlock.ui.media.rememberLessonImage
 import lt.ekdev.learnunlock.ui.media.VideoLessonPanel
-
-private const val LESSON_TYPE_TEXT = "text"
 
 /**
  * A lesson: title and the Markdown body of a text lesson (the media URL as a link button
@@ -60,16 +60,19 @@ fun LessonView(
                 markdownItems(blocks)
             }
         }
-        is LessonMedia.Image -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            titleItem(lesson.title)
-            item(key = "image") { LessonImageView(media.url, media.mayLoad, imageLoader) }
-            markdownItems(blocks)
-            doneItem(doneLabel, onDone)
+        is LessonMedia.Image -> {
+            val image = rememberLessonImage(lesson.id, media.url, media.mayLoad, imageLoader)
+            LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                titleItem(lesson.title)
+                item(key = "image") { LessonImageView(media.url, media.mayLoad, image) }
+                markdownItems(blocks)
+                doneItem(doneLabel, onDone)
+            }
         }
         LessonMedia.None -> LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             titleItem(lesson.title)
             val url = lesson.mediaUrl
-            if (lesson.type == LESSON_TYPE_TEXT || url == null) {
+            if (lesson.type == LessonType.TEXT || url == null) {
                 markdownItems(blocks)
             } else {
                 item { LinkTargetButton(url) }

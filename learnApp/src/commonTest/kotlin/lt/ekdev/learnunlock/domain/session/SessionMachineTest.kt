@@ -3,6 +3,7 @@ package lt.ekdev.learnunlock.domain.session
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -22,6 +23,7 @@ import lt.ekdev.learnunlock.domain.media.LessonMedia
 import lt.ekdev.learnunlock.domain.media.PlayerSample
 import lt.ekdev.learnunlock.domain.media.UnavailableReason
 import lt.ekdev.learnunlock.domain.media.VideoWatch
+import lt.ekdev.learnunlock.domain.media.WatchProgress
 import lt.ekdev.learnunlock.domain.media.YouTubeClip
 import lt.ekdev.learnunlock.text.Strings
 
@@ -203,15 +205,51 @@ class SessionMachineTest {
         assertEquals(UnavailableReason.TIMEOUT, assertIs<LessonMedia.Video>(failed.media).watch.unavailable)
         val again = assertIs<SessionState.Lesson>(failed.on(SessionEvent.VideoUnavailable(UnavailableReason.OFFLINE)).first)
         assertEquals(UnavailableReason.TIMEOUT, assertIs<LessonMedia.Video>(again.media).watch.unavailable)
-        assertEquals(SessionEffect.RequestNext, failed.on(LessonRead(t0)).second.last())
+        assertEquals(
+            listOf(SessionEffect.SaveWatch("L", WatchProgress()), SessionEffect.MarkLessonRead("L", t0), SessionEffect.RequestNext),
+            failed.on(LessonRead(t0)).second,
+        )
+    }
+
+    @Test
+    fun fr16_tooSmallClearsWhenThePlayerFitsAgain() {
+        val lesson = SessionState.Lesson(video, LessonPurpose.NewLesson)
+        val small = assertIs<SessionState.Lesson>(lesson.on(SessionEvent.VideoUnavailable(UnavailableReason.TOO_SMALL)).first)
+        val (fits, effects) = small.on(SessionEvent.VideoFits)
+        assertEquals(lesson, fits)
+        assertEquals(emptyList(), effects)
+        // The player is back, so the lesson needs watching again: no "Continue without watching".
+        assertEquals(fits to emptyList(), fits.on(LessonRead(t0)))
+        val timeout = assertIs<SessionState.Lesson>(lesson.on(SessionEvent.VideoUnavailable(UnavailableReason.TIMEOUT)).first)
+        assertEquals(timeout to emptyList(), timeout.on(SessionEvent.VideoFits))
+    }
+
+    @Test
+    fun fr16_nextVideoLessonIsAFreshLessonState() {
+        val other = LessonInfo(
+            "M", "Lesson M", "youtube", null, "https://youtu.be/aaaaaaaaaaa",
+            LessonMedia.Video(VideoWatch(YouTubeClip("aaaaaaaaaaa", 0, 120))),
+        )
+        val afterCard = SessionState.Lesson(video, LessonPurpose.AfterCard("x1")).on(playing(60)).first.on(playing(61)).first
+        val (closing, effects) = afterCard.on(CloseLesson(t0))
+        assertEquals(SessionEffect.RequestNext, effects.last())
+        val next = assertIs<SessionState.Lesson>(closing.on(Next(Resolved.ALesson(other), false, t0)).first)
+        assertEquals("M", next.lesson.id)
+        assertEquals(LessonPurpose.NewLesson, next.purpose)
+        assertEquals(other.media, next.media)
+        assertEquals("aaaaaaaaaaa", assertIs<LessonMedia.Video>(next.media).watch.clip?.videoId)
     }
 
     @Test
     fun fr16_leaveScreenSavesAndOtherStatesIgnoreVideoEvents() {
         val lesson = SessionState.Lesson(video, LessonPurpose.NewLesson).on(playing(60)).first.on(playing(61)).first
-        val (same, effects) = lesson.on(SessionEvent.LeaveScreen)
-        assertEquals(lesson, same)
-        assertEquals(1, effects.filterIsInstance<SessionEffect.SaveWatch>().single().progress.watchedMs() / 1000)
+        val (left, effects) = lesson.on(SessionEvent.LeaveScreen)
+        val leftWatch = assertIs<LessonMedia.Video>(assertIs<SessionState.Lesson>(left).media).watch
+        assertNull(leftWatch.progress.lastPlayingMs)
+        assertEquals(1_000L, leftWatch.progress.watchedMs())
+        assertEquals(listOf<SessionEffect>(SessionEffect.SaveWatch("L", leftWatch.progress)), effects)
+        // The first sample after coming back starts a new step instead of counting the gap.
+        assertEquals(1_000L, assertIs<LessonMedia.Video>(assertIs<SessionState.Lesson>(left.on(playing(62)).first).media).watch.progress.watchedMs())
         val card = shown(recall)
         assertEquals(card to emptyList(), card.on(playing(5)))
         assertEquals(card to emptyList(), card.on(SessionEvent.LeaveScreen))
@@ -226,8 +264,11 @@ class SessionMachineTest {
         val opened = SessionState.Lesson(video, LessonPurpose.FromCard(back))
         val (closed, effects) = opened.on(CloseLesson(t0))
         assertEquals(back, closed)
-        assertIs<SessionEffect.SaveWatch>(effects.single())
+        assertEquals(listOf<SessionEffect>(SessionEffect.SaveWatch("L", WatchProgress())), effects)
         val after = SessionState.Lesson(video, LessonPurpose.AfterCard("x1"))
-        assertEquals(SessionEffect.RequestNext, after.on(CloseLesson(t0)).second.last())
+        assertEquals(
+            listOf(SessionEffect.SaveWatch("L", WatchProgress()), SessionEffect.RequestNext),
+            after.on(CloseLesson(t0)).second,
+        )
     }
 }

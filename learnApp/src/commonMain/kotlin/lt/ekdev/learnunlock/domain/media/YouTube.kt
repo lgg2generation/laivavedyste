@@ -66,26 +66,27 @@ fun youTubePlayerHtml(clip: YouTubeClip): String? {
     val end = clip.endS
     if (end != null && end <= clip.startS) return null
     val endVar = if (end != null) "end:$end," else ""
+    // The video id goes in last, so no placeholder name inside it is ever replaced.
     return PLAYER_TEMPLATE
-        .replace("VIDEO_ID", clip.videoId)
-        .replace("START_S", clip.startS.toString())
-        .replace("END_VAR", endVar)
-        .replace("ORIGIN", PLAYER_ORIGIN)
-        .replace("BASE_URL", PLAYER_BASE_URL)
+        .replace("{{START_S}}", clip.startS.toString())
+        .replace("{{END_VAR}}", endVar)
+        .replace("{{ORIGIN}}", PLAYER_ORIGIN)
+        .replace("{{BASE_URL}}", PLAYER_BASE_URL)
+        .replace("{{VIDEO_ID}}", clip.videoId)
 }
 
 private val PLAYER_TEMPLATE = """<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; frame-src https://www.youtube-nocookie.com; style-src 'unsafe-inline'">
 <style>html,body{margin:0;height:100%;background:#000}#p{width:100%;height:100%}</style>
 </head><body><div id="p"></div>
 <script>
 var player=null, lastError=null;
 function onYouTubeIframeAPIReady(){
-  player=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'VIDEO_ID',
-    playerVars:{start:START_S,END_VAR playsinline:1,rel:0,autoplay:0,fs:0,enablejsapi:1,
-      origin:'ORIGIN',widget_referrer:'BASE_URL'},
+  player=new YT.Player('p',{host:'https://www.youtube-nocookie.com',videoId:'{{VIDEO_ID}}',
+    playerVars:{start:{{START_S}},{{END_VAR}} playsinline:1,rel:0,autoplay:0,fs:0,enablejsapi:1,
+      origin:'{{ORIGIN}}',widget_referrer:'{{BASE_URL}}'},
     events:{onError:function(e){lastError=e.data;}}});
 }
 window.luSample=function(){

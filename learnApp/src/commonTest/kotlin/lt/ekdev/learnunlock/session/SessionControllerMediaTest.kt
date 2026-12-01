@@ -123,6 +123,7 @@ class SessionControllerMediaTest {
 
         val again = driver(store)
         again.open()
+        assertEquals("L", assertIs<SessionState.Lesson>(again.state).lesson.id)
         assertEquals(90_000, again.video.watch.progress.watchedMs())
 
         store.putMeta(watchKey, "garbage")

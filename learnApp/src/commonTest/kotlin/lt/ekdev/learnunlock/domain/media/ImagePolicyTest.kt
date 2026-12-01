@@ -43,11 +43,16 @@ class ImagePolicyTest {
             "https://0x7f.1/x.png", "https://-bad.example.org/x", "https://bad-.example.org/x",
             "https://exa_mple.org/x", "https://exämple.org/x", "https://example.org\\@evil.org/x",
             "https://example.org:/x", "https:///x.png", "https://example.org.local./x", "https://LOCALHOST./x",
+            "https://nas.internal/x.png", "https://nas.internal./x.png", "https://router.lan/x.png", "https://router.lan./x.png",
+            "https://nas.home.arpa/x.png", "https://nas.home.arpa./x.png", "https://app.localhost/x.png", "https://app.localhost./x.png",
+            "https://home.arpa/x.png",
         )) {
             assertFalse(ImagePolicy.check(url), url)
         }
         assertTrue(ImagePolicy.check("https://a-b.example.org./x.png?w=1#f"))
         assertTrue(ImagePolicy.check("https://example.org"))
+        assertTrue(ImagePolicy.check("https://plan.example.org/x.png"))
+        assertTrue(ImagePolicy.check("https://internal.example.org/x.png"))
     }
 
     @Test

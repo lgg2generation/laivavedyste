@@ -3,6 +3,7 @@ package lt.ekdev.learnunlock.ui.media
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.SystemClock
 import android.webkit.CookieManager
@@ -18,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +51,19 @@ private const val API_SCRIPT = "https://www.youtube.com/iframe_api"
  */
 @Composable
 actual fun YouTubeClipPlayer(
+    clip: YouTubeClip,
+    onSample: (String?) -> Unit,
+    onUnavailable: (UnavailableReason) -> Unit,
+    onBackground: () -> Unit,
+    modifier: Modifier,
+) {
+    // A new clip gets a new view and a new AndroidView node: back-to-back video lessons
+    // never show the previous lesson's destroyed view.
+    key(clip) { ClipPlayer(clip, onSample, onUnavailable, onBackground, modifier) }
+}
+
+@Composable
+private fun ClipPlayer(
     clip: YouTubeClip,
     onSample: (String?) -> Unit,
     onUnavailable: (UnavailableReason) -> Unit,
@@ -123,6 +138,7 @@ private class PlayerHost {
     var openExternally: (String) -> Unit = {}
     var loadedAtMs: Long = SystemClock.elapsedRealtime()
     var readySeen = false
+    var pageStarted = false
     var gone = false
         private set
 
@@ -194,6 +210,19 @@ private fun createPlayerView(context: Context, html: String, host: PlayerHost): 
             val url = request.url.toString()
             if (playerNavigation(url) == NavDecision.OPEN_EXTERNALLY) host.openExternally(url)
             return true
+        }
+
+        // The page never navigates: the first main-frame page start is our loadDataWithBaseURL
+        // (reported as the base URL or about:blank depending on the WebView version); any later
+        // one (a form POST, a navigation that skipped shouldOverrideUrlLoading) is stopped and
+        // the player given up.
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            if (host.pageStarted) {
+                view.stopLoading()
+                host.fail(UnavailableReason.PLAYER_ERROR)
+            } else {
+                host.pageStarted = true
+            }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
