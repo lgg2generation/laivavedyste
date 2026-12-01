@@ -1,106 +1,141 @@
 ## ADDED Requirements
 
 ### Requirement: FR-05 Daily gate
-Blocked apps and sites (FR-09) SHALL stay locked each local day (device time zone) until that day's session is complete (FR-18). The gate SHALL be decided by one pure function, `GateRules.evaluate(input, now, zone)`, from: today's session (`TodaySession`: the plan's date, `startedAt`, `completedAt`, whether it is complete, whether it is empty, settled and total cards — taken from `SessionController.progressToday()` and the stored plan), whether the local store holds at least one active lesson, today's review rows, today's usage and the emergency-unlock log. The result (`GateStatus`) SHALL have one of the states:
+Blocked apps and sites (FR-09) SHALL stay locked each local day (device time zone) until that day's session is complete (FR-18) **and** every card of today's plan that the local store still holds has at least one *real answer* (FR-07) on today's local date at or after the plan's `startedAt`. The gate SHALL be decided by one pure function, `GateRules.evaluate(input, now, zone)`, from: today's session (`TodaySession`: the plan's date, `startedAt`, `completedAt`, whether it is complete, whether it is empty, settled and total cards and the plan's card ids — taken from `SessionController.progressToday()` and the stored plan), the ids of the cards and whether at least one active lesson is in the local store, the review rows, today's usage and the emergency-unlock log. The result (`GateStatus`) SHALL have one of the states, checked in this order:
 
+- `EMERGENCY` — an emergency unlock is running (FR-08), whatever the other inputs;
 - `LOCKED_SESSION` — no plan for today, or today's plan is not complete; the status carries the plan's settled and total card counts (0 and 0 without a plan);
-- `LOCKED_NO_CONTENT` — today's plan is complete because it is empty, and the store holds no active lesson (nothing was ever synced or approved); an empty plan on a store that holds active lessons opens the gate;
-- `OPEN` — the session is complete and unlocked time is left (FR-06);
-- `OUT_OF_TIME` — the session is complete and the unlocked time is used up (FR-06);
-- `EMERGENCY` — an emergency unlock is running (FR-08), whatever the other inputs.
+- `LOCKED_REDO` — today's plan is complete but n of its held cards have no real answer today; the status carries n ("n cards need a real answer");
+- `LOCKED_NO_CONTENT` — today's plan is complete because it is empty, and the store holds no active lesson (nothing was ever synced or approved); an empty plan on a store that holds active lessons passes the gate;
+- `OPEN` — the gate is passed and unlocked time is left (FR-06);
+- `OUT_OF_TIME` — the gate is passed and the unlocked time is used up (FR-06).
 
-Only `OPEN` and `EMERGENCY` SHALL let a blocked app or site stay in front. Completing the session SHALL unlock 20 minutes (`DAILY_GATE_MINUTES`). A plan stored for another date counts as no plan, so at local midnight the gate SHALL lock again until the new day's session is complete. `GateController` SHALL hold the current `GateStatus` in a `StateFlow`, re-read its inputs from the store on `refresh()` (called at start, after every recorded review, after every sync run, after an emergency unlock and when the Android service connects), and re-evaluate the time-dependent parts (midnight, the end of an emergency, the time left) with its injected clock on every `statusAt(now)` call without reading the store.
+The gate is *passed* at `gateOpenedAt` = the later of the plan's `completedAt` and, over the plan's held cards, the time of each card's earliest real answer today (for an empty plan: its `startedAt`). Only `OPEN` and `EMERGENCY` SHALL let a blocked app or site stay in front. Passing the gate SHALL unlock 20 minutes (`DAILY_GATE_MINUTES`). A plan stored for another date counts as no plan, so at local midnight the gate SHALL lock again until the new day's gate is passed.
 
-Android-only behaviour, checked by hand on the CI APK: with the accessibility service on and the gate locked, opening a blocked app or site sends the phone to the home screen and shows the block screen with today's progress (settled of total cards) and a button that opens today's session in the app.
+While the state is `LOCKED_REDO` the app SHALL offer a *redo round*: the plan's held cards without a real answer today, in plan order (`RedoPicker.pick(plan, snapshot, now, zone)`), run by `SessionController` in redo mode with the same card steps, recording and sync as FR-18 and stored under the meta key `redo_plan`; it SHALL NOT change the daily plan or its completion. A finished redo round, or one from another date, SHALL be replaced by a new pick when redo is opened again.
+
+`GateController` SHALL hold the current `GateStatus` in a `StateFlow`, re-read its inputs from the store on `refresh()` (called at start, after every recorded review, after every sync run, after an emergency unlock and when the Android service connects), and re-evaluate the time-dependent parts (midnight, the end of an emergency, the time left) with its injected clock on every `statusAt(now)` call without reading the store.
+
+**Scenario conventions** (all blocker scenarios): zone `Europe/Vilnius` (UTC+2 in December); "today" is 2026-12-01 local. A *typed answer* is a review row in the queued state with `answerMode` `typed`, a non-blank answer text ("x"), `tooFast` false and `durationMs` 5 000; a *choice answer* is the same with `answerMode` `choice` and the picked option as text. A *passed plan* is today's plan started at 05:30Z with one card a, complete with `completedAt` 06:00Z, and a typed answer of a at 05:59Z (so `gateOpenedAt` is 06:00Z); the store holds a and at least one active lesson. Without other words there are no usage and no emergency unlocks. Controller scenarios use the in-memory `LocalStore`, a mutable test clock and the FR-18 standard store, answering recall cards by typing "x", revealing 5 s after the card is shown and rating Good, and multiple-choice cards by picking the right option 5 s after the card is shown.
+
+Android-only behaviour, checked by hand on the CI APK: with the accessibility service on and the gate locked, opening a blocked app or site sends the phone to the home screen and shows the block screen with today's progress (settled of total cards, or the n cards that need a real answer) and a button that opens today's session or the redo round in the app.
 
 #### Scenario: Locked until today's session is complete
-- **WHEN** `GateRules.evaluate` runs at 2026-12-01T06:00Z (zone `Europe/Vilnius`) on a store with active lessons, no emergency unlocks and no usage, with (1) no plan for today, (2) today's plan with 3 of 5 cards settled and not complete, (3) today's plan complete with `completedAt` 05:50Z
+- **WHEN** `GateRules.evaluate` runs at 2026-12-01T06:30Z with (1) no plan for today, (2) today's plan with 3 of 5 cards settled and not complete, (3) the passed plan
 - **THEN** the state is (1) `LOCKED_SESSION` with 0 of 0, (2) `LOCKED_SESSION` with 3 of 5, (3) `OPEN` with 1 200 000 ms left; and only (3) allows a blocked app
 
 #### Scenario: A plan from yesterday does not open today
-- **WHEN** the stored plan is dated 2026-11-30 and complete, and the gate is evaluated at 2026-12-01T06:00Z
+- **WHEN** the stored plan is dated 2026-11-30 and complete with every card answered for real on 2026-11-30, and the gate is evaluated at 2026-12-01T06:00Z
 - **THEN** the state is `LOCKED_SESSION` with 0 of 0
 
 #### Scenario: Midnight locks again
-- **WHEN** today's (2026-12-01) plan completed at 2026-12-01T07:00Z with no usage, and the gate is evaluated with the same inputs at 2026-12-01T21:59:59Z and at 2026-12-01T22:00:00Z (00:00 on 2026-12-02 in Vilnius)
+- **WHEN** the passed plan is evaluated with the same inputs at 2026-12-01T21:59:59Z and at 2026-12-01T22:00:00Z (00:00 on 2026-12-02 in Vilnius)
 - **THEN** the first state is `OPEN` with 1 200 000 ms left and the second is `LOCKED_SESSION` with 0 of 0
 
 #### Scenario: An empty store does not open the gate
 - **WHEN** today's plan is empty (no cards, no lesson) and so complete, and the store holds (1) no active lesson, (2) one active lesson
 - **THEN** the state is (1) `LOCKED_NO_CONTENT`, (2) `OPEN` with 1 200 000 ms left
 
+#### Scenario: Blank or rushed answers keep the gate locked
+- **WHEN** today's plan started at 05:30Z holds cards a, b, c, d, e and f, is complete with `completedAt` 06:00Z, and the answers are: a a typed answer; b a typed answer with blank text "  "; c a typed answer with `durationMs` 2 000 and `tooFast` true; d a choice answer with `durationMs` 2 000 and `tooFast` true; e a typed answer that was rejected; f a choice answer at 05:40Z; and the gate is evaluated at 06:30Z; then a typed answer of b at 06:10Z is added and it is evaluated again
+- **THEN** the first state is `LOCKED_REDO` with 4 and allows no blocked app; the second is `LOCKED_REDO` with 3
+
+#### Scenario: A card the store no longer holds needs no real answer
+- **WHEN** the passed plan also holds card g, which has only a blank typed answer, and the store no longer holds g
+- **THEN** the state is `OPEN` with 1 200 000 ms left
+
 #### Scenario: Finishing the session opens the gate
-- **WHEN** a `GateController` runs on the in-memory store with the FR-18 standard store, test clock at 2026-12-01T06:00Z and zone `Europe/Vilnius`, it is refreshed, then every card of today's session is answered right through `SessionController` and the lesson read, and it is refreshed again
+- **WHEN** a `GateController` on the standard store with the clock at 2026-12-01T06:00Z is refreshed, then every card of today's session is answered right and the lesson read, and it is refreshed again
 - **THEN** the first status is `LOCKED_SESSION` with 0 of 0 (no plan yet) and the second is `OPEN` with 1 200 000 ms left
 
+#### Scenario: A redo round opens the gate
+- **WHEN** on the standard store every card of today's session is answered right except that nothing is typed on the recall cards x1, x2, y1 and l1, the lesson is read, and the controller is refreshed; then redo is opened and each card of the redo round is answered right, and the controller is refreshed again
+- **THEN** after the session the status is `LOCKED_REDO` with 4; the stored `redo_plan` holds x1, x2, y1, l1 in that order and the stored `session_plan` is unchanged by the redo round; after the round the status is `OPEN` with 1 200 000 ms left
+
+#### Scenario: A redo round is picked again when it did not help
+- **WHEN** a redo round holding x1 and l1 is finished with x1 answered with nothing typed and l1 answered right, and redo is opened again
+- **THEN** the new stored `redo_plan` holds only x1; and once x1 is answered right and redo is opened again, the redo state is complete with `nothingToLearn` true
+
 ### Requirement: FR-06 Top-ups
-After the daily gate, every 5 counted cards (FR-07) SHALL add 20 minutes of unlocked time (`TOP_UP_CARDS`, `TOP_UP_MINUTES`). Answers SHALL count toward top-ups when their review row is queued or synced, their `reviewedAt` falls on today's local date, and their `reviewedAt` is after today's plan's `completedAt` (for an empty plan, at or after its `startedAt`). Unlocked time for the day = 20 minutes for the gate + 20 minutes per whole 5 counted cards; time left = unlocked time − time used today, never below 0. Partial progress toward the next top-up SHALL be shown (for example "3.5 of 5 cards").
+After the gate is passed, every 5 cards of counted weight (FR-07) SHALL add 20 minutes of unlocked time (`TOP_UP_CARDS`, `TOP_UP_MINUTES`). An answer SHALL count toward top-ups when its review row is queued or synced, its `reviewedAt` falls on today's local date, and its `reviewedAt` is after `gateOpenedAt` (FR-05; for an empty plan, at or after its `startedAt`). Each card SHALL count at most once per local day toward top-ups, with the highest weight among its counted answers; a practice round never holds a card answered today, so this also caps the Again-requeue path at once per round. Unlocked time for the day = 20 minutes for the gate + 20 minutes per whole 5 cards of weight; time left = unlocked time − time used today, never below 0. Partial progress toward the next top-up SHALL be shown in half cards (`halvesTowardNext`, 0–9; for example 7 is "3.5 of 5 cards").
 
-Unlocked time SHALL be used up only while a blocked app or site is in front with the screen on, as in Laivavedys: the Android service reports the milliseconds it measured with `GateController.reportForegroundUse(ms)`; each report SHALL be clamped to 0–60 000 ms; usage SHALL be kept per local date (a report on a new date starts at 0) in the store's meta table under `gate_usage`, written at least every 15 s of reported use and on `flush()`, and read back when a `GateController` starts. Reports SHALL be charged only while the state is `OPEN`; time used during an emergency unlock SHALL NOT be charged.
+Unlocked time SHALL be used up only while a blocked app or site is in front with the screen on, as in Laivavedys: the Android service reports the milliseconds it measured with `GateController.reportForegroundUse(ms)`; each report SHALL be clamped to 0–60 000 ms; reports SHALL be charged only while the state is `OPEN` (time during an emergency unlock is never charged); usage SHALL be kept per local date (a report on a new date starts at 0) in the store's meta table under `gate_usage`, written when at least 15 s of use have accumulated since the last write and on `flush()`, and read back when a `GateController` starts.
 
-To earn top-ups, the app SHALL offer a *practice round* once today's session is complete: up to 5 cards (`PRACTICE_ROUND_SIZE`) picked by `PracticePicker.pick(snapshot, now, zone, size)` from the cards of active lessons that are not in state `new` and have no counted answer on today's local date, ordered by due time, then id. The round SHALL be run by `SessionController` in practice mode with the same card steps, recording and sync as FR-18, stored under the meta key `practice_plan`; it SHALL NOT change the daily plan or its completion. A finished round, or one from another date, SHALL be replaced by a new pick when practice is opened again; when the pick is empty the app SHALL say there is nothing left to practise today.
+To earn top-ups, the app SHALL offer a *practice round* once the gate is passed: up to 5 cards (`PRACTICE_ROUND_SIZE`) picked by `PracticePicker.pick(snapshot, now, zone, size)` from the cards of active lessons that are not in state `new` and have no queued or synced answer on today's local date, ordered by due time, then id. The round SHALL be run by `SessionController` in practice mode with the same card steps, recording and sync as FR-18, stored under the meta key `practice_plan`; it SHALL NOT change the daily plan or its completion. A finished round, or one from another date, SHALL be replaced by a new pick when practice is opened again; when the pick is empty the practice state SHALL be complete with `nothingToLearn` true.
 
 Android-only behaviour, checked by hand: the unlocked time runs down only while a blocked app or site is in front and the screen is on; when it reaches 0 the app is closed and the block screen shows the cards still needed for the next top-up and a button into a practice round.
 
 #### Scenario: Five counted cards add twenty minutes
-- **WHEN** today's plan completed at 06:00Z and the gate is evaluated at 07:00Z with (1) 4 counted typed answers between 06:10Z and 06:20Z, (2) 5, (3) 11, and no usage
-- **THEN** the time left is (1) 1 200 000 ms with 4 of 5 toward the next top-up, (2) 2 400 000 ms with 0 of 5, (3) 3 600 000 ms with 1 of 5
+- **WHEN** the passed plan is evaluated at 07:00Z with typed answers between 06:10Z and 06:20Z on (1) 4 distinct cards, (2) 5, (3) 11
+- **THEN** the time left is (1) 1 200 000 ms with `halvesTowardNext` 8, (2) 2 400 000 ms with 0, (3) 3 600 000 ms with 2
 
-#### Scenario: Only answers after completion and today count
-- **WHEN** today's plan completed at 06:00Z and there are counted typed answers at 05:59Z, at 06:00Z exactly, five on 2026-11-30T20:00Z, and five rejected ones at 06:30Z
-- **THEN** none of them counts: the time left is 1 200 000 ms with 0 of 5
+#### Scenario: Only answers after the gate opened and today count
+- **WHEN** the passed plan is evaluated at 07:00Z with typed answers on distinct cards: one at 05:59Z, one at 06:00Z exactly, five on 2026-11-30T20:00Z, five rejected ones at 06:30Z, and five dated 2026-12-02T06:00Z (a clock that was ahead)
+- **THEN** none of them counts: the time left is 1 200 000 ms with `halvesTowardNext` 0
+
+#### Scenario: Redo answers do not count toward top-ups
+- **WHEN** today's plan with cards a–e completed at 06:00Z with blank typed answers, and typed answers of a–e at 06:10Z–06:14Z (the last at 06:14Z) are added, and the gate is evaluated at 07:00Z
+- **THEN** the state is `OPEN` with 1 200 000 ms left and `halvesTowardNext` 0
+
+#### Scenario: A card counts once a day
+- **WHEN** after the passed plan's gate card t1 has three typed answers (ratings Again, Again, Good) at 06:10Z, 06:11Z and 06:12Z, and card t2 a choice answer at 06:13Z and a typed answer at 06:14Z
+- **THEN** the time left is 1 200 000 ms with `halvesTowardNext` 4
 
 #### Scenario: Time is used only while a blocked app is in front
-- **WHEN** on a `GateController` with today's session complete (test clock 06:00Z) `reportForegroundUse` is called five times with 60 000 ms, then the clock moves one hour with no reports, then with −5 000 ms and 90 000 ms
+- **WHEN** on a `GateController` with the gate passed (test clock 06:00Z) `reportForegroundUse` is called five times with 60 000 ms, then the clock moves one hour with no reports, then with −5 000 ms and 90 000 ms
 - **THEN** the time left is 900 000 ms after the five reports, still 900 000 ms an hour later, and 840 000 ms after the last two reports (−5 000 counts as 0, 90 000 as 60 000)
 
 #### Scenario: Out of time locks again until the next top-up
-- **WHEN** today's session is complete and 60 000 ms are reported 20 times, then 5 counted typed answers are recorded through a practice round and the controller is refreshed
-- **THEN** the state is `OUT_OF_TIME` with 0 ms left and 0 of 5 after the usage, and `OPEN` with 1 200 000 ms left after the answers
+- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X), today's session is answered right and the lesson read, the controller is refreshed, 60 000 ms are reported 20 times, then practice is opened and each card of the round is answered right, and the controller is refreshed
+- **THEN** after the usage the state is `OUT_OF_TIME` with 0 ms left and `halvesTowardNext` 0; after the round it is `OPEN` with 1 200 000 ms left
 
 #### Scenario: Usage survives a restart and resets at midnight
-- **WHEN** with today's session complete 60 000 ms are reported 3 times, `flush()` is called, and a new `GateController` is built on the same store and refreshed; and separately `DailyUsage.add` is given usage dated 2026-12-01 with 180 000 ms, 10 000 ms and the time 2026-12-01T22:00:30Z (zone `Europe/Vilnius`)
+- **WHEN** with the gate passed 60 000 ms are reported 3 times, `flush()` is called, and a new `GateController` is built on the same store and refreshed; and separately `DailyUsage.add` is given usage dated 2026-12-01 with 180 000 ms, 10 000 ms and the time 2026-12-01T22:00:30Z
 - **THEN** the new controller shows 1 020 000 ms left and the stored `gate_usage` is dated 2026-12-01 with 180 000 ms; `DailyUsage.add` returns usage dated 2026-12-02 with 10 000 ms
 
-#### Scenario: Emergency time is not charged
-- **WHEN** an emergency unlock is running and 60 000 ms are reported
-- **THEN** after the emergency ends the time used today is unchanged; and 60 000 ms reported while the state is `LOCKED_SESSION` or `OUT_OF_TIME` do not change it either
+#### Scenario: Flush writes short use
+- **WHEN** with the gate passed 10 000 ms are reported once, then (1) a new `GateController` is built on the same store and refreshed, (2) `flush()` is called and another new `GateController` is built and refreshed
+- **THEN** (1) shows 1 200 000 ms left (less than 15 s, not written yet) and (2) shows 1 190 000 ms left
+
+#### Scenario: Only open time is charged
+- **WHEN** 60 000 ms are reported while the state is (1) `EMERGENCY`, (2) `LOCKED_SESSION`, (3) `OUT_OF_TIME`
+- **THEN** the time used today is unchanged in each case
 
 #### Scenario: A practice round picks learned cards not yet answered today
-- **WHEN** `PracticePicker.pick` runs at 2026-12-01T09:00Z with size 5 on cards: p1–p6 in state `review` of active lessons with due times 2026-12-03, 12-02, 12-05, 12-04, 12-06, 12-02 (p6's id sorts after p2's), p7 in state `review` answered at 2026-12-01T07:00Z, p8 in state `new`, p9 in state `review` of an archived lesson, p10 in state `review` with only a rejected answer today
+- **WHEN** `PracticePicker.pick` runs at 2026-12-01T09:00Z with size 5 on cards: p1–p6 in state `review` of active lessons with due times 2026-12-03T12:00Z, 12-02T12:00Z, 12-05T06:00Z, 12-04T12:00Z, 12-06T12:00Z, 12-02T12:00Z (p6's id sorts after p2's), p7 in state `review` with a queued answer at 2026-12-01T07:00Z, p8 in state `new`, p9 in state `review` of an archived lesson, p10 in state `review`, due 2026-12-05T12:00Z, with only a rejected answer today
 - **THEN** it returns p2, p6, p1, p4, p3 in that order; with size 10 it returns p2, p6, p1, p4, p3, p10, p5; and on a store holding only p7, p8 and p9 it returns an empty list
 
 #### Scenario: Practice answers count and leave the daily plan alone
-- **WHEN** today's session of the FR-18 standard store is complete at 06:01Z, practice is opened at 06:05Z on a store that also holds learned cards q1–q5, and each card of the round is revealed 5 s after it is shown with the text "x" typed and rated Good
-- **THEN** the stored `practice_plan` holds q1–q5 (in `PracticePicker` order) and the stored `session_plan` is unchanged; `queued()` holds five new reviews; after `refresh()` the gate shows 2 400 000 ms left
+- **WHEN** the standard store also holds cards q1–q5 (state `review`, due 2026-12-05T06:00Z, lesson X), today's session is answered right and the lesson read by 06:01Z, practice is opened at 06:05Z and each card of the round is answered right
+- **THEN** the stored `practice_plan` holds q1, q2, q3, q4, q5 and the stored `session_plan` is unchanged by the round; `queued()` holds five more reviews; after `refresh()` the gate shows 2 400 000 ms left
 
-#### Scenario: Nothing left to practise
-- **WHEN** practice is opened and `PracticePicker.pick` returns no card
-- **THEN** the practice state is complete with `nothingToLearn` true and no `practice_plan` with cards is stored
+#### Scenario: Reopening practice gives a fresh pick
+- **WHEN** the standard store also holds cards q1–q7 (state `review`, due 2026-12-05T06:00Z, lesson X), the gate is passed, a practice round is opened and answered right, practice is opened again and answered right, and practice is opened a third time
+- **THEN** the first stored `practice_plan` holds q1–q5, the second q6 and q7, and the third opening is complete with `nothingToLearn` true
 
 ### Requirement: FR-07 Anti-gaming
-An answer SHALL count toward top-ups (FR-06) by its weight, kept in half cards: an answer with `tooFast` (shorter than 3 000 ms, set by `LocalStore.recordReview` and by the backend) SHALL weigh 0; a multiple-choice answer (`answerMode` `choice`) SHALL weigh one half; any other answer SHALL weigh one whole card only when it has a non-blank answer text (a typed or spoken answer), and 0 without one. Weights SHALL be added before dividing into whole top-ups, so 10 multiple-choice answers make one top-up.
+Only real recall SHALL count, toward the gate (FR-05) and toward top-ups (FR-06). An answer is a *real answer* when it is not `tooFast` (shorter than 3 000 ms, set by `LocalStore.recordReview` and by the backend) and either its `answerMode` is `choice` or it has a non-blank answer text (`SnapshotReview.hasAnswerText` = the text is not null and not blank; a typed or spoken answer). Toward top-ups an answer SHALL weigh, in half cards: 0 when it is not a real answer, 1 (one half) for a `choice` answer, 2 (one whole card) otherwise. Weights of different cards SHALL be added before dividing into whole top-ups, so 10 multiple-choice cards make one top-up.
 
 #### Scenario: Answers under three seconds do not count
-- **WHEN** today's plan completed at 06:00Z and after it there are 5 typed answers with `durationMs` 2 999 (`tooFast` true), then 5 with `durationMs` 3 000 (`tooFast` false)
-- **THEN** after the first five the time left is 1 200 000 ms with 0 of 5; after all ten it is 2 400 000 ms with 0 of 5
+- **WHEN** after the passed plan's gate there are typed answers on cards t1–t5 with `durationMs` 2 999 (`tooFast` true), then on t6–t10 with `durationMs` 3 000 (`tooFast` false)
+- **THEN** after the first five the time left is 1 200 000 ms with `halvesTowardNext` 0; after all ten it is 2 400 000 ms with 0
 
 #### Scenario: Multiple choice counts half
-- **WHEN** after completion there are (1) 5 counted `choice` answers, (2) 10, (3) 9 plus 1 typed answer
-- **THEN** the time left is (1) 1 200 000 ms with 2.5 of 5, (2) 2 400 000 ms with 0 of 5, (3) 2 400 000 ms with 0.5 of 5 (9 halves + 2 halves = 11 halves: one top-up and one half toward the next)
+- **WHEN** after the passed plan's gate there are choice answers on (1) 5 distinct cards, (2) 10, (3) 9 plus a typed answer on a tenth card
+- **THEN** the time left is (1) 1 200 000 ms with `halvesTowardNext` 5, (2) 2 400 000 ms with 0, (3) 2 400 000 ms with 1
 
 #### Scenario: A blank recall answer does not count
-- **WHEN** after completion there are 5 `typed` answers of 5 s with no answer text and 5 with answer text "x"
-- **THEN** the time left is 2 400 000 ms with 0 of 5 (only the second five count)
+- **WHEN** after the passed plan's gate there are typed answers on t1–t5 with no answer text, on t6–t10 with the text "   ", and on t11–t15 with the text "x"
+- **THEN** the time left is 2 400 000 ms with `halvesTowardNext` 0 (only t11–t15 count); and `snapshot()` reports `hasAnswerText` false for t1 and t6 and true for t11
 
 ### Requirement: FR-08 Emergency unlock
-While the gate does not allow blocked apps (`LOCKED_SESSION`, `LOCKED_NO_CONTENT` or `OUT_OF_TIME`), Edgar SHALL be able to start an emergency unlock that lets every blocked app and site stay in front for 5 minutes of wall-clock time from the tap (`EMERGENCY_MINUTES`). At most 3 emergency unlocks (`EMERGENCY_PER_WEEK`) SHALL be started in any rolling 7 × 24 hours: an unlock counts while its start lies after `now − 7 days`, including starts later than `now` (a clock moved back). Each unlock SHALL be logged in the local store's `emergency_unlock` table (SQLDelight, added by migration `1.sqm`, schema version 2) with its id, start, end and the label of the app or site it was started from (for example "Instagram"; never a URL or screen text). `GateController.startEmergency(label)` SHALL return false and log nothing when the gate allows blocked apps, when an emergency unlock is running, or when 3 unlocks lie in the window; the status SHALL show the unlocks left and, when none is left, when the next one becomes available (the oldest start in the window + 7 days).
+While the gate does not allow blocked apps (`LOCKED_SESSION`, `LOCKED_REDO`, `LOCKED_NO_CONTENT` or `OUT_OF_TIME`), Edgar SHALL be able to start an emergency unlock that lets every blocked app and site stay in front for 5 minutes of wall-clock time from the tap (`EMERGENCY_MINUTES`); an unlock is *running* when `startedAt ≤ now < endsAt`. At most 3 emergency unlocks (`EMERGENCY_PER_WEEK`) SHALL be started in any rolling 7 × 24 hours: an unlock counts while its start lies after `now − 7 days`, including starts later than `now` (a clock moved back). Each unlock SHALL be logged in the local store's `emergency_unlock` table (SQLDelight, added by migration `1.sqm`, schema version 2) with its id, start, end and the label of the app or site it was started from (for example "Instagram"; never a URL or screen text). `GateController.startEmergency(label)` SHALL return false and log nothing when the gate allows blocked apps, when an emergency unlock is running, or when 3 unlocks lie in the window; the status SHALL show the unlocks left and, when none is left, when the next one becomes available (the oldest start in the window + 7 days).
 
-Android-only behaviour, checked by hand: the block screen offers "Emergency unlock (5 min)" with the number left, or the time the next one becomes available; tapping it closes the block screen and the blocked app opens; after 5 minutes it is closed again.
+Android-only behaviour, checked by hand: the block screen offers "Emergency unlock (5 min)" with the number left, or the time the next one becomes available; tapping it closes the block screen and the blocked app opens; after 5 minutes it is closed again while still in front.
 
 #### Scenario: An emergency unlock opens for five minutes and is logged
 - **WHEN** the gate is `LOCKED_SESSION` at 2026-12-01T06:00Z and `startEmergency("Instagram")` is called, and the status is read at 06:04:59Z and 06:05:00Z
-- **THEN** it returns true; the store's `emergency_unlock` table holds one row with start 06:00:00Z, end 06:05:00Z and label "Instagram"; the state is `EMERGENCY` until 06:05:00Z with 2 left at 06:04:59Z, and `LOCKED_SESSION` at 06:05:00Z
+- **THEN** it returns true; the store's `emergency_unlock` table holds one row with start 06:00:00Z, end 06:05:00Z and label "Instagram"; the state is `EMERGENCY` with 2 left at 06:04:59Z, and `LOCKED_SESSION` at 06:05:00Z
 
 #### Scenario: Three in seven days
 - **WHEN** the gate is `LOCKED_SESSION` throughout, emergency unlocks are logged at 2026-11-30T06:00Z, 2026-12-01T06:00Z and 2026-12-02T06:00Z, and `startEmergency` is called at 2026-12-03T06:00Z and at 2026-12-07T06:00:00Z
@@ -119,22 +154,26 @@ Android-only behaviour, checked by hand: the block screen offers "Emergency unlo
 - **THEN** `LearnDatabase.Schema.version` is 2, the review row is still there, and an emergency unlock recorded afterwards is read back with the same start, end and label
 
 ### Requirement: FR-09 What is blocked
-The blocker SHALL block exactly these apps — Instagram (`com.instagram.android`, `com.instagram.lite`), Facebook (`com.facebook.katana`, `com.facebook.lite`), LinkedIn (`com.linkedin.android`), YouTube (`com.google.android.youtube`), TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zhiliaoapp.musically.go`), X (`com.twitter.android`) and Reddit (`com.reddit.frontpage`) — and these sites when they are the host, or a subdomain of the host, shown in the address bar of Chrome (`com.android.chrome`) or Samsung Internet (`com.sec.android.app.sbrowser`): `instagram.com`, `facebook.com`, `fb.com`, `linkedin.com`, `youtube.com`, `youtu.be`, `tiktok.com`, `x.com`, `twitter.com`, `reddit.com`, `redd.it`. The lists SHALL be data in one file (`domain/blocker/BlockList.kt`), and the decision for a window SHALL be one pure function `BlockList.decide(packageName, addressBarText, status)` returning `Allow`, `Count(label)` (allowed, and its time is charged) or `Block(label)`.
+The blocker SHALL block exactly these apps — Instagram (`com.instagram.android`, `com.instagram.lite`), Facebook (`com.facebook.katana`, `com.facebook.lite`), LinkedIn (`com.linkedin.android`), YouTube (`com.google.android.youtube`), TikTok (`com.zhiliaoapp.musically`, `com.ss.android.ugc.trill`, `com.zhiliaoapp.musically.go`), X (`com.twitter.android`) and Reddit (`com.reddit.frontpage`) — and these sites when they are the host, or a subdomain of the host, shown in the address bar of Chrome (`com.android.chrome`) or Samsung Internet (`com.sec.android.app.sbrowser`): `instagram.com`, `facebook.com`, `fb.com`, `linkedin.com`, `youtube.com`, `youtu.be`, `tiktok.com`, `x.com`, `twitter.com`, `reddit.com`, `redd.it`. The host SHALL be taken from the address-bar text by `BlockList.siteOf(text)`: trimmed and lowercased, without scheme, without user info (anything up to the last `@` before the first `/`), cut at the first `/`, `?`, `#` or `:`, and without a trailing dot. The lists SHALL be data in one file (`domain/blocker/BlockList.kt`), and the decision for a window SHALL be one pure function `BlockList.decide(packageName, addressBarText, status)` returning `Allow` (not a target), `Count(label)` (allowed and charged: state `OPEN`), `Free(label)` (allowed, not charged, still tracked: state `EMERGENCY`) or `Block(label)`. The service SHALL keep tracking a `Free` target and re-decide on every tick, so it is closed when the emergency ends.
 
-Any package not in the blocked-app list SHALL be allowed, and these SHALL never be blocked whatever the lists say: phone and dialer apps, SMS and messaging apps (including Messenger `com.facebook.orca`, WhatsApp, Telegram, Signal, Viber), maps and navigation apps, banking apps, system UI and settings, Learn to Unlock itself (`lt.ekdev.learnunlock`, so its own YouTube player (#8) is never blocked) and Laivavedys (`lt.laivavedys.testai`). A `NEVER_BLOCK` set naming the known phone, SMS, messaging, maps, settings and own packages SHALL be checked first in `decide`, and a test SHALL fail when it shares a package with the blocked-app list. The address bar SHALL be read only for the two browsers named above.
+Any package not in the blocked-app list SHALL be allowed, and these SHALL never be blocked whatever the lists say: phone, dialer and in-call apps, SMS and messaging apps (including Messenger `com.facebook.orca`, WhatsApp, Telegram, Signal, Viber), maps and navigation apps, banking apps, system UI and settings, Learn to Unlock itself (`lt.ekdev.learnunlock`, so its own YouTube player (#8) is never blocked) and Laivavedys (`lt.laivavedys.testai`). A `NEVER_BLOCK` set naming the known phone, in-call, SMS, messaging, maps, settings and own packages SHALL be checked first in `decide`, and a test SHALL fail when it shares a package with the blocked-app list. The address bar SHALL be read only for the two browsers named above.
 
-The Android `BlockerService` (an AccessibilityService copied from Laivavedys, ADR-0001) SHALL read only the package name of the window in front and the text of the two browsers' address bar views; it MUST NOT store, log or send screen content or URLs. Android-only behaviour, checked by hand on the CI APK: each blocked app and site is closed while the gate is locked; Phone, Messages, WhatsApp, Messenger, Google Maps, a banking app, Settings and Learn to Unlock open normally while it is locked; the onboarding card on the home screen explains how to switch the service on (including "Allow restricted settings" for a sideloaded APK) and opens the system screens for it.
+The Android `BlockerService` (an AccessibilityService copied from Laivavedys, ADR-0001) SHALL read only: the package name and window class name of accessibility window events, the default keyboard's package (`Settings.Secure.DEFAULT_INPUT_METHOD`), the package of the active window, and the text of the two browsers' address-bar views. It MUST NOT store, log or send screen content or URLs; the `Learn app APK` CI job SHALL fail when a Kotlin file under a `blocker/` folder of `learnApp/src/` calls `Log.` or `println` (`scripts/check_blocker_logging.py`, stdlib). Android-only behaviour, checked by hand on the CI APK: each blocked app and site is closed while the gate is locked; Phone (including an incoming call), Messages, WhatsApp, Messenger, Google Maps, a banking app, Settings and Learn to Unlock open normally while it is locked; the onboarding card on the home screen explains how to switch the service on (including "Allow restricted settings" for a sideloaded APK) and opens the system screens for it.
 
 #### Scenario: Blocked apps
-- **WHEN** `decide` is called with a locked status and each blocked package, and with an `OPEN` status and `com.instagram.android`, and with an `EMERGENCY` status and `com.instagram.android`
-- **THEN** each blocked package gives `Block` with its label (Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit); `OPEN` gives `Count("Instagram")`; `EMERGENCY` gives `Allow`
+- **WHEN** `decide` is called with a `LOCKED_SESSION` status and each blocked package, and with an `OPEN` status and `com.instagram.android`
+- **THEN** each blocked package gives `Block` with its label (Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit); `OPEN` gives `Count("Instagram")`
+
+#### Scenario: An emergency is tracked and ends
+- **WHEN** an emergency unlock runs from 06:00Z to 06:05Z with the gate otherwise `LOCKED_SESSION`, and `decide` is called for `com.instagram.android` with `GateRules.evaluate`'s status at 06:04:59Z and at 06:05:00Z
+- **THEN** the first gives `Free("Instagram")` and the second `Block("Instagram")`
 
 #### Scenario: Blocked sites in Chrome and Samsung Internet
-- **WHEN** `decide` is called with a locked status for `com.android.chrome` with the address bar texts `instagram.com/p/1`, `https://m.facebook.com/`, `WWW.YOUTUBE.COM`, `youtu.be/abc`, `x.com`, `old.reddit.com/r/kotlin`, `www.tiktok.com/@a`, and for `com.sec.android.app.sbrowser` with `https://twitter.com/home`
-- **THEN** each gives `Block` with the site's label (Instagram, Facebook, YouTube, YouTube, X, Reddit, TikTok, X)
+- **WHEN** `decide` is called with a locked status for `com.android.chrome` with the address bar texts `instagram.com/p/1`, `https://m.facebook.com/`, `WWW.YOUTUBE.COM`, `youtu.be/abc`, `x.com`, `old.reddit.com/r/kotlin`, `www.tiktok.com/@a`, `https://user@instagram.com/`, `instagram.com.`, and for `com.sec.android.app.sbrowser` with `https://twitter.com/home`
+- **THEN** each gives `Block` with the site's label (Instagram, Facebook, YouTube, YouTube, X, Reddit, TikTok, Instagram, Instagram, X)
 
 #### Scenario: Look-alike hosts and searches are not blocked
-- **WHEN** `decide` is called with a locked status for `com.android.chrome` with `box.com`, `notinstagram.com`, `instagram.com.example.org/x`, `google.com/search?q=instagram.com`, `instagram`, an empty text and no text
+- **WHEN** `decide` is called with a locked status for `com.android.chrome` with `box.com`, `notinstagram.com`, `instagram.com.example.org/x`, `https://instagram.com@example.org/`, `google.com/search?q=instagram.com`, `instagram`, an empty text and no text
 - **THEN** each gives `Allow`
 
 #### Scenario: Other browsers' address bars are not read
@@ -142,5 +181,9 @@ The Android `BlockerService` (an AccessibilityService copied from Laivavedys, AD
 - **THEN** both give `Allow`
 
 #### Scenario: Never-block apps stay open
-- **WHEN** `decide` is called with a locked status for every package in `NEVER_BLOCK` (at least `com.google.android.dialer`, `com.samsung.android.dialer`, `com.google.android.apps.messaging`, `com.samsung.android.messaging`, `com.whatsapp`, `com.facebook.orca`, `org.telegram.messenger`, `org.thoughtcrime.securesms`, `com.viber.voip`, `com.google.android.apps.maps`, `com.waze`, `com.android.settings`, `com.android.systemui`, `lt.ekdev.learnunlock`, `lt.laivavedys.testai`) and for an unknown package `lt.example.bank`
+- **WHEN** `decide` is called with a locked status for every package in `NEVER_BLOCK` (at least `com.google.android.dialer`, `com.samsung.android.dialer`, `com.android.incallui`, `com.samsung.android.incallui`, `com.android.phone`, `com.google.android.apps.messaging`, `com.samsung.android.messaging`, `com.whatsapp`, `com.facebook.orca`, `org.telegram.messenger`, `org.thoughtcrime.securesms`, `com.viber.voip`, `com.google.android.apps.maps`, `com.waze`, `com.android.settings`, `com.android.systemui`, `lt.ekdev.learnunlock`, `lt.laivavedys.testai`) and for an unknown package `lt.example.bank`
 - **THEN** each gives `Allow`, and `NEVER_BLOCK` and the blocked-app list have no package in common
+
+#### Scenario: No logging in blocker code
+- **WHEN** `scripts/check_blocker_logging.py` runs on a fixture tree whose `blocker/` folder holds a file calling `Log.d(` and on one calling `println(` (and on the repository in the CI job)
+- **THEN** it exits 1 with an `::error` annotation naming the file for both fixtures, exits 0 on a clean fixture, and the CI job passes on the repository

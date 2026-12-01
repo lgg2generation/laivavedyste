@@ -10,7 +10,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
 | FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Planned |
 | FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Planned |
-| FR-07 | Anti-gaming: answers under 3 s don't count; multiple choice counts half | blocker | add-daily-gate-blocker | Planned |
+| FR-07 | Anti-gaming: answers under 3 s or blank recall don't count toward the gate or top-ups; multiple choice counts half toward top-ups | blocker | add-daily-gate-blocker | Planned |
 | FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Planned |
 | FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Planned |
 | FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
