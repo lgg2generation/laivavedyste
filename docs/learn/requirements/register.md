@@ -8,11 +8,11 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-scheduling | Spec |
 | FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Spec |
 | FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
-| FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Planned |
-| FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Planned |
-| FR-07 | Anti-gaming: answers under 3 s or blank recall don't count toward the gate or top-ups; multiple choice counts half toward top-ups | blocker | add-daily-gate-blocker | Planned |
-| FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Planned |
-| FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Planned |
+| FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Proposed |
+| FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Proposed |
+| FR-07 | Anti-gaming: answers under 3 s or blank recall don't count toward the gate or top-ups; multiple choice counts half toward top-ups | blocker | add-daily-gate-blocker | Proposed |
+| FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Proposed |
+| FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Proposed |
 | FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
 | FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Spec |
 | FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-rich-media | Planned |
@@ -29,7 +29,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Spec |
 | NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Spec |
 | NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Spec |
-| NFR-04 | App UI in English | app | add-learn-app-shell | Spec |
+| NFR-04 | App UI in English | app | add-learn-app-shell, add-daily-gate-blocker | Proposed |
 | NFR-05 | CI reports Kotlin compile errors, failing tests and Gradle failures as `::error` annotations with workspace-relative paths | app | add-learn-app-shell | Spec |
 | SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Spec |
 | SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Spec |

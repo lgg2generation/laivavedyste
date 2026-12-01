@@ -11,7 +11,7 @@ The app exists to lock social media until the day's learning is done. After #6 `
 - **Store:** `emergency_unlock` table via SQLDelight migration `1.sqm` (schema 1 → 2) with record/read functions; `SnapshotReview.hasAnswerText` (non-blank); meta keys `gate_usage`, `practice_plan` and `redo_plan`.
 - **Practice and redo rounds:** `PracticePicker.pick` with `SessionController` in `SessionMode.Practice` (top-ups after the gate), and `RedoPicker.pick` with `SessionMode.Redo` (plan cards still lacking a real answer), both with the same card screen and their own meta keys (`design.md` §6).
 - **`blocker/GateController.kt`:** caches the gate input, `status` `StateFlow`, `statusAt(now)` without SQL, `reportForegroundUse`, `flush`, `startEmergency`, refreshed after reviews, syncs and emergencies (`design.md` §8).
-- **Android blocker (port):** `BlockerService` (AccessibilityService reading only the foreground package and the two browsers' address bars, measuring foreground time like Laivavedys), `BlockActivity` with today's progress, a button into the session or a practice round, and the emergency button; `AndroidFocusGate`; manifest entries, `res/xml/blocker_service.xml`, two Android resource strings for the service label and description; `AppGraph` moved to its own file; `MainActivity` opens the session, redo or practice from the block screen; a stdlib CI guard `scripts/check_blocker_logging.py` against `Log.`/`println` in blocker code (`design.md` §9).
+- **Android blocker (port):** `BlockerService` (AccessibilityService reading only the foreground package and the two browsers' address bars, measuring foreground time like Laivavedys), `BlockActivity` with today's progress, a button into the session, a redo round or a practice round, and the emergency button; `AndroidFocusGate`; manifest entries, `res/xml/blocker_service.xml`, two Android resource strings for the service label and description; `AppGraph` moved to its own file; `MainActivity` opens the session, redo or practice from the block screen; a stdlib CI guard `scripts/check_blocker_logging.py` against `Log.`/`println` in blocker code (`design.md` §9).
 - **Shared UI:** home blocker card (onboarding instructions and settings buttons while the service is off, gate status, emergency count), "Answer n cards properly" / "Earn more time" on the session-complete view, block screen content in `ui/blocker/`; all strings in `Strings.kt`. iOS: `IosFocusGate` stub (`supported = false`), card hidden.
 
 ## Dependencies
@@ -50,3 +50,5 @@ FR-18 is used as written (its completion definition is one of the gate's inputs;
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
