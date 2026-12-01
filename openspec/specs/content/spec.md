@@ -98,7 +98,7 @@ The backend SHALL store lessons of type `text` (Markdown body), `image` (image U
 - **THEN** the response is 422 and, for the PATCH, `GET /lessons/{id}` returns the original `position`
 
 ### Requirement: FR-04 Recall and multiple-choice cards with FSRS state
-The backend SHALL store cards that belong to one lesson and SHALL expose create, list, read, update and delete for them over the authenticated HTTP API. The API MUST accept card types `recall` (prompt and answer) and `multiple_choice` (prompt, 2–6 distinct options, answer equal to one option) and MUST reject every other type with 422. The schema SHALL already hold the later types `explain_back`, `code` and `image_occlusion`. Each card SHALL carry FSRS state — `stability`, `difficulty`, `due`, `state`, `step`, `reps`, `lapses`, `last_review` — which the API returns but MUST NOT let clients write; `step` (the learning or relearning step) MUST be set exactly when `state` is `learning` or `relearning` and null otherwise. The schema SHALL hold a `reviews` table with one row per answer (card, rating 1–4, review time, duration, answer).
+The backend SHALL store cards that belong to one lesson and SHALL expose create, list, read, update and delete for them over the authenticated HTTP API. The API MUST accept card types `recall` (prompt and answer), `multiple_choice` (prompt, 2–6 distinct options, answer equal to one option) and `explain_back` (prompt and answer, no options: the answer holds the key points a spoken or typed explanation must cover, FR-15, FR-24) and MUST reject every other type with 422. The schema SHALL already hold the later types `code` and `image_occlusion`. Each card SHALL carry FSRS state — `stability`, `difficulty`, `due`, `state`, `step`, `reps`, `lapses`, `last_review` — which the API returns but MUST NOT let clients write; `step` (the learning or relearning step) MUST be set exactly when `state` is `learning` or `relearning` and null otherwise. The schema SHALL hold a `reviews` table with one row per answer (card, rating 1–4, review time, duration, answer).
 
 #### Scenario: Create a recall card
 - **WHEN** `POST /cards` is sent with an existing `lesson_id`, `"type": "recall"`, `"prompt": "What does RAG stand for?"` and `"answer": "Retrieval-augmented generation"`
@@ -116,8 +116,16 @@ The backend SHALL store cards that belong to one lesson and SHALL expose create,
 - **WHEN** `POST /cards` is sent with `"type": "recall"` and an empty `answer`, an empty `prompt`, or a non-null `options`
 - **THEN** the response is 422 and the error detail names the offending field
 
+#### Scenario: Create an explain-back card
+- **WHEN** `POST /cards` is sent with an existing `lesson_id`, `"type": "explain_back"`, `"prompt": "Explain why a Lithuanian paragraph costs more tokens than its English translation."` and `"answer": "Tokenizers are trained mostly on English; less common languages split into more, shorter tokens; price is per token."`
+- **THEN** the response is 201 with `"type": "explain_back"`, `"options": null` and `"state": "new"`, and `GET /cards?lesson_id=<lesson>` lists it
+
+#### Scenario: Explain-back card shape errors
+- **WHEN** `POST /cards` is sent with `"type": "explain_back"` and an empty `answer`, a blank `prompt`, or `"options": ["a", "b"]`
+- **THEN** the response is 422, the error detail names `answer`, `prompt` or `options` respectively, and no card row is created
+
 #### Scenario: Later card types are not accepted yet
-- **WHEN** `POST /cards` is sent with `"type": "explain_back"`, `"code"` or `"image_occlusion"`
+- **WHEN** `POST /cards` is sent with `"type": "code"` or `"image_occlusion"`
 - **THEN** the response is 422 and no card row is created
 
 #### Scenario: Schema holds the later card types
@@ -161,11 +169,11 @@ The backend SHALL store cards that belong to one lesson and SHALL expose create,
 - **THEN** each commit raises an integrity error; the same row with `state` `learning` and `step` 1, or `state` `review` and `step` null, commits
 
 ### Requirement: FR-17 Seed content: Phase 1 of the AI Engineer Learning Plan, active without review
-The repository SHALL hold Phase 1 of the AI Engineer Learning Plan ("LLM fundamentals and API engineering") as seed files under `backend/seed/phase1/`: 12–15 `text` lessons and 70–90 cards of types `recall` and `multiple_choice`, every card belonging to one lesson, and the backend Docker image SHALL contain `seed/phase1`. A stdlib-only validator (`python3 -m learn_backend.seeding check <dir>`) SHALL apply the API's lesson and card rules plus the seed rules in `design.md`, report every error as `<path>:<line>: <message>`, and exit 0 when the set is valid, 1 on content errors and 2 on usage errors. An import command (`python -m learn_backend.seeding import <dir> [--dry-run]`) SHALL validate first and write nothing if validation fails; it SHALL then create or update topics, lessons and cards in one transaction, matching topics by slug and lessons and cards by stable seed keys, creating new lessons with status `active`. Re-importing MUST NOT create duplicate rows and MUST NOT change a card's FSRS state, any `reviews` row, or the status of an existing lesson. `--dry-run` MUST leave the database unchanged.
+The repository SHALL hold Phase 1 of the AI Engineer Learning Plan ("LLM fundamentals and API engineering") as seed files under `backend/seed/phase1/`: 12–15 `text` lessons with 70–90 cards of types `recall` and `multiple_choice` plus exactly one `explain_back` card per lesson (a seed lesson may hold at most one `explain_back` card, and it does not count toward the 3–8 cards a lesson needs), every card belonging to one lesson, and the backend Docker image SHALL contain `seed/phase1`. An explain-back card is written `### explain <key>` with a `Q:` line (the prompt), an `A:` line (the key points, at most 400 characters in seed files) and an optional `Why:` line, and no option lines. A stdlib-only validator (`python3 -m learn_backend.seeding check <dir>`) SHALL apply the API's lesson and card rules plus the seed rules in `design.md`, report every error as `<path>:<line>: <message>`, and exit 0 when the set is valid, 1 on content errors and 2 on usage errors. An import command (`python -m learn_backend.seeding import <dir> [--dry-run]`) SHALL validate first and write nothing if validation fails; it SHALL then create or update topics, lessons and cards in one transaction, matching topics by slug and lessons and cards by stable seed keys, creating new lessons with status `active`. Re-importing MUST NOT create duplicate rows and MUST NOT change a card's FSRS state, any `reviews` row, or the status of an existing lesson. `--dry-run` MUST leave the database unchanged.
 
 #### Scenario: The Phase 1 seed is valid and within its volume
 - **WHEN** `python3 -m learn_backend.seeding check seed/phase1` is run in `backend/` with only the standard library available
-- **THEN** it exits 0, and the loaded set has one topic of kind `phase`, 12–15 lessons all of type `text` with an `https://` `source_url` and a `## Key points` section, 70–90 cards, every lesson 3–8 cards, and a `multiple_choice` share between 10 % and 35 %
+- **THEN** it exits 0, and the loaded set has one topic of kind `phase`, 12–15 lessons all of type `text` with an `https://` `source_url` and a `## Key points` section, 70–90 cards of types `recall` and `multiple_choice`, exactly one `explain_back` card in every lesson, every lesson 3–8 `recall` and `multiple_choice` cards, and a `multiple_choice` share of the `recall` and `multiple_choice` cards between 10 % and 35 %
 
 #### Scenario: Volatile facts are dated
 - **WHEN** the Phase 1 content test scans every lesson body (each prose paragraph and each whole fenced code block), card prompt, answer, option and explanation in `seed/phase1`
@@ -234,6 +242,10 @@ The repository SHALL hold Phase 1 of the AI Engineer Learning Plan ("LLM fundame
 #### Scenario: The image carries the seed
 - **WHEN** the `Backend tests` CI job builds the `learn-backend` image
 - **THEN** `docker run --rm learn-backend test -f /app/seed/phase1/seed.json` exits 0
+
+#### Scenario: Explain cards in seed files
+- **WHEN** the validator runs on fixture lessons with an `### explain` card whose `A:` line is 401 characters, one whose `A:` line is empty, one with a `- [x] option` line, and a lesson with two `### explain` cards; and a lesson with 8 recall and multiple-choice cards plus one explain card; and `import_seed` runs on a valid fixture set whose lesson holds `### explain why-tokens` with a 400-character `A:` line
+- **THEN** each invalid fixture exits 1 with one `path:line:` error naming `answer`, `answer`, `options` and `explain` (on the second explain card's header line) respectively; the 8 + 1 lesson exits 0; the import creates a card of type `explain_back` with that prompt and answer, `options` null, state `new` and a seed key ending `/why-tokens`
 
 ### Requirement: FR-11 Inbox: new content waits for approval; approve/archive
 Lessons created by the news pipeline SHALL be created in status `inbox`; lessons created through `POST /lessons` keep FR-03's default. `GET /inbox` SHALL return every `inbox` lesson, newest first by `created_at`, then `id` descending, each with its cards (ordered by `created_at`, then `id`) and, when the lesson came from the news pipeline, the item's `item_id`, `url`, `relevance` and `reason` (otherwise `ingest` is null). `POST /inbox/{lesson_id}/approve` SHALL set an `inbox` lesson to `active` and its `position` to the highest `position` among the other lessons of its topic + 1, and `POST /inbox/{lesson_id}/archive` SHALL set an `inbox` lesson to `archived`; each is a single request with no body. Both MUST answer 409 and change nothing for a lesson that is not in `inbox`, and 404 for an unknown id. Inbox lessons MUST NOT appear in today's session (FR-01 already counts only `active` lessons).
@@ -351,3 +363,120 @@ The image SHALL be fetched with an HTTP client separate from the backend client 
 #### Scenario: Markdown cannot reach the image loader
 - **WHEN** `check_no_remote_media.py` runs on the repository and on fixture folders where `ui/markdown/MarkdownView.kt` mentions `LessonImageLoader` or `domain/markdown/Markdown.kt` mentions `decodeImage`
 - **THEN** it exits 0 for the repository and 1 for each fixture, naming the file and the word
+
+### Requirement: FR-24 Grade an explanation against its lesson
+The backend SHALL grade a learner's explanation of an `explain_back` card (FR-15) against the card's lesson and reference answer, asynchronously, in a separate `grader` process; the API process MUST NOT call a model or hold the provider key (NFR-01).
+
+**Requests.** `POST /grades` SHALL accept exactly `review_id` (a client-generated UUID: the id the answer's review will have), `card_id`, `answer_text` (1–4 000 characters, not blank, no NUL character) and `answer_mode` (`typed` or `spoken`), store a *live* grade with status `pending`, and answer 202 with the grade. `answer_text` length is counted in Unicode code points. The card MUST exist and be of type `explain_back`, otherwise the response is 422 naming `card_id`. Repeating a `review_id` with the same content SHALL answer 200 with the stored grade and store nothing; repeating it with different content SHALL answer 409 `{"detail": {"code": "id_conflict"}}` and change nothing. When 20 live grades are `pending` or `grading`, a new request SHALL be refused with 429 `{"detail": {"code": "grade_queue_full"}}` and nothing stored. `GET /grades/{review_id}` SHALL return the grade, or 404 for an unknown id, with exactly the fields `review_id`, `card_id`, `status` (`pending`, `grading`, `done` or `failed`), `score` (0–3), `suggested_rating`, `missing_points`, `feedback` and `error`; `score`, `suggested_rating`, `missing_points` and `feedback` are non-null exactly when the status is `done`, and `error` (`invalid_output`, `provider_error` or `budget`) exactly when it is `failed`. `suggested_rating` SHALL be `score + 1` (0 Again, 1 Hard, 2 Good, 3 Easy). Both routes need the bearer token (NFR-03).
+
+**Late grading.** When `POST /reviews` stores a new review (201) of an `explain_back` card whose `answer_text` is not blank and whose `reviewed_at` is at most 7 days before the server's time, and no grade with the review's id exists, the backend SHALL add a *late* `pending` grade with the review's id, its answer text cut to its first 4 000 Unicode code points and answer mode `spoken` when the review's is `spoken`, otherwise `typed`, in the review's transaction. Late grades MUST NOT count toward the live queue limit. A grade MUST NOT change any review's rating or any card's FSRS state.
+
+**Grading.** The grader (`python -m learn_backend.worker grade-loop`, compose service `grader`) SHALL take `pending` grades one at a time, live grades before late ones (Edgar is waiting for a live one), each oldest `created_at` first, then `review_id`; it SHALL mark the grade `grading` with the claim time and commit before calling the model, and hold no database transaction open during the call. It SHALL call `complete_json` with role `grade`, `max_tokens` 800, a system prompt holding only the grading instructions, and the data blocks `lesson_title`, `lesson_text` (the lesson's `body_md` cut to its first 24 000 characters, empty when the lesson has none), `card_prompt`, `reference_answer` (the card's answer, then a blank line and its explanation when it has one) and `learner_answer`, in that order (SEC-01); the schema is an object with exactly `score` (integer 0–3), `missing_points` (array of at most 5 strings of 1–200 characters) and `feedback` (string of 1–600 characters), all required. A valid reply SHALL make the grade `done` with its fields. A reply that fails the schema SHALL make it `failed` with error `invalid_output`, without a repair call. A retryable provider error SHALL return the grade to `pending` with `attempts` increased by 1, and the third attempt SHALL make it `failed` with error `provider_error`; a non-retryable provider error SHALL make it `failed` with `provider_error` at once. A provider authentication failure (`ProviderFatal`) SHALL return the grade to `pending` without counting an attempt and stop the grader with exit code 1. A grade left `grading` for more than 5 minutes (a grader that died) SHALL be returned to `pending` with `attempts` increased by 1, or made `failed` with `provider_error` when that is its third attempt, before the next grade is taken. Before each model call the grader SHALL check `GRADE_MAX_TOKENS_PER_DAY` (input + output tokens of the `llm_calls` rows with purpose `grade` in the 24 hours before now; default 200 000, allowed 1 000–5 000 000) and, when it is used up, make the grade `failed` with error `budget` without calling the model. Every call SHALL be recorded in `llm_calls` with purpose `grade` and no `item_id` (NFR-01). Log lines and `llm_calls` rows MUST NOT contain answer text. The grader SHALL refuse to start with an `LLM_PROVIDER` other than `claude`, as the worker does. When no grade is pending the grader SHALL wait `GRADE_POLL_SECONDS` (default 1, allowed 1–10) before looking again; an unexpected error while grading one grade (any other exception) SHALL be logged by its type only and count as a retryable provider error for that grade (back to `pending` with `attempts` increased by 1, `failed` with `provider_error` on the third), and the loop goes on.
+
+**Storage.** Grades SHALL live in a `grades` table keyed by `review_id`, with a `source` of `live` (from `POST /grades`) or `late` (from `POST /reviews`), without a foreign key to `reviews` (a grade normally exists before its review), with `card_id` referencing `cards` `ON DELETE CASCADE`. The unused `reviews.llm_grade` column SHALL be dropped. `llm_calls.purpose` SHALL accept `grade`.
+
+The scenarios use the API test client with the CI token, an `explain_back` card E (prompt `Explain why Lithuanian text costs more tokens.`, answer `Tokenizers favour English; Lithuanian splits into more tokens; price is per token.`, explanation `See lesson 1.`) in a text lesson L titled `Tokens` with body `B`, the server clock at 2026-12-01T10:00:00Z, and `grade_once` with a `FakeProvider` and default grader settings unless a scenario says otherwise.
+
+#### Scenario: Request a grade
+- **WHEN** `POST /grades` is sent with `{"review_id": R, "card_id": E, "answer_text": "Lithuanian splits into more tokens.", "answer_mode": "spoken"}` and then `GET /grades/R`
+- **THEN** the POST answers 202 and the GET 200, both with `review_id` R, `card_id` E, `status` `pending` and `score`, `suggested_rating`, `missing_points`, `feedback` and `error` null, and exactly one `grades` row exists for R with that answer text, mode `spoken` and source `live`
+
+#### Scenario: The grader grades the oldest pending grade
+- **WHEN** grades R1 (created 10:00:00Z) and R2 (created 10:00:01Z) are pending for card E and `grade_once` runs once with a FakeProvider replying `{"score": 2, "missing_points": ["Price is per token"], "feedback": "Mostly right."}` with usage 1500/120
+- **THEN** `GET /grades/R1` shows `status` `done`, `score` 2, `suggested_rating` 3, `missing_points` `["Price is per token"]`, `feedback` `Mostly right.` and `error` null; R2 is still `pending`; the FakeProvider recorded one call with role `grade` and `max_tokens` 800 whose blocks `lesson_title`, `lesson_text`, `card_prompt`, `reference_answer`, `learner_answer` hold `Tokens`, `B`, E's prompt, `Tokenizers favour English; Lithuanian splits into more tokens; price is per token.\n\nSee lesson 1.` and R1's answer text; and `llm_calls` holds one row with purpose `grade`, outcome `ok`, 1500 input and 120 output tokens and `item_id` null
+
+#### Scenario: Score maps to a suggested rating
+- **WHEN** `suggested_rating` is called with 0, 1, 2, 3, and with -1 and 4
+- **THEN** it returns 1, 2, 3 and 4, and raises `ValueError` for -1 and 4
+
+#### Scenario: Only explain cards are graded
+- **WHEN** `POST /grades` is sent with a valid body whose `card_id` is a `recall` card, and with a random UUID as `card_id`
+- **THEN** both responses are 422 with an error detail naming `card_id`, and no `grades` row exists
+
+#### Scenario: Invalid grade requests
+- **WHEN** `POST /grades` is sent with `answer_text` `""`, `"   "`, 4 001 code points, or containing a NUL character; with `answer_mode` `"choice"`; with a non-UUID `review_id`; or with an extra field `"score": 3`
+- **THEN** each response is 422 naming the field (`answer_text`, `answer_mode`, `review_id` or `score`), and no `grades` row exists; the same body with 4 000 code points answers 202
+
+#### Scenario: Replaying a grade request
+- **WHEN** the same `POST /grades` body is sent twice, and then a body with the same `review_id` and a different `answer_text`
+- **THEN** the first answers 202 and the second 200 with the same grade and one `grades` row; the third answers 409 with `{"detail": {"code": "id_conflict"}}` and the stored answer text is unchanged
+
+#### Scenario: Unknown grade and missing token
+- **WHEN** `GET /grades/<random UUID>` is sent with the token, and `POST /grades` with a valid body and `GET /grades/R` are sent without it
+- **THEN** the first answers 404; the other two answer 401 and no `grades` row is created
+
+#### Scenario: The queue is bounded
+- **WHEN** 19 live grades are `pending` and 1 live grade is `grading`, and a new valid `POST /grades` is sent; then one of them is set `done` and the request is sent again; and separately 30 late grades are `pending` and no live grade, and a valid `POST /grades` is sent
+- **THEN** the first answers 429 with `{"detail": {"code": "grade_queue_full"}}` and 20 `grades` rows exist; the second answers 202; the third answers 202 (late grades do not count)
+
+#### Scenario: Live grades go first
+- **WHEN** late grade L1 (created 09:00Z) and live grade V1 (created 09:05Z) are pending and `grade_once` runs once with a valid reply
+- **THEN** V1 is `done`, L1 is still `pending`, and `GET /grades/V1` shows it; a second run grades L1
+
+#### Scenario: Answer length counts code points
+- **WHEN** `POST /grades` is sent with an `answer_text` of 3 999 `a` characters followed by `😀` (4 000 code points, 4 001 UTF-16 units); and `POST /reviews` stores a review of E whose answer text is 3 999 `a` characters, then `😀`, then `b`
+- **THEN** the first answers 202 and stores the text unchanged; the late grade's answer text is the 3 999 `a` characters followed by `😀` (4 000 code points, the emoji intact)
+
+#### Scenario: An unexpected error is retried
+- **WHEN** a pending grade is taken and the FakeProvider's reply callable raises `RuntimeError("boom")`, and `grade_once` runs
+- **THEN** `grade_once` returns without raising, the grade is `pending` with `attempts` 1, and no captured log line contains `boom`
+
+#### Scenario: Long lessons are cut, missing bodies are empty
+- **WHEN** a pending grade's card belongs to a lesson whose `body_md` is 30 000 characters, and another's to a `link` lesson with no `body_md`, and a card without explanation; and `grade_once` runs twice
+- **THEN** the first call's `lesson_text` block is exactly the first 24 000 characters of the body; the second call's `lesson_text` block is empty and its `reference_answer` block is exactly the card's answer
+
+#### Scenario: An invalid reply fails without a repair call
+- **WHEN** the FakeProvider's reply lacks `feedback`, and in a second case has `score` 4
+- **THEN** each grade is `failed` with `error` `invalid_output` and `score` null, the FakeProvider recorded exactly one call per grade, and each `llm_calls` row has outcome `invalid_output`
+
+#### Scenario: Provider errors
+- **WHEN** the FakeProvider raises `ProviderError(retryable=True, status=529)` for a pending grade on three successive `grade_once` runs; and for another grade raises `ProviderError(retryable=False, status=400)` once
+- **THEN** the first grade is `pending` with `attempts` 1, then `pending` with 2, then `failed` with `error` `provider_error` and `attempts` 3; the second is `failed` with `provider_error` after one run
+
+#### Scenario: A bad key stops the grader
+- **WHEN** the FakeProvider raises `ProviderFatal` for a pending grade, and `worker.main(["grade-loop"], env, deps)` runs with fakes whose grade run raises `ProviderFatal`
+- **THEN** `grade_once` raises `ProviderFatal` and the grade is `pending` with `attempts` 0; `main` returns 1
+
+#### Scenario: Daily grading budget
+- **WHEN** `GRADE_MAX_TOKENS_PER_DAY` is 5 000 and `llm_calls` holds `grade` rows totalling 5 200 tokens created 2 hours ago, and one grade is pending; and in a second case the `grade` rows 2 hours old total 4 000, `draft` rows 2 hours old total 9 000 and `grade` rows 25 hours old total 3 000
+- **THEN** in the first case the FakeProvider records no call and the grade is `failed` with `error` `budget`; in the second the FakeProvider records the call and the grade is `done`
+
+#### Scenario: A grade abandoned mid-call is retried
+- **WHEN** grade G1 is `grading` claimed 6 minutes ago with `attempts` 0, G2 is `grading` claimed 6 minutes ago with `attempts` 2, G3 is `grading` claimed 2 minutes ago, and `grade_once` runs with a valid reply
+- **THEN** G1 is `done` with `attempts` 1, G2 is `failed` with `provider_error` and `attempts` 3, G3 is still `grading` and the FakeProvider recorded exactly one call (for G1)
+
+#### Scenario: No transaction during the model call
+- **WHEN** `grade_once` runs with a FakeProvider reply callable that records `session.in_transaction()` and reads the grade's status through a second connection
+- **THEN** it recorded `False` and the status `grading`
+
+#### Scenario: Answer text stays out of logs and call rows
+- **WHEN** a pending grade's answer text contains `ANSWER-MARKER-7f3a`, and `grade_once` runs once with a valid reply and once (for a second such grade) with an invalid reply, capturing log output
+- **THEN** no captured log line and no `llm_calls` column value contains `ANSWER-MARKER-7f3a`
+
+#### Scenario: Answers recorded offline are graded later
+- **WHEN** `POST /reviews` (201) stores a review with id R of card E with `answer_mode` `spoken`, `answer_text` `Lithuanian needs more tokens.` and `reviewed_at` one hour before the server's time
+- **THEN** a `pending` grade R with source `late` exists for card E with that answer text and mode `spoken`
+
+#### Scenario: Reviews that get no late grade
+- **WHEN** `POST /reviews` stores, each with a valid body: a review of E whose id already has a grade with another text; a review of a `recall` card with answer text; a review of E with `answer_text` `"   "`; a review of E with no answer text; and a review of E with `reviewed_at` 8 days before the server's time
+- **THEN** each answers 201, the existing grade keeps its text, and no other `grades` row exists
+
+#### Scenario: A grade never changes the schedule
+- **WHEN** grade R for card E (state `new`) is `done` with score 0, and `POST /reviews` is sent with id R, card E, `rating` 3 and `reviewed_at` 2026-12-01T09:59:00Z
+- **THEN** the response is 201 with `review.rating` 3 and a `card` equal to `review_card` of E's earlier state with rating 3 at that time, and grade R is unchanged
+
+#### Scenario: The grader loop
+- **WHEN** `grade_loop(run, sleep, poll_s=1, iterations=4)` is called with a `run` returning `graded`, `idle`, raising `RuntimeError`, then `idle`; and with a `run` raising `ProviderFatal` on its first call
+- **THEN** `run` was called 4 times and `sleep` 3 times, each with 1 (after `idle`, the error and `idle`, never after `graded`), and the loop returns; the second loop raises `ProviderFatal` after one call and `sleep` was never called
+
+#### Scenario: Grader settings
+- **WHEN** `load_grader_settings` is called with every required variable set and `GRADE_POLL_SECONDS` and `GRADE_MAX_TOKENS_PER_DAY` unset; with `GRADE_POLL_SECONDS` `0`, `11` or `one`; with `GRADE_MAX_TOKENS_PER_DAY` `999` or `5000001`; and with `LLM_PROVIDER` `openai`
+- **THEN** the first returns a poll interval of 1 second and a daily cap of 200 000, and each other call raises `ConfigError` whose message names the variable
+
+#### Scenario: The grades schema
+- **WHEN** the migrated database is inspected, and rows are inserted through a database session: a grade with `score` 4; a grade with status `done` and no score; a grade with status `failed` and no error; a grade with status `pending` and score 2; a grade with source `other`; an `llm_calls` row with purpose `grade` and one with purpose `other`
+- **THEN** table `grades` exists and `reviews` has no column `llm_grade`; the five grade inserts and the `other` purpose each raise an integrity error, and the `grade` purpose commits
+
+#### Scenario: Deleting a card deletes its grades
+- **WHEN** card E has a grade and no review, and `DELETE /cards/E` is sent
+- **THEN** the response is 204 and no `grades` row references E
