@@ -1,0 +1,44 @@
+# Change: add-seed-content
+
+## Why
+
+The backend (change #2) can store lessons and cards, but there is nothing in it. Without content, the session builder (#3), sync (#5) and the session screen (#6) have nothing real to work on, and the daily gate would lock social media behind an empty session. Edgar's learning goal is Phase 1 of his AI Engineer Learning Plan, "LLM fundamentals and API engineering" (he is a senior frontend/FastAPI developer moving into AI engineering, 8–10 h/week). He decided the seed goes straight in as `active`, without passing through the inbox (backlog decisions, 2026-12-01).
+
+Content will be rewritten as Edgar studies it, so the seed must live in the repo as readable files, be checked before it reaches the database, and be re-importable without creating duplicates or wiping his review history.
+
+## What changes
+
+- **Seed files** under `backend/seed/phase1/`: a `seed.json` manifest (set name, topics) and one Markdown file per lesson (`NN-<lesson-key>.md`): a small front-matter header, the lesson body, then its cards in a line-based block. Format in `design.md`.
+- **Phase 1 content**: 12–15 text lessons (2–5 minute reads) and 70–90 cards (mostly typed-answer `recall`, 10–35 % `multiple_choice`), written to the quality rules in `design.md`. The last lesson is the phase project brief: a structured extractor with a multi-model comparison.
+- **Validator** `python3 -m learn_backend.seeding check <dir>` (stdlib only, runs in the sandbox and in CI): parses the files and applies the API's own rules (`content_rules.lesson_errors` / `card_errors`, plus the API's length limits, which move from `schemas.py` into `content_rules.py` so the two cannot drift) and the seed's stricter rules. Errors print as `path:line: message`; `--format github` prints `::error file=…,line=…::` annotations.
+- **Import command** `python -m learn_backend.seeding import <dir> [--dry-run]`: validates first, then upserts topics → lessons (new ones `active`) → cards through the backend's SQLAlchemy layer in one transaction. Idempotent through stable keys: re-running updates changed rows and creates nothing twice. Card FSRS state, review history and a lesson's status that Edgar changed are never touched. `--dry-run` prints the plan and rolls back.
+- **Schema** (Alembic revision `0002`): `lessons.position` (seed order), `lessons.seed_key` and `cards.seed_key` (nullable, unique). `LessonOut` gains `position` (read-only through the API); `GET /lessons` orders by `position`, then `created_at`, `id` — API-created lessons all have position 0, so their order is unchanged.
+- **Image and CI**: the Docker image includes `seed/` so the import runs with `docker compose exec api python -m learn_backend.seeding import seed/phase1`; the `Backend tests` job gains a "Seed content" step running the validator with `--format github`.
+
+## Requirement IDs
+
+- FR-17 Seed content: Phase 1 of the AI Engineer Learning Plan, active without review — `specs/content/spec.md` (ADDED)
+
+FR-03's text is unchanged: it does not specify lesson list order, and `position` is an additive, read-only response field. No new IDs.
+
+## Test seams
+
+- **Pure stdlib functions** (`tests/unit/`, run locally with `cd backend && python3 -m pytest tests/unit`): `learn_backend.seeding.format.load_seed(path) -> (SeedSet | None, list[SeedError])` where `SeedError` carries `path`, `line`, `message`; the CLI `main(argv) -> int` for `check` (exit code and stdout). Fixture seed folders under `backend/tests/unit/fixtures/seed/` (one valid, one per error class). The real `backend/seed/phase1/` is also loaded by a unit test that asserts it is valid and within the volume bounds.
+- **Import through a database session** (`tests/db/`, CI): `learn_backend.seeding.importer.import_seed(session, seed_set, dry_run=False) -> ImportReport` on the `db_session` fixture's rolled-back connection. Observed through rows (`select` on topics/lessons/cards/reviews) and the report's counts. It never commits; the CLI commits.
+- **CLI exit codes** for `import` (CI, `tests/db/`): `main(["import", dir], session_factory=…)` with the test's connection, so a validation failure (exit 1) leaves no rows.
+- **HTTP API** (`tests/api/`, CI): `GET /lessons?topic_id=…` returns imported lessons active and in seed order, with `position`.
+- **CI step** "Seed content": the validator over `backend/seed/phase1` must exit 0; read with `scripts/ci-status.sh change/add-seed-content`.
+
+## Out of scope
+
+- Phases after Phase 1, and any other seed set. The format and importer allow more sets; only `phase1` is written.
+- Pruning: lessons or cards removed from the files are reported by the import, not deleted or archived (deleting would hit review history). Edgar archives a lesson in the app if he wants it gone.
+- An HTTP endpoint for importing, or importing from the phone. The import is an operator command on the mini PC.
+- Image, YouTube and link lessons in the seed (the format accepts them; Phase 1 is text only). Explain-it-back, code and image-occlusion cards (#10 and later).
+- Writing `position` or `seed_key` through the API; the inbox flow (#9); FSRS scheduling and the session order (#3 decides how it uses `topics.position` / `lessons.position`).
+- Fetching or checking external URLs in lessons during validation (no network in the sandbox or the validator).
+- Laivavedys (`composeApp/`, `iosApp/`) — untouched.
+
+## Changes during implementation
+
+None yet.
