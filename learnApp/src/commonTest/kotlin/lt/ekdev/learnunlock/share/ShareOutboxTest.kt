@@ -12,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -73,10 +74,13 @@ class ShareOutboxTest {
 
     private class Setup(val store: LocalStore, val backend: Backend, val creds: FakeCredentialStore, val outbox: ShareOutbox)
 
-    private fun TestScope.setup(creds: FakeCredentialStore = FakeCredentialStore(Credentials(base, token))): Setup {
+    private fun TestScope.setup(
+        creds: FakeCredentialStore = FakeCredentialStore(Credentials(base, token)),
+        scope: CoroutineScope = backgroundScope,
+    ): Setup {
         val store = LocalStore(inMemoryDriver(), StandardTestDispatcher(testScheduler))
         val backend = Backend()
-        val outbox = ShareOutbox(store, LearnApi(backend.engine), creds, clock, backgroundScope)
+        val outbox = ShareOutbox(store, LearnApi(backend.engine), creds, clock, scope)
         return Setup(store, backend, creds, outbox)
     }
 
@@ -114,7 +118,9 @@ class ShareOutboxTest {
 
     @Test
     fun fr12_offlineSharesWaitAndGoOutAfterTheNextSync() = runTest {
-        val s = setup()
+        // The follower runs in the test's own scope (cancelled at the end), so advanceUntilIdle
+        // starts it before the status changes; background work would not be waited for.
+        val s = setup(scope = this)
         // default null: every request is a network error
 
         val r1 = s.outbox.submit("https://a.example/1", null)
@@ -128,7 +134,7 @@ class ShareOutboxTest {
         assertEquals(listOf("https://a.example/1", "https://a.example/2"), s.queuedUrls())
 
         val status = MutableStateFlow(SyncStatus(configured = true, lastSyncAt = null))
-        s.outbox.followSyncs(status)
+        val follower = s.outbox.followSyncs(status)
         advanceUntilIdle()
         assertEquals(2, s.backend.requests.size, "starting to follow sends nothing")
 
@@ -139,6 +145,7 @@ class ShareOutboxTest {
 
         assertEquals(listOf("https://a.example/1", "https://a.example/1", "https://a.example/1", "https://a.example/2"), s.backend.urls())
         assertEquals(emptyList(), s.queuedUrls())
+        follower.cancel()
     }
 
     @Test
