@@ -1,0 +1,33 @@
+{
+  "model": "opusplan",
+  "permissions": {
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(scripts/ci-status.sh *)",
+      "Bash(./gradlew *)",
+      "Bash(uv run pytest *)",
+      "Bash(python3 -m pytest *)"
+    ],
+    "deny": [
+      "Read(./**/build/**/*)",
+      "Read(./**/.gradle/**/*)",
+      "Read(./**/.venv/**/*)",
+      "Read(./.env)",
+      "Read(./**/.env)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-start.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

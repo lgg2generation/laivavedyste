@@ -1,0 +1,26 @@
+# ADR-0001: Learn to Unlock stack
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+
+## Decision
+
+| Area | Choice | Why |
+|---|---|---|
+| App | Kotlin Multiplatform + Compose Multiplatform, new Gradle module `learnApp` beside Laivavedys's `composeApp` | Same stack as Laivavedys, so iOS later reuses the shared UI. Edgar asked for the same repo for now |
+| Blocker | Copy Laivavedys's `BlockerService` / `BlockActivity` / `FocusGate` into `learnApp` (not a shared module) | The learn app moves to its own repo later; a copy moves with it |
+| Local store | SQLDelight | KMP-native SQL with Android and iOS drivers |
+| HTTP | Ktor client + kotlinx.serialization | KMP-native |
+| Scheduling | FSRS: `py-fsrs` on the backend, a small Kotlin port in the app for offline reviews, both checked against one shared fixture | Best open benchmark results; offline needs it on the device |
+| Backend | FastAPI, SQLAlchemy 2, Alembic, Postgres 16 (+ pgvector later for dedupe), `uv` | Edgar's stack (Gidas, SustainAI) |
+| Worker | Same Python package, separate process on a 6-hour schedule | One codebase, one image |
+| LLM | `backend/llm` provider interface; Claude API first (Haiku for drafting cards, Sonnet for grading), local Ollama later | Edgar: "Claude now, local later" |
+| Hosting | Docker Compose on the Dell mini PC, bound to the Tailscale interface; bearer token per device | Private, free, reachable from anywhere |
+| YouTube | IFrame Player API in a WebView with the app ID as Referer | The native Android player API is gone since 2023 |
+| Speech-to-text | Android `SpeechRecognizer`, on-device where available | Free; Edgar's choice |
+| Build check | GitHub Actions; errors surfaced as `::error::` annotations | The agent sandbox has no Android SDK or package downloads |
+
+## Consequences
+
+- Kotlin and backend code are verified in CI, not locally. Keep commits small so a red build points at one task.
+- iOS needs the Screen Time API, a Mac and Apple's FamilyControls entitlement; parked until Android works.

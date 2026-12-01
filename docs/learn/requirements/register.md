@@ -1,0 +1,30 @@
+# Requirements register — Learn to Unlock
+
+Index of requirement IDs. A requirement's text lives in `openspec/specs/<capability>/spec.md` once its change is archived; until then, in the change's spec deltas. Status: **Planned** (here only) · **Proposed** (in an open change) · **Spec** (archived).
+
+| ID | Requirement | Capability | Change | Status |
+|---|---|---|---|---|
+| FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-fsrs-sessions | Planned |
+| FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-sessions | Planned |
+| FR-03 | Lessons: text (Markdown), image, YouTube clip (start/end), web link | content | add-backend-core | Planned |
+| FR-04 | Cards: recall (typed), multiple choice; later explain-it-back, code, image occlusion | content | add-backend-core | Planned |
+| FR-05 | Daily gate: blocked apps stay locked until today's session is complete | blocker | add-daily-gate-blocker | Planned |
+| FR-06 | Top-ups: after the gate, 5 counted cards = 20 minutes | blocker | add-daily-gate-blocker | Planned |
+| FR-07 | Anti-gaming: answers under 3 s don't count; multiple choice counts half | blocker | add-daily-gate-blocker | Planned |
+| FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Planned |
+| FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Planned |
+| FR-10 | Reviews work offline and sync when the backend is reachable | sync | add-app-sync | Planned |
+| FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Planned |
+| FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-rich-media | Planned |
+| FR-13 | News pipeline: poll sources every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Planned |
+| FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Planned |
+| FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | content | add-explain-it-back | Planned |
+| FR-16 | YouTube lessons play in the app (IFrame API in a WebView); done at 80 % watched | content | add-rich-media | Planned |
+| FR-17 | Seed content: Phase 1 of the AI Engineer Learning Plan, active without review | content | add-seed-content | Planned |
+| FR-18 | Session screen: lessons render, cards are answered and rated, progress is shown | app | add-session-screen | Planned |
+| NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Planned |
+| NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Planned |
+| NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Planned |
+| NFR-04 | App UI in English | app | add-learn-app-shell | Planned |
+| SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Planned |
+| SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Planned |

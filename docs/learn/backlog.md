@@ -1,0 +1,19 @@
+# Backlog — Learn to Unlock
+
+Changes in build order. Each runs in its own fresh session: propose → spec-reviewer → auto-approve → implement → CI → reviewers → merge → archive. A change starts only when the ones it depends on are merged.
+
+| # | Change | Builds | Depends on | Status |
+|---|---|---|---|---|
+| 1 | `add-learn-app-shell` | New `learnApp` KMP module, English home screen, CI job that builds its APK and reports errors as annotations | — | Todo |
+| 2 | `add-backend-core` | FastAPI + Postgres + Alembic in Docker; topics, lessons, cards, reviews; CRUD; bearer token; CI job | — | Todo |
+| 3 | `add-fsrs-sessions` | FSRS scheduling + `GET /session/today` + `POST /reviews` | 2 | Todo |
+| 4 | `add-seed-content` | Phase 1 lessons and cards as JSON + import command | 2 | Todo |
+| 5 | `add-app-sync` | SQLDelight store, Ktor client, Kotlin FSRS port, offline queue | 1, 3 | Todo |
+| 6 | `add-session-screen` | Session flow: Markdown lessons, recall + MCQ cards, ratings | 5 | Todo |
+| 7 | `add-daily-gate-blocker` | Blocker copied from Laivavedys, daily gate, top-ups, anti-gaming, emergency unlock | 6 | Todo |
+| 8 | `add-rich-media` | YouTube player, image viewer, share intent → inbox draft | 6 | Todo |
+| 9 | `add-news-pipeline` | Worker, sources, LLM provider interface (Claude), inbox API + screen | 3 | Todo |
+| 10 | `add-explain-it-back` | Speech-to-text, LLM grading endpoint, card type | 6, 9 | Todo |
+| — | later | Stats and streaks, iOS blocker (Screen Time API), web admin | | Parked |
+
+Edgar's decisions (2026-12-01): auto-approve after spec-reviewer Ready; fresh agent per change; app + backend in this repo; Claude merges after CI and reviewers pass; Claude API now, local model later; mini PC + Tailscale; daily gate + top-ups; English UI; seed content goes straight in; admin in the app only; Android on-device speech-to-text.
