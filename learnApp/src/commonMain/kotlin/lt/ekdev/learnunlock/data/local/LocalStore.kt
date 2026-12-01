@@ -112,8 +112,10 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
      * schedules the card on the device and queues the review. A review earlier than the
      * card's last review is stored with `applied` false and leaves the card alone.
      *
-     * @return the review's new version-4 UUID.
-     * @throws IllegalArgumentException if the store has no card [cardId] or [rating] is outside 1..4.
+     * @param id the review's id when the caller drew it (FR-15); null draws a new one.
+     * @return the review's version-4 UUID.
+     * @throws IllegalArgumentException if the store has no card [cardId], [rating] is outside 1..4,
+     *   or [id] is not a lowercase version-4 UUID or is already stored (nothing is written).
      */
     suspend fun recordReview(
         cardId: String,
@@ -122,17 +124,23 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
         durationMs: Long,
         answerMode: String? = null,
         answerText: String? = null,
+        id: String? = null,
     ): String = withContext(dispatcher) {
         require(rating in Fsrs.AGAIN..Fsrs.EASY) { "rating must be 1, 2, 3 or 4, was $rating" }
+        // A caller-supplied id (FR-15: the explain answer's grade id) must be a lowercase v4 UUID.
+        require(id == null || UUID_V4.matches(id)) { "review id is not a lowercase version-4 UUID" }
         val at = Instant.fromEpochMilliseconds(reviewedAt.toEpochMilliseconds())
-        val id = randomUuidV4()
+        val reviewId = id ?: randomUuidV4()
         db.transaction {
+            if (id != null && reviews.reviewById(id).executeAsOneOrNull() != null) {
+                throw IllegalArgumentException("review id already stored")
+            }
             val card = content.cardById(cardId).executeAsOneOrNull()
                 ?: throw IllegalArgumentException("unknown card $cardId")
             val applied = applyReview(card.toFsrs(), cardId, rating, at)
             val seq = reviews.nextLocalSeq().executeAsOneOrNull() ?: 1L
             reviews.insertQueued(
-                id = id,
+                id = reviewId,
                 card_id = cardId,
                 rating = rating.toLong(),
                 reviewed_at = at.toEpochMilliseconds(),
@@ -144,7 +152,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
                 local_seq = seq,
             )
         }
-        id
+        reviewId
     }
 
     /** Reviews waiting for upload, in the order they were recorded. */
@@ -465,6 +473,8 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
 
         /** Answers faster than this are stored with `too_fast`, as on the backend. */
         const val MIN_COUNTED_DURATION_MS = 3000L
+
+        private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     }
 }
 

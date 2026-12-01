@@ -151,6 +151,30 @@ class LocalStoreTest {
     }
 
     @Test
+    fun fr15_recordingWithAGivenId() = runTest {
+        val store = newStore()
+        store.seed(card("e1"))
+        val given = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e"
+
+        val id = store.recordReview("e1", 3, t0, durationMs = 4000, answerMode = "typed", answerText = "x", id = given)
+
+        assertEquals(given, id)
+        assertEquals(given, store.queued().single().id)
+        val cardAfterFirst = store.card("e1")
+        assertFailsWith<IllegalArgumentException> {
+            store.recordReview("e1", 3, t0 + 1.minutes, durationMs = 4000, id = given)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            store.recordReview("e1", 3, t0 + 1.minutes, durationMs = 4000, id = "not-a-uuid")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            store.recordReview("e1", 3, t0 + 1.minutes, durationMs = 4000, id = "3F2B8C1E-4D5A-4B6C-8D7E-9F0A1B2C3D4E")
+        }
+        assertEquals(1, store.queued().size)
+        assertEquals(cardAfterFirst, store.card("e1"))
+    }
+
+    @Test
     fun fr10_markingAReviewSyncedChangesOnlyTheReview() = runTest {
         val store = newStore()
         store.seed(card("a"))
