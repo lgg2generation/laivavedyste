@@ -150,3 +150,35 @@ def test_nfr03_body_at_the_cap_passes() -> None:
 
     assert start["status"] == 200
     assert body == b"ok:%d" % MAX_BODY_BYTES
+
+
+def _run_websocket(headers: dict[str, str]):
+    app = FakeApp()
+    guard = RequestGuard(app, tokens=TOKENS)
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return {"type": "websocket.connect"}
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    scope = {
+        "type": "websocket",
+        "path": "/anything",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+    }
+    asyncio.run(guard(scope, receive, send))
+    return app, sent
+
+
+def test_nfr03_websocket_without_token_is_closed_before_the_app() -> None:
+    app, sent = _run_websocket({})
+    assert not app.called
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
+def test_nfr03_websocket_with_wrong_token_is_closed() -> None:
+    app, sent = _run_websocket({"Authorization": "Bearer nope"})
+    assert not app.called
+    assert sent == [{"type": "websocket.close", "code": 1008}]

@@ -81,6 +81,14 @@ class RequestGuard:
         self.max_body = max_body
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            # No websocket routes exist; any upgrade without a valid token is
+            # closed (policy violation) before it reaches the app. (NFR-03)
+            ws_device = verify_token(_bearer_token(scope), self.tokens)
+            if ws_device is None:
+                await send({"type": "websocket.close", "code": 1008})
+                return
+            scope.setdefault("state", {})["device"] = ws_device
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
