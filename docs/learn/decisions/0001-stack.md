@@ -24,6 +24,10 @@
 
 Runtime uses a stdlib port of py-fsrs 6.3.4, checked against py-fsrs in CI on every push, because the agent sandbox can't install packages and the Kotlin port needs the shared fixture anyway. The py-fsrs choice in the Scheduling row above was the orchestrator's, not Edgar's; this amendment is the orchestrator's too (change `add-fsrs-scheduling`). Edgar may revert.
 
+## Amended 2026-12-01: app transport over the tailnet (Hosting)
+
+The app talks plain HTTP to the backend over the tailnet, and only to `*.ts.net` (Tailscale MagicDNS) names; WireGuard encrypts the transport. The Android network security config permits cleartext for `ts.net` subdomains only, checked in CI. Risk: if a `*.ts.net` name resolves outside the tailnet (MagicDNS off, a public DNS answer), the bearer token is sent in clear. Alternative: `tailscale serve` HTTPS with a `ts.net` certificate (would need an NFR-03 change). This amendment is the orchestrator's (change `add-app-sync`); Edgar may switch.
+
 ## Consequences
 
 - Kotlin and backend code are verified in CI, not locally. Keep commits small so a red build points at one task.

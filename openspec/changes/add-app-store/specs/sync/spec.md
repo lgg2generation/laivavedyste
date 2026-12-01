@@ -3,7 +3,7 @@
 ### Requirement: FR-10 Reviews work offline
 The app SHALL keep a local copy of topics, lessons, cards with their FSRS state, and review rows, and SHALL let a review be recorded without any connection to the backend. Recording a review SHALL store it with a client-generated version-4 UUID, the device time truncated to whole milliseconds and the answer fields, SHALL schedule the card on the device with `Fsrs.reviewCard`, a Kotlin port of FR-02's scheduler that MUST reproduce every case of `backend/tests/fixtures/fsrs_cases.json`, and SHALL queue the review for upload in the order recorded. A review whose time is earlier than the card's last review SHALL be stored with `applied` false without changing the card, as on the backend.
 
-The local store SHALL let a sync (FR-19) apply what the backend returns: setting a card to a server state SHALL re-apply that card's still-queued reviews on top in recorded order; replacing the content SHALL remove local topics, lessons and cards missing from the new content, upsert review rows by `id`, store the review limit, and re-apply queued reviews; a review marked rejected SHALL leave the queue for good.
+The local store SHALL let a sync (FR-19) apply what the backend returns: marking a review synced SHALL only change that review row; setting a card to a server state SHALL write that state and then re-apply the card's still-queued reviews on top in recorded order, each with the history rule above (a queued review older than the card's last review leaves the card unchanged); replacing the content SHALL remove local topics, lessons and cards missing from the new content, upsert review rows by `id` with the server's values, store the review limit, and re-apply queued reviews; a pulled review whose `id` matches a local queued or rejected row SHALL replace it as a synced row, so it is no longer re-applied, sent or counted as rejected; a review marked rejected SHALL leave the queue for good.
 
 #### Scenario: App matches the shared FSRS fixture
 - **WHEN** `FsrsFixtureTest` parses the generated `FSRS_CASES_JSON` (built by Gradle from `backend/tests/fixtures/fsrs_cases.json`) and feeds every case to `Fsrs.reviewCard`
@@ -29,13 +29,25 @@ The local store SHALL let a sync (FR-19) apply what the backend returns: setting
 - **WHEN** `recordReview` is called with a card id the store does not hold
 - **THEN** it throws `IllegalArgumentException` and nothing is queued
 
+#### Scenario: Marking a review synced changes only the review
+- **WHEN** review R1 of card A is queued and `markSynced(R1, serverReview)` is called with `applied` true and `too_fast` false
+- **THEN** `queued()` is empty, R1's row has sync state `synced` with the server's values, and card A's FSRS fields are exactly as before the call
+
 #### Scenario: Server state with queued reviews replayed on top
 - **WHEN** reviews R1 and R2 of card A are queued, `markSynced(R1, …)` is called and `applyServerCard` sets A to a server state S whose stability differs from the local one
-- **THEN** local card A equals `Fsrs.reviewCard(S, R2.rating, R2.reviewedAt)` and `queued()` holds only R2; with no queued review left, `applyServerCard(S)` leaves A equal to S
+- **THEN** local card A equals `Fsrs.reviewCard(S, R2.rating, R2.reviewedAt)` and `queued()` holds only R2; after `markSynced(R2, …)`, `applyServerCard(S2)` leaves A equal to S2
+
+#### Scenario: Queued review older than the server's last review is replayed as history
+- **WHEN** review R of card A at 2026-11-30T06:00:00Z is queued and `applyServerCard` sets A to a server state S with `last_review` 2026-12-01T06:00:00Z
+- **THEN** local card A equals S, R is still queued and R's row has `applied` false
 
 #### Scenario: Replacing content
-- **WHEN** the store holds topic T, lesson L and cards A and X with a queued review of A, and `replaceContent` is called with T renamed, L, card A in state S, a new card B, two review rows (one with the id of an existing row) and a review limit of 5
-- **THEN** the store has T with the new name, cards A and B but not X, card A equal to S with the queued review re-applied, each review id once with the new values, and `sessionMaxReviews()` 5
+- **WHEN** the store holds topic T, lesson L, cards A and X, a synced review row P and a queued review r of card A, and `replaceContent` is called with T renamed, L, card A in state S, a new card B, two review rows (one with P's id and a changed `applied`, one new) and a review limit of 5
+- **THEN** the store has T with the new name, cards A and B but not X, card A equal to `Fsrs.reviewCard(S, r.rating, r.reviewedAt)`, P once with the new `applied`, the new row as synced, r still queued, and `sessionMaxReviews()` 5
+
+#### Scenario: Pulled review settles a queued or rejected row
+- **WHEN** review R1 of card A is queued, review R2 of card B is rejected, and `replaceContent` is called with card A in state S, card B, and review rows with R1's and R2's ids
+- **THEN** `queued()` is empty, `status()` reports 0 queued and 0 rejected, R1 and R2 are synced rows, and card A equals S (R1 is not re-applied)
 
 #### Scenario: Rejected reviews leave the queue
 - **WHEN** reviews R1 and R2 are queued and `markRejected(R1, "409 id_conflict")` is called

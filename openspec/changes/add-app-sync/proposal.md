@@ -13,7 +13,7 @@ After #5 `add-app-store` the phone can review offline and build today's session 
 **App (`learnApp`)**
 - Ktor client 3.0.1 (OkHttp on Android, Darwin on iOS, `MockEngine` in tests) with kotlinx.serialization; `data/remote/LearnApi.kt` for `POST /reviews`, `GET /topics|lessons|cards`, `GET /reviews?since=`, `GET /session/today?tz=`.
 - `sync/SyncEngine.kt`: one sync at a time; push the queue in recorded order with the outcome rules of `add-fsrs-scheduling` `design.md` §4 (server wins, then replay through #5's `LocalStore.applyServerCard`), then an all-or-nothing full pull into `LocalStore.replaceContent`. Triggers: app start, after each recorded review (push only), "Sync now", saving settings. No WorkManager.
-- Settings screen: backend URL (`https`, or `http` only to a `*.ts.net` Tailscale MagicDNS name) and device token. The token is kept by `expect`/`actual` `PlatformCredentialStore` (Android: Keystore AES-GCM key + private prefs; iOS: in-memory until iOS ships) and never logged or shown. `network_security_config.xml` allows cleartext only for `ts.net`; `INTERNET` permission.
+- Settings screen: backend URL (`https`, or `http` only to a `*.ts.net` Tailscale MagicDNS name) and device token. The token is kept by `expect`/`actual` `PlatformCredentialStore` (Android: Keystore AES-GCM key + private prefs; iOS: in-memory until iOS ships) and never logged or shown. `network_security_config.xml` allows cleartext only for `ts.net`, checked in CI by a new stdlib script; `INTERNET` permission. ADR-0001 carries a dated amendment recording plain HTTP over the tailnet.
 - Home screen: a sync status card (last sync, queued, rejected, last error; today's review count on the phone and from the server) with "Sync now" and "Settings". Strings in `Strings.kt`.
 
 ## Dependencies
@@ -31,6 +31,8 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 - **Backend HTTP API** through `TestClient` on the CI Postgres: `GET /session/today` (`max_reviews`), `GET /reviews`.
 - **HTTP client and sync** `LearnApi` / `SyncEngine` with Ktor `MockEngine`: recorded requests (method, path, query, `Authorization` header, JSON body) and scripted responses; #5's in-memory store; injected clock and time zone.
 - **Pure Kotlin functions** (`commonTest`): `BackendSettings.validate(url, token)`; `syncStatusLines(status, zone)`; `Credentials.toString()`.
+- **Script** `scripts/check_network_config.py` (stdlib), tested with `python3 -m pytest scripts/tests` and run on the repository file by the `Learn app APK` job.
+- **By hand on the CI APK:** the UI triggers (sync on start, "Sync now", Save) and the Android Keystore store; the engine behind them is covered by `SyncEngineTest`.
 
 ## Out of scope
 
