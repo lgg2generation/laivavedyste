@@ -1,4 +1,5 @@
 """POST /reviews: store one answer and apply FSRS to its card (FR-02).
+GET /reviews?since=&limit=: review rows for the app's sync (FR-19).
 
 Flow (design.md §4 of change add-fsrs-scheduling), in one transaction:
 1. a stored review with the same id is a replay (200) or an `id_conflict` (409);
@@ -14,7 +15,8 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 
-from fastapi import Depends, HTTPException, Response, status
+from fastapi import Depends, HTTPException, Query, Response, status
+from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -32,6 +34,9 @@ SessionDep = Annotated[Session, Depends(get_session)]
 NowDep = Annotated[datetime, Depends(get_now)]
 
 MAX_CLOCK_SKEW = timedelta(minutes=5)
+MAX_LIST_LIMIT = 1000
+SinceQuery = Annotated[AwareDatetime | None, Query()]
+LimitQuery = Annotated[int, Query(ge=1, le=MAX_LIST_LIMIT)]
 
 
 def _id_conflict() -> HTTPException:
@@ -140,3 +145,15 @@ def create_review(
             raise
         return _result(session, review, card)
     raise RuntimeError("unreachable")  # pragma: no cover
+
+
+@router.get("")
+def list_reviews(
+    session: SessionDep, since: SinceQuery = None, limit: LimitQuery = MAX_LIST_LIMIT
+) -> list[ReviewOut]:
+    """Rows created at or after `since` (inclusive, so the app's cursor may overlap),
+    ordered by `created_at` then `id`, at most `limit`."""
+    query = select(Review).order_by(Review.created_at, Review.id).limit(limit)
+    if since is not None:
+        query = query.where(Review.created_at >= since)
+    return [ReviewOut.model_validate(review) for review in session.scalars(query)]

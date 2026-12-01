@@ -266,5 +266,7 @@ class SessionOut(BaseModel):
     day_end: datetime
     reviews_due_total: int
     reviews_done_today: int
+    # SESSION_MAX_REVIEWS in effect, so the app applies the same limit offline (FR-19).
+    max_reviews: int
     reviews: list[CardOut]
     new_lesson: NewLessonOut | None

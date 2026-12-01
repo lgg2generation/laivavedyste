@@ -44,6 +44,7 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 
 ## Changes during implementation
 
-None yet.
+- `ReviewOut.created_at` already existed (#3 added it with `POST /reviews`), so task 1 adds only `max_reviews`, the `GET /reviews` route and the index.
+- Alembic revision id `0005` with `down_revision = "0003"`: the news pipeline (#9) is built in parallel and adds its own revision after `0003`; the orchestrator re-points `0005`'s `down_revision` at the real head when landing.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

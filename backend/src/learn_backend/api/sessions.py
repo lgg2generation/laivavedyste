@@ -26,7 +26,8 @@ def get_today(tz: TzQuery, session: SessionDep, now: NowDep, request: Request) -
         window = day_window(now, tz)
     except ValueError:
         raise field_errors([("tz", "unknown time zone")], location="query") from None
-    today = build_session(session, window, request.app.state.settings.session_max_reviews)
+    max_reviews = request.app.state.settings.session_max_reviews
+    today = build_session(session, window, max_reviews)
     new_lesson = None
     if today.new_lesson is not None:
         new_lesson = NewLessonOut(
@@ -40,6 +41,7 @@ def get_today(tz: TzQuery, session: SessionDep, now: NowDep, request: Request) -
         day_end=window.end,
         reviews_due_total=today.reviews_due_total,
         reviews_done_today=today.reviews_done_today,
+        max_reviews=max_reviews,
         reviews=[CardOut.model_validate(card) for card in today.reviews],
         new_lesson=new_lesson,
     )
