@@ -177,6 +177,7 @@ class SessionControllerTest {
             is SessionState.Lesson -> "lesson ${s.lesson.id} ${s.purpose::class.simpleName}"
             is SessionState.Complete -> "complete ${s.nothingToLearn}"
             SessionState.Loading -> "loading"
+            is SessionState.Failed -> "failed ${s.message}"
         }
     }
 
