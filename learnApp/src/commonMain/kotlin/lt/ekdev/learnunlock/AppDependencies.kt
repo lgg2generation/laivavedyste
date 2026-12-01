@@ -3,7 +3,6 @@ package lt.ekdev.learnunlock
 import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -108,17 +107,9 @@ class AppDependencies(
             }
             val imageLoader = DefaultLessonImageLoader(ImageFetcher(imageEngine))
             // Shared links (FR-12): sent once at start and after every successful sync.
-            val shares = ShareOutbox(store, api, credentials, clock, scope)
+            val shares = ShareOutbox(store, api, credentials, clock, scope, zoneOf)
             shares.followSyncs(engine.status)
-            scope.launch {
-                try {
-                    shares.flush()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // A failing local store: the next sync tries again. Nothing is logged.
-                }
-            }
+            scope.launch { shares.flushQuietly() }
             return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader, shares)
         }
     }

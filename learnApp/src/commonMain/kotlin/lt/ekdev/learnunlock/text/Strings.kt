@@ -154,6 +154,7 @@ object Strings {
     const val shareQueueFull = "Too many links waiting - sync first"
     const val sharePending = "Shared links waiting to send:"
     const val shareRejectedCount = "Shared links refused:"
+    const val shareDailyLimit = "30 links shared today - try again tomorrow"
 
     val all: List<String> = listOf(
         appTitle,
@@ -295,5 +296,6 @@ object Strings {
         shareQueueFull,
         sharePending,
         shareRejectedCount,
+        shareDailyLimit,
     )
 }

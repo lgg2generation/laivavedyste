@@ -11,9 +11,9 @@ import lt.ekdev.learnunlock.domain.share.shareToast
 
 /**
  * The share-sheet target for links (FR-12, `add-share-intent` design §4). No screen of its
- * own: it hands `EXTRA_TEXT` and `EXTRA_SUBJECT` (untrusted text from any app) to the share
- * outbox in the app's scope, closes as soon as the share is stored, and the result is shown
- * as a toast from the application context when the send attempt ends. Logs nothing.
+ * own: it reads `EXTRA_TEXT` and `EXTRA_SUBJECT` (untrusted text from any app), closes at once
+ * and hands them to the share outbox in the app's scope; the result is shown as a toast from
+ * the application context when the send attempt ends. Logs nothing.
  */
 class ShareActivity : Activity() {
 
@@ -28,9 +28,12 @@ class ShareActivity : Activity() {
         val subject = readText(share, Intent.EXTRA_SUBJECT, MAX_SUBJECT_CHARS)
         val app = applicationContext
         val deps = AppGraph.get(app)
+        // Done with the intent: close now, so the sharing app is back in front. The share is
+        // stored and sent in the app's scope, which holds no reference to this activity.
+        finish()
         AppGraph.scope.launch {
             val result: ShareResult? = try {
-                deps.shares.submit(text, subject, onStored = { runOnUiThread { finish() } })
+                deps.shares.submit(text, subject)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

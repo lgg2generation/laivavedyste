@@ -17,6 +17,9 @@ const val MAX_SHARE_NOTE_LENGTH = 500
 /** Most shares waiting in the outbox. */
 const val MAX_PENDING_SHARES = 50
 
+/** Most shares accepted into the outbox per local day (bounds what any app can send through the share sheet). */
+const val MAX_SHARES_PER_DAY = 30
+
 private const val TRAILING_PUNCTUATION = ".,;:!?'*"
 
 /**
@@ -79,12 +82,18 @@ private fun trimCandidate(text: String, start: Int, endExclusive: Int): String {
     return text.substring(start, end)
 }
 
-private fun isBidiControl(c: Char): Boolean =
-    c == '\u061C' || c == '\u200E' || c == '\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069'
+/**
+ * Invisible format characters: Unicode category Cf (zero-width spaces and joiners, U+FEFF,
+ * the soft hyphen U+00AD, U+2060, ...) and the bidirectional controls (also Cf, listed so
+ * the rule does not depend on the platform's Unicode tables).
+ */
+private fun isInvisibleFormat(c: Char): Boolean =
+    c.category == CharCategory.FORMAT ||
+        c == '\u061C' || c == '\u200E' || c == '\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069'
 
 private fun isValidSharedUrl(url: String, schemeLength: Int): Boolean {
     if (url.length > MAX_SHARED_URL_LENGTH) return false
-    if (url.any(::isBidiControl)) return false
+    if (url.any(::isInvisibleFormat)) return false
     var authorityEnd = schemeLength
     while (authorityEnd < url.length && url[authorityEnd] != '/' && url[authorityEnd] != '?' && url[authorityEnd] != '#') {
         authorityEnd++
@@ -100,8 +109,8 @@ private fun isValidSharedUrl(url: String, schemeLength: Int): Boolean {
 }
 
 /**
- * [subject] (the share's `EXTRA_SUBJECT`) as the ingest `note`: control characters become
- * spaces, whitespace runs one space, trimmed and cut to [MAX_SHARE_NOTE_LENGTH] without
+ * [subject] (the share's `EXTRA_SUBJECT`) as the ingest `note`: control characters and
+ * invisible format characters (Cf, bidi controls) become spaces, whitespace runs one space, trimmed and cut to [MAX_SHARE_NOTE_LENGTH] without
  * splitting a surrogate pair. Null when blank or equal to [url].
  */
 fun shareNote(subject: String?, url: String): String? {
@@ -109,7 +118,7 @@ fun shareNote(subject: String?, url: String): String? {
     val cleaned = buildString(minOf(subject.length, MAX_SHARE_NOTE_LENGTH * 4)) {
         var lastSpace = true // drops leading whitespace
         for (c in subject) {
-            val ch = if (c.isISOControl()) ' ' else c
+            val ch = if (c.isISOControl() || isInvisibleFormat(c)) ' ' else c
             if (ch.isWhitespace()) {
                 if (!lastSpace) append(' ')
                 lastSpace = true
@@ -191,6 +200,9 @@ sealed interface ShareResult {
 
     /** Still 50 waiting after a send attempt; not stored. */
     data object Full : ShareResult
+
+    /** Already [MAX_SHARES_PER_DAY] shares accepted today (local date); not stored. */
+    data object DailyLimit : ShareResult
 }
 
 /** The short message shown after a share (NFR-04). */
@@ -205,6 +217,7 @@ fun shareToast(result: ShareResult): String = when (result) {
     ShareResult.Rejected -> Strings.shareRejected
     ShareResult.NoLink -> Strings.shareNoLink
     ShareResult.Full -> Strings.shareQueueFull
+    ShareResult.DailyLimit -> Strings.shareDailyLimit
 }
 
 /** The sync card's share lines: waiting and refused counts, each only when not zero. */

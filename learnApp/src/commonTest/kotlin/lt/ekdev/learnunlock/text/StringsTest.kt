@@ -184,6 +184,7 @@ class StringsTest {
             Strings.shareQueueFull,
             Strings.sharePending,
             Strings.shareRejectedCount,
+            Strings.shareDailyLimit,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

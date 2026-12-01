@@ -10,7 +10,11 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -22,6 +26,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import lt.ekdev.learnunlock.data.local.LocalStore
@@ -31,6 +36,7 @@ import lt.ekdev.learnunlock.data.remote.LearnJson
 import lt.ekdev.learnunlock.data.remote.TestJson
 import lt.ekdev.learnunlock.domain.settings.Credentials
 import lt.ekdev.learnunlock.domain.share.MAX_PENDING_SHARES
+import lt.ekdev.learnunlock.domain.share.MAX_SHARES_PER_DAY
 import lt.ekdev.learnunlock.domain.share.SaveReason
 import lt.ekdev.learnunlock.domain.share.ShareQueue
 import lt.ekdev.learnunlock.domain.share.ShareResult
@@ -45,6 +51,7 @@ class ShareOutboxTest {
     private val token = "Tq7_secretTokenValue-ABCDEFGHIJ0123456789"
     private val base = "http://minipc.tail1234.ts.net:8000"
     private val clock = TestClock(Instant.parse("2026-12-01T06:00:00Z"))
+    private val vilnius = TimeZone.of("Europe/Vilnius")
 
     /**
      * Answers `POST /ingest` from [answers] in order (a null entry throws a network error);
@@ -80,8 +87,13 @@ class ShareOutboxTest {
     ): Setup {
         val store = LocalStore(inMemoryDriver(), StandardTestDispatcher(testScheduler))
         val backend = Backend()
-        val outbox = ShareOutbox(store, LearnApi(backend.engine), creds, clock, scope)
+        val outbox = ShareOutbox(store, LearnApi(backend.engine), creds, clock, scope, { vilnius })
         return Setup(store, backend, creds, outbox)
+    }
+
+    /** The next local day (each 30 shares need one, FR-12's daily cap). */
+    private fun nextDay() {
+        clock.now = clock.now + 1.days
     }
 
     private suspend fun Setup.queue(): ShareQueue = ShareQueue.decode(store.metaValue(ShareOutbox.OUTBOX_KEY))
@@ -228,8 +240,13 @@ class ShareOutboxTest {
     fun fr12_theOutboxIsBoundedAndDeduplicated() = runTest {
         val s = setup()
         s.backend.default = null
-        for (n in 1..MAX_PENDING_SHARES) s.outbox.submit("https://a.example/$n", null)
+        // Spread over days so the daily cap (30) does not stop it.
+        for (n in 1..MAX_PENDING_SHARES) {
+            if (n % 25 == 1) nextDay()
+            s.outbox.submit("https://a.example/$n", null)
+        }
         assertEquals(MAX_PENDING_SHARES, s.queue().items.size)
+        nextDay()
         s.backend.requests.clear()
         s.backend.bodies.clear()
 
@@ -307,5 +324,125 @@ class ShareOutboxTest {
         )
         for (t in texts) assertFalse(token in t, "token in: $t")
         assertEquals(ShareResult.Saved(SaveReason.OFFLINE), result)
+    }
+
+    @Test
+    fun fr12_atMost30SharesADay() = runTest {
+        val s = setup()
+        s.backend.default = null // offline: everything waits
+        for (n in 1..MAX_SHARES_PER_DAY) {
+            assertEquals(ShareResult.Saved(SaveReason.OFFLINE), s.outbox.submit("https://a.example/$n", null))
+        }
+        assertEquals("30", s.store.metaValue("share_day_count:2026-12-01"))
+        val requestsBefore = s.backend.requests.size
+
+        val over = s.outbox.submit("https://a.example/31", null)
+
+        assertEquals(ShareResult.DailyLimit, over)
+        assertEquals(requestsBefore, s.backend.requests.size, "a share over the cap sends nothing")
+        assertFalse("https://a.example/31" in s.queuedUrls())
+        // A link already waiting is not a new share: it is not limited.
+        assertEquals(ShareResult.Saved(SaveReason.OFFLINE), s.outbox.submit("https://a.example/1", null))
+        assertEquals("30", s.store.metaValue("share_day_count:2026-12-01"))
+
+        // The next local day (Europe/Vilnius) starts a new count; the old day's key goes.
+        clock.now = Instant.parse("2026-12-01T22:30:00Z") // 00:30 on 2026-12-02 in Vilnius
+        assertEquals(ShareResult.Saved(SaveReason.OFFLINE), s.outbox.submit("https://a.example/31", null))
+        assertEquals("1", s.store.metaValue("share_day_count:2026-12-02"))
+        assertNull(s.store.metaValue("share_day_count:2026-12-01"))
+    }
+
+    @Test
+    fun fr12_followingSkipsTheCurrentSync() = runTest {
+        val s = setup(FakeCredentialStore())
+        s.outbox.submit("https://example.org/a", null) // not configured: waits
+        s.creds.stored = Credentials(base, token)
+        s.backend.default = created
+        val status = MutableStateFlow(SyncStatus(configured = true, lastSyncAt = Instant.parse("2026-12-01T05:00:00Z")))
+
+        s.outbox.followSyncs(status)
+        status.value = status.value.copy(running = true) // same lastSyncAt
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(0, s.backend.requests.size)
+        assertEquals(listOf("https://example.org/a"), s.queuedUrls())
+
+        // Still following: the next sync time sends.
+        status.value = status.value.copy(running = false, lastSyncAt = Instant.parse("2026-12-01T07:00:00Z"))
+        s.outbox.counts.first { it.pending == 0 }
+        assertEquals(listOf("https://example.org/a"), s.backend.urls())
+    }
+
+    @Test
+    fun fr12_aSyncRightAfterFollowingStartsIsNotMissed() = runTest {
+        val s = setup(FakeCredentialStore()) // follower in backgroundScope
+        s.outbox.submit("https://example.org/a", null)
+        s.creds.stored = Credentials(base, token)
+        s.backend.default = created
+        val status = MutableStateFlow(SyncStatus(configured = true, lastSyncAt = null))
+
+        s.outbox.followSyncs(status)
+        status.value = status.value.copy(lastSyncAt = Instant.parse("2026-12-01T07:00:00Z")) // no advance in between
+
+        s.outbox.counts.first { it.pending == 0 }
+        assertEquals(listOf("https://example.org/a"), s.backend.urls())
+    }
+
+    @Test
+    fun fr12_anUnreadable2xxIsTreatedAsSent() = runTest {
+        val s = setup()
+        s.backend.answers += HttpStatusCode.Created to "not json"
+
+        assertEquals(ShareResult.AlreadyQueued, s.outbox.submit("https://example.org/a", null))
+        assertEquals(emptyList(), s.queuedUrls())
+    }
+
+    /** A meta store that fails every call with [error] (once [failing] is set). */
+    private class BrokenMeta(private val error: () -> Throwable) : ShareMeta {
+        var failing = true
+        val values = mutableMapOf<String, String>()
+        override suspend fun metaValue(key: String): String? = if (failing) throw error() else values[key]
+        override suspend fun putMeta(key: String, value: String) {
+            if (failing) throw error()
+            values[key] = value
+        }
+        override suspend fun removeMeta(key: String) {
+            if (failing) throw error()
+            values.remove(key)
+        }
+    }
+
+    private fun TestScope.brokenOutbox(meta: ShareMeta, creds: FakeCredentialStore = FakeCredentialStore(Credentials(base, token))) =
+        ShareOutbox(meta, LearnApi(Backend().engine), creds, clock, backgroundScope, { vilnius })
+
+    @Test
+    fun fr12_aFailingStoreStillReleasesTheShare() = runTest {
+        val outbox = brokenOutbox(BrokenMeta { IllegalStateException("disk") })
+        var stored = 0
+
+        assertFailsWith<IllegalStateException> { outbox.submit("https://example.org/a", null, onStored = { stored++ }) }
+        assertEquals(1, stored)
+        assertNull(outbox.flushQuietly())
+    }
+
+    @Test
+    fun fr12_refreshCountsNeverThrowsButOnCancellation() = runTest {
+        val meta = BrokenMeta { IllegalStateException("disk") }
+        val outbox = brokenOutbox(meta)
+        outbox.refreshCounts() // no throw
+        assertEquals(ShareCounts(), outbox.counts.value)
+
+        val cancelling = brokenOutbox(BrokenMeta { CancellationException("stop") })
+        assertFailsWith<CancellationException> { cancelling.refreshCounts() }
+    }
+
+    @Test
+    fun fr12_failingCredentialsCountAsNotSetUp() = runTest {
+        val meta = BrokenMeta { IllegalStateException("disk") }.also { it.failing = false }
+        val outbox = brokenOutbox(meta, FakeCredentialStore(Credentials(base, token), failLoad = true))
+
+        assertEquals(ShareResult.Saved(SaveReason.NOT_CONFIGURED), outbox.submit("https://example.org/a", null))
+        assertEquals(SaveReason.NOT_CONFIGURED, outbox.flush().stoppedBy)
     }
 }

@@ -35,6 +35,15 @@ class ShareTest {
     }
 
     @Test
+    fun fr12_invisibleFormatCharactersMakeALinkInvalid() {
+        for (cf in listOf("\u200B", "\u200D", "\uFEFF", "\u00AD", "\u2060", "\u2066")) {
+            assertNull(extractSharedUrl("https://exa${cf}mple.org/a"), "U+${cf[0].code.toString(16)}")
+        }
+        // The scan goes on to a clean link after an invalid one.
+        assertEquals("https://ok.example/", extractSharedUrl("https://a\u200B.example/ https://ok.example/"))
+    }
+
+    @Test
     fun fr12_scanIsLinear() {
         val text = "https:".repeat(100_000)
         val mark = TimeSource.Monotonic.markNow()
@@ -57,6 +66,9 @@ class ShareTest {
         assertNull(shareNote("   ", url))
         assertNull(shareNote(url, url))
         assertNull(shareNote(null, url))
+        assertEquals("a b c d", shareNote("a\u200Bb\u202Ec\uFEFFd", url))
+        assertEquals("a b c", shareNote("a\u200Bb\u202Ec", url))
+        assertNull(shareNote("\u200B\u00AD", url))
     }
 
     @Test
@@ -110,6 +122,7 @@ class ShareTest {
             ShareResult.Rejected to Strings.shareRejected,
             ShareResult.NoLink to Strings.shareNoLink,
             ShareResult.Full to Strings.shareQueueFull,
+            ShareResult.DailyLimit to Strings.shareDailyLimit,
         )
         for ((result, text) in results) assertEquals(text, shareToast(result))
         assertEquals(results.size, results.map { it.second }.toSet().size)

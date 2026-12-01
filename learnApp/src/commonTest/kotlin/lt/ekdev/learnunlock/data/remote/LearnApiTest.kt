@@ -211,7 +211,7 @@ class LearnApiTest {
 
         val outcome = api.postIngest(creds, "https://www.anthropic.com/news/mcp", "MCP spec change")
 
-        val ok = assertIs<ApiOutcome.Ok<Boolean>>(outcome)
+        val ok = assertIs<ApiOutcome.Ok<Boolean?>>(outcome)
         assertEquals(true, ok.value)
         assertEquals(201, ok.status)
         val r = requests.single()
@@ -230,10 +230,19 @@ class LearnApiTest {
 
         val outcome = api.postIngest(creds, "https://example.org/a", null)
 
-        val ok = assertIs<ApiOutcome.Ok<Boolean>>(outcome)
+        val ok = assertIs<ApiOutcome.Ok<Boolean?>>(outcome)
         assertEquals(false, ok.value)
         assertEquals(200, ok.status)
         assertEquals("""{"url":"https://example.org/a"}""", requests.single().body.toByteArray().decodeToString())
+    }
+
+    @Test
+    fun fr12_postIngestUnreadable2xxIsStillOk() = runTest {
+        val api = api { json("not json", HttpStatusCode.Created) }
+
+        val ok = assertIs<ApiOutcome.Ok<Boolean?>>(api.postIngest(creds, "https://example.org/a", null))
+        assertNull(ok.value)
+        assertEquals(201, ok.status)
     }
 
     @Test
