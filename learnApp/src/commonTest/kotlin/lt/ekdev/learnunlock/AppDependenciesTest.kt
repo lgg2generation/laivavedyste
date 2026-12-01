@@ -6,6 +6,9 @@ import io.ktor.http.HttpStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -31,12 +34,16 @@ class AppDependenciesTest {
         override fun openAppInfo() {}
     }
 
-    private fun TestScope.deps(): AppDependencies = AppDependencies.create(
+    // The app's scope on the test scheduler, so advanceUntilIdle runs its work; cancelled by
+    // each test (the sync-run listener never ends).
+    private fun TestScope.appScope() = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+
+    private fun TestScope.deps(scope: CoroutineScope): AppDependencies = AppDependencies.create(
         driver = inMemoryDriver(),
         credentials = FakeCredentialStore(), // not configured: a sync run ends at once, without HTTP
         httpEngine = MockEngine { respond("", HttpStatusCode.InternalServerError) },
         dbDispatcher = StandardTestDispatcher(testScheduler),
-        scope = backgroundScope,
+        scope = scope,
         focusGate = NoBlocker,
         clock = clock,
         zoneOf = { StandardStore.vilnius },
@@ -44,7 +51,8 @@ class AppDependenciesTest {
 
     @Test
     fun fr05_aRecordedAnswerRefreshesTheGate() = runTest {
-        val deps = deps()
+        val app = appScope()
+        val deps = deps(app)
         deps.store.replaceContent(
             StandardStore.topics, StandardStore.lessons, StandardStore.cards, StandardStore.history, maxReviews = 20,
         )
@@ -56,11 +64,13 @@ class AppDependenciesTest {
 
         assertEquals(GateState.OPEN, deps.gate.status.value.state)
         assertEquals(1_200_000L, deps.gate.status.value.remainingMs)
+        app.cancel()
     }
 
     @Test
     fun fr05_aFinishedSyncRunRefreshesTheGate() = runTest {
-        val deps = deps()
+        val app = appScope()
+        val deps = deps(app)
         advanceUntilIdle()
         assertEquals(GateState.LOCKED_SESSION, deps.gate.status.value.state)
 
@@ -72,5 +82,6 @@ class AppDependenciesTest {
         deps.engine.requestSync(pull = true)
         advanceUntilIdle()
         assertEquals(GateState.EMERGENCY, deps.gate.status.value.state)
+        app.cancel()
     }
 }
