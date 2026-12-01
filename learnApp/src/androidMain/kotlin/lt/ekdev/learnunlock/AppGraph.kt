@@ -32,6 +32,7 @@ internal object AppGraph {
             driver = DriverFactory(app).create(),
             credentials = PlatformCredentialStore(app),
             httpEngine = OkHttp.create(),
+            imageEngine = OkHttp.create(),
             dbDispatcher = Dispatchers.IO,
             scope = scope,
             focusGate = AndroidFocusGate(app),

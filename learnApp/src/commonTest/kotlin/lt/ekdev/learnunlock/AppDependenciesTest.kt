@@ -43,6 +43,7 @@ class AppDependenciesTest {
         driver = inMemoryDriver(),
         credentials = FakeCredentialStore(), // not configured: a sync run ends at once, without HTTP
         httpEngine = MockEngine { respond("", HttpStatusCode.InternalServerError) },
+        imageEngine = MockEngine { respond("", HttpStatusCode.NotFound) },
         dbDispatcher = StandardTestDispatcher(testScheduler),
         scope = scope,
         focusGate = NoBlocker,
