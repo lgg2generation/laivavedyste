@@ -8,6 +8,7 @@ subset of fields; an explicit null for a non-nullable field is a 422.
 import uuid
 from datetime import UTC, date, datetime
 from typing import Annotated, Any, ClassVar, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     AfterValidator,
@@ -31,10 +32,13 @@ from learn_backend.models import (
     AnswerMode,
     CardState,
     CardType,
+    IngestOrigin,
+    IngestStatus,
     LessonStatus,
     LessonType,
     TopicKind,
 )
+from learn_backend.pipeline.urls import canonical_url
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 INT32_MAX = 2**31 - 1
@@ -270,3 +274,63 @@ class SessionOut(BaseModel):
     max_reviews: int
     reviews: list[CardOut]
     new_lesson: NewLessonOut | None
+
+
+# News ingest (FR-14)
+
+MAX_INGEST_NOTE = 500
+IngestNote = Annotated[str, StringConstraints(max_length=MAX_INGEST_NOTE), AfterValidator(_no_nul)]
+
+
+def _ingest_url(value: str) -> str:
+    """http(s) with a host and no user info; the API never fetches it (SEC-03)."""
+    try:
+        parts = urlsplit(value)
+        parts.port  # noqa: B018 - raises ValueError for a malformed port
+    except ValueError:
+        raise ValueError("must be an http(s) URL") from None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError("must be an http(s) URL with a host")
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
+        raise ValueError("must not contain user info")
+    if any(char.isspace() or ord(char) < 32 for char in value):
+        raise ValueError("must not contain whitespace or control characters")
+    canonical_url(value)  # raises ValueError for a host that is not a valid name
+    return value
+
+
+IngestUrl = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=MAX_URL_LENGTH),
+    AfterValidator(_no_nul),
+    AfterValidator(_ingest_url),
+]
+
+
+class IngestCreate(RequestModel):
+    url: IngestUrl
+    note: IngestNote | None = None
+
+
+class IngestItemOut(ResponseModel):
+    id: uuid.UUID
+    origin: IngestOrigin
+    url: str
+    canonical_url: str
+    note: str | None
+    title: str | None
+    status: IngestStatus
+    relevance: int | None
+    reason: str | None
+    topic_slug: str | None
+    lesson_id: uuid.UUID | None
+    attempts: int
+    last_error: str | None
+    created_at: datetime
+    updated_at: datetime
+    processed_at: datetime | None
+
+
+class IngestResult(BaseModel):
+    item: IngestItemOut
+    created: bool
