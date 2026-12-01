@@ -20,6 +20,13 @@ class StringsTest {
     }
 
     @Test
+    fun nfr04_mediaStringsAreEnglish() {
+        assertEquals("I've watched it - start the cards", Strings.videoMarkWatched)
+        assertEquals("Continue without watching", Strings.videoContinueWithout)
+        assertEquals("Image not loaded:", Strings.imageNotLoaded)
+    }
+
+    @Test
     fun nfr04_everyStringIsNonBlankPrintableAscii() {
         assertTrue(Strings.all.isNotEmpty())
         for (s in Strings.all) {
@@ -134,6 +141,32 @@ class StringsTest {
             Strings.redoTitle,
             Strings.practiceNothingLeft,
             Strings.redoNothingLeft,
+            Strings.videoWatchedPercent,
+            Strings.videoWatchedDone,
+            Strings.videoMarkWatched,
+            Strings.videoUnavailable,
+            Strings.videoUnavailableReasonBadUrl,
+            Strings.videoUnavailableReasonBadClip,
+            Strings.videoUnavailableReasonTimeout,
+            Strings.videoUnavailableReasonOffline,
+            Strings.videoUnavailableReasonBadRequest,
+            Strings.videoUnavailableReasonPlayerError,
+            Strings.videoUnavailableReasonNotFound,
+            Strings.videoUnavailableReasonEmbedBlocked,
+            Strings.videoUnavailableReasonNotSupported,
+            Strings.videoContinueWithout,
+            Strings.videoTooSmall,
+            Strings.imageNotLoaded,
+            Strings.imageUnavailableOffline,
+            Strings.imageFailedBlocked,
+            Strings.imageFailedStatus,
+            Strings.imageFailedNotImage,
+            Strings.imageFailedTooLarge,
+            Strings.imageFailedRedirects,
+            Strings.imageLoading,
+            Strings.imageOpenViewer,
+            Strings.imageCloseViewer,
+            Strings.imageZoomHint,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

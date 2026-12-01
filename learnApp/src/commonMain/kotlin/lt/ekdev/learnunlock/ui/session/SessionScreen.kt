@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import lt.ekdev.learnunlock.domain.session.CardKind
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
 import lt.ekdev.learnunlock.domain.session.Phase
 import lt.ekdev.learnunlock.domain.session.SessionState
+import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionAction
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionHeader
@@ -37,18 +39,23 @@ import lt.ekdev.learnunlock.text.Strings
  * and the progress header, and the body for the controller's state. Opening the screen
  * calls [SessionController.open], which keeps the current card when the session is resumed.
  * [completeAction] adds a button to the complete view; [nothingText] replaces "Nothing to
- * learn today."
+ * learn today." Leaving the screen sends [SessionAction.LeaveScreen] (a video lesson's watched
+ * parts are stored, FR-16); [imageLoader] loads image lessons (FR-23).
  */
 @Composable
 fun SessionScreen(
     controller: SessionController,
     onHome: () -> Unit,
+    imageLoader: LessonImageLoader,
     modifier: Modifier = Modifier,
     title: String? = null,
     completeAction: CompleteAction? = null,
     nothingText: String = Strings.sessionNothingToLearn,
 ) {
     LaunchedEffect(controller) { controller.open() }
+    DisposableEffect(controller) {
+        onDispose { controller.send(SessionAction.LeaveScreen) }
+    }
     val state by controller.state.collectAsState()
     val header by controller.header.collectAsState()
     val send: (SessionAction) -> Unit = controller::send
@@ -78,10 +85,13 @@ fun SessionScreen(
                     }
                     is SessionState.Lesson -> LessonView(
                         lesson = s.lesson,
+                        media = s.media,
                         isNewLesson = s.purpose == LessonPurpose.NewLesson,
                         onDone = {
                             send(if (s.purpose == LessonPurpose.NewLesson) SessionAction.LessonRead else SessionAction.CloseLesson)
                         },
+                        send = send,
+                        imageLoader = imageLoader,
                     )
                     is SessionState.Complete -> SessionCompleteView(s.nothingToLearn, header, onHome, completeAction, nothingText)
                     is SessionState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

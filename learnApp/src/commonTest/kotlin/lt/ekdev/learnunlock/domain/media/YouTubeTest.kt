@@ -77,3 +77,13 @@ class YouTubeTest {
         assertNull(playerHeightPx(1080, 150))
     }
 }
+
+/** NFR-04: the progress line and every reason come from Strings. */
+class MediaTextTest {
+    @Test
+    fun fr16_progressLine() {
+        assertEquals("Watched of the clip (80% needed): 42%", videoProgressLine(42))
+        assertEquals("Watched of the clip (80% needed): 100%", videoProgressLine(130))
+        for (reason in UnavailableReason.entries) assertTrue(unavailableText(reason).isNotBlank())
+    }
+}

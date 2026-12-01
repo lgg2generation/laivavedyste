@@ -12,6 +12,7 @@ actual fun YouTubeClipPlayer(
     clip: YouTubeClip,
     onSample: (String?) -> Unit,
     onUnavailable: (UnavailableReason) -> Unit,
+    onBackground: () -> Unit,
     modifier: Modifier,
 ) {
     LaunchedEffect(clip) { onUnavailable(UnavailableReason.NOT_SUPPORTED) }

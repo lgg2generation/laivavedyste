@@ -137,11 +137,13 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
             Screen.SESSION -> SessionScreen(
                 controller = deps.session,
                 onHome = { screen = Screen.HOME },
+                imageLoader = deps.imageLoader,
                 completeAction = nextRound(gate),
             )
             Screen.PRACTICE -> SessionScreen(
                 controller = deps.practice,
                 onHome = { screen = Screen.HOME },
+                imageLoader = deps.imageLoader,
                 title = Strings.practiceTitle,
                 completeAction = nextRound(gate),
                 nothingText = Strings.practiceNothingLeft,
@@ -149,6 +151,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
             Screen.REDO -> SessionScreen(
                 controller = deps.redo,
                 onHome = { screen = Screen.HOME },
+                imageLoader = deps.imageLoader,
                 title = Strings.redoTitle,
                 completeAction = nextRound(gate),
                 nothingText = Strings.redoNothingLeft,

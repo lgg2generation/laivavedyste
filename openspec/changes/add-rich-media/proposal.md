@@ -45,6 +45,14 @@ The share intent of backlog #8 (FR-12) is split out as #8b `add-share-intent`: i
 
 ## Changes during implementation
 
-None yet.
+- **Names from #6/#7 as they landed:** the machine takes `SessionEvent`s (the UI's `SessionAction`s are mapped by the controller), and lessons travel as `LessonInfo`. So `LessonInfo` gained `media: LessonMedia` (default `None`), built by the controller's `lessonInfo()` from the stored lesson (with the stored `video_watch:<id>`), and `SessionState.Lesson` gained `media` defaulting to `lesson.media`; detours and lessons opened from a card get their media the same way. New events `VideoSample(sample)` (parsed by the controller from `SessionAction.VideoSample(raw)`; an unparsable raw value is dropped before the machine), `VideoUnavailable`, `LeaveScreen`; new effect `SaveWatch`.
+- **Domain stays free of `data/`:** `YouTubeClip.from(mediaUrl, videoStartS, videoEndS)` and `ImagePolicy.mayLoad(type, status, mediaUrl)` take the lesson's fields instead of the stored lesson.
+- **`VideoWatch`** (clip, progress, last known duration, unavailable reason) holds design §2's `LessonMedia.Video` fields and the pure sample rule (`onSample`); `LessonMedia.Video(watch)` wraps it. `WatchProgress` keeps spans as `WatchedSpan(startMs, endMs)`. The parser and the encoding use `JsonElement` (no `@Serializable` class).
+- **`playerNavigation(url)`** has no `isInitialLoad` argument: `loadDataWithBaseURL` never reaches `shouldOverrideUrlLoading`. It reuses #6's `isOpenableLink` (which also refuses user info and non-ASCII hosts).
+- **`YouTubeClipPlayer`** gained `onBackground`, called on `ON_STOP` after pausing; the panel sends `LeaveScreen` for it, so the activity stopping stores watched parts (design §2 "LeaveScreen"). The session screen also sends `LeaveScreen` when it leaves composition. The lifecycle comes from the activity found through `LocalContext` (no new lifecycle-compose dependency); the 30 s timeout restarts at `ON_START` while no ready sample was seen.
+- **A lesson whose clip bounds fail the page builder** (end ≤ start, negative start) is `BAD_CLIP` when the controller builds its media, before any player is shown.
+- **Strings:** besides design §4, one short reason per image failure kind (`imageFailed*`), since the spec asks for a short reason on a failed load.
+- **iOS `decodeImage`** refuses images with a side over 2048 px instead of downsampling (iOS is compiled, not shipped).
+- **Player panel layout:** in a video lesson the title and body are in the lazy list below the panel (the panel's height goes to the player); the 128 dp below the player hold the progress line and the button.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

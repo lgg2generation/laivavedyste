@@ -52,6 +52,7 @@ actual fun YouTubeClipPlayer(
     clip: YouTubeClip,
     onSample: (String?) -> Unit,
     onUnavailable: (UnavailableReason) -> Unit,
+    onBackground: () -> Unit,
     modifier: Modifier,
 ) {
     val html = remember(clip) { youTubePlayerHtml(clip) }
@@ -65,6 +66,7 @@ actual fun YouTubeClipPlayer(
     SideEffect {
         host.onSample = onSample
         host.onUnavailable = onUnavailable
+        host.onBackground = onBackground
         host.openExternally = { url ->
             // No browser or a refused intent: nothing happens; no exception text is shown.
             try {
@@ -81,7 +83,10 @@ actual fun YouTubeClipPlayer(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 // No background playback: pause and stop polling (the poll loop checks STARTED).
-                Lifecycle.Event.ON_STOP -> host.pause(view)
+                Lifecycle.Event.ON_STOP -> {
+                    host.pause(view)
+                    host.onBackground()
+                }
                 // The 30 s wait for a ready player counts only while the app is visible.
                 Lifecycle.Event.ON_START -> if (!host.readySeen) host.loadedAtMs = SystemClock.elapsedRealtime()
                 else -> Unit
@@ -114,6 +119,7 @@ actual fun YouTubeClipPlayer(
 private class PlayerHost {
     var onSample: (String?) -> Unit = {}
     var onUnavailable: (UnavailableReason) -> Unit = {}
+    var onBackground: () -> Unit = {}
     var openExternally: (String) -> Unit = {}
     var loadedAtMs: Long = SystemClock.elapsedRealtime()
     var readySeen = false
