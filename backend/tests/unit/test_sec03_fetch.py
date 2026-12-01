@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from learn_backend.pipeline.fetch import MAX_BYTES, FetchError, Limits, fetch
+from learn_backend.pipeline.fetch import MAX_BYTES, FetchError, FetchMode, Limits, fetch
 
 PUBLIC = "93.184.216.34"
 SIX_MIB = 6 * 1024 * 1024
@@ -140,10 +140,12 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     routes: ClassVar[dict[str, Callable[["Handler"], None]]] = {}
     hits: ClassVar[list[str]] = []
+    accepts: ClassVar[list[str]] = []
     release = threading.Event()
 
     def do_GET(self) -> None:
         type(self).hits.append(self.path)
+        type(self).accepts.append(self.headers.get("Accept", ""))
         try:
             self.routes[self.path.split("?")[0]](self)
         except (BrokenPipeError, ConnectionResetError):
@@ -231,6 +233,8 @@ Handler.routes = {
     "/pdf": lambda h: h.reply(200, b"%PDF-1.4", "application/pdf"),
     "/latin1": lambda h: h.reply(200, "café".encode("latin-1"), "text/html; charset=iso-8859-1"),
     "/plain": lambda h: h.reply(200, b"plain", "text/plain"),
+    "/atom": lambda h: h.reply(200, b"<feed/>", "application/atom+xml; charset=utf-8"),
+    "/xml": lambda h: h.reply(200, b"<rss/>", "application/xml"),
     "/none": lambda h: h.reply(200, b"x", ""),
     "/busy": lambda h: h.reply(503, b"busy"),
     "/gone": lambda h: h.reply(404, b"gone"),
@@ -278,9 +282,10 @@ class LocalServer:
         sock = socket.create_connection((ip, self.port), timeout=timeout)
         return CountingSocket(sock, self.received)
 
-    def fetch(self, path: str, limits: Limits | None = None) -> Any:
+    def fetch(self, path: str, limits: Limits | None = None, mode: FetchMode = "item") -> Any:
         return fetch(
             f"http://127.0.0.1{path}",
+            mode=mode,
             resolve=local_resolve,
             connect=self.connect,
             policy=lambda ip: str(ip) != "127.0.0.1",
@@ -296,6 +301,7 @@ class LocalServer:
 @pytest.fixture
 def server() -> Iterator[LocalServer]:
     Handler.hits = []
+    Handler.accepts = []
     Handler.release = threading.Event()
     local = LocalServer()
     yield local
@@ -366,6 +372,31 @@ def test_sec03_only_text_responses_are_accepted(server: LocalServer) -> None:
     assert latin1.body == "café".encode("latin-1")
     assert latin1.content_type == "text/html; charset=iso-8859-1"
     assert server.fetch("/plain").body == b"plain"
+
+
+def test_sec03_feed_mode_accepts_feed_types_item_mode_does_not(server: LocalServer) -> None:
+    feed = server.fetch("/atom", mode="feed")
+
+    assert feed.body == b"<feed/>"
+    assert "application/atom+xml" in Handler.accepts[-1]
+    with pytest.raises(FetchError) as item:
+        server.fetch("/xml")
+    assert (str(item.value), item.value.transient) == ("unsupported content type", False)
+    assert "application/atom+xml" not in Handler.accepts[-1]
+
+
+@pytest.mark.parametrize("path", ["/xml", "/atom"])
+def test_sec03_feed_mode_takes_every_feed_type_but_no_html(server: LocalServer, path: str) -> None:
+    assert server.fetch(path, mode="feed").status == 200
+    for other in ("/ok", "/plain", "/pdf"):
+        with pytest.raises(FetchError, match="unsupported content type"):
+            server.fetch(other, mode="feed")
+
+
+def test_sec03_feed_mode_keeps_the_address_rules(spy: ConnectSpy) -> None:
+    with pytest.raises(FetchError, match="blocked address"):
+        fetch("https://feeds.example/rss", mode="feed", resolve=addrinfo("100.64.0.1"), connect=spy)
+    assert spy.calls == []
 
 
 @pytest.mark.parametrize(

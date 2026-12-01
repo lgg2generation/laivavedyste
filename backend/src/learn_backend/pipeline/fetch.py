@@ -8,7 +8,9 @@
 - Every redirect target goes through the same checks; at most 5 redirects.
 - One deadline (20 s) covers connecting, the TLS handshake and every read of every hop, headers
   included: each `recv` first sets the socket timeout to the time left.
-- Bodies over 5 MiB and non-text responses are refused.
+- Bodies over 5 MiB are refused, and so are responses of a type the mode does not
+  take: item mode (articles) takes HTML and plain text, feed mode (polling a news
+  source, FR-20) takes RSS, Atom, XML and JSON. Every other rule is the same.
 
 Only the worker uses this module; the API process never imports it (checked by
 scripts/check_llm_boundary.py). Model output is never passed to it.
@@ -23,7 +25,7 @@ import ssl
 import time
 from collections.abc import Buffer, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from urllib.parse import urljoin, urlsplit
 
 from learn_backend.pipeline.netpolicy import IPAddress, is_blocked_address
@@ -33,8 +35,26 @@ ALLOWED_PORTS = {"http": (None, 80), "https": (None, 443)}
 DEFAULT_PORTS = {"http": 80, "https": 443}
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 TEXT_TYPES = frozenset({"text/html", "application/xhtml+xml", "text/plain"})
+FEED_TYPES = frozenset(
+    {
+        "application/rss+xml",
+        "application/atom+xml",
+        "application/xml",
+        "text/xml",
+        "application/json",
+    }
+)
 USER_AGENT = "LearnToUnlockBot/0.1 (+personal use)"
 ACCEPT = "text/html,application/xhtml+xml,text/plain;q=0.8"
+FEED_ACCEPT = (
+    "application/rss+xml,application/atom+xml,application/xml;q=0.9,text/xml;q=0.9,"
+    "application/json;q=0.8"
+)
+FetchMode = Literal["item", "feed"]
+_MODES: dict[str, tuple[str, frozenset[str]]] = {
+    "item": (ACCEPT, TEXT_TYPES),
+    "feed": (FEED_ACCEPT, FEED_TYPES),
+}
 READ_CHUNK = 64 * 1024
 
 
@@ -260,8 +280,10 @@ def _hop(
     policy: Policy,
     limits: Limits,
     deadline: _Deadline,
+    mode: FetchMode,
 ) -> tuple[int, str | None, str, bytes]:
     """One request. Returns (status, location, content type, body); body only for 2xx."""
+    accept, allowed_types = _MODES[mode]
     target = _target(url)
     ip = _checked_address(target, resolve, policy)
     sock = _open(target, ip, connect, limits, deadline)
@@ -274,7 +296,7 @@ def _hop(
             headers={
                 "Host": target.host_header,
                 "User-Agent": USER_AGENT,
-                "Accept": ACCEPT,
+                "Accept": accept,
                 "Accept-Encoding": "identity",
                 "Connection": "close",
             },
@@ -286,7 +308,7 @@ def _hop(
         if status >= 400:
             raise FetchError(f"http {status}", transient=status >= 500 or status == 429)
         content_type = response.getheader("Content-Type") or ""
-        if content_type.split(";", 1)[0].strip().lower() not in TEXT_TYPES:
+        if content_type.split(";", 1)[0].strip().lower() not in allowed_types:
             raise FetchError("unsupported content type")
         return status, None, content_type, _read_body(response, limits.max_bytes)
     except FetchError:
@@ -311,8 +333,14 @@ def fetch(
     policy: Policy = is_blocked_address,
     limits: Limits | None = None,
     clock: Callable[[], float] = time.monotonic,
+    mode: FetchMode = "item",
 ) -> Fetched:
-    """Fetch `url` under the SEC-03 rules. Raises FetchError (with `transient`)."""
+    """Fetch `url` under the SEC-03 rules. Raises FetchError (with `transient`).
+
+    `mode` picks the Accept header and the content types taken: "item" for
+    articles, "feed" for polling a news source."""
+    if mode not in _MODES:
+        raise ValueError(f"unknown fetch mode {mode!r}")
     limits = limits or Limits()
     deadline = _Deadline(limits.total_s, clock)
     current = url
@@ -324,6 +352,7 @@ def fetch(
             policy=policy,
             limits=limits,
             deadline=deadline,
+            mode=mode,
         )
         if status not in REDIRECT_STATUSES:
             return Fetched(final_url=current, status=status, content_type=content_type, body=body)
