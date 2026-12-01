@@ -18,6 +18,6 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | Done |
 | 9c | `add-inbox-screen` | App inbox screen on the #9 API: read a draft, approve or archive in one tap | 6, 9 | Todo |
 | 10 | `add-explain-it-back` | Speech-to-text, LLM grading endpoint, card type | 6, 9 | Todo |
-| — | later | Stats and streaks, iOS blocker (Screen Time API), web admin | | Parked |
+| — | later | Stats and streaks, iOS blocker (Screen Time API), web admin; escape bidi/format characters in lesson Markdown text (FR-18, from the add-inbox-screen review) | | Parked |
 
 Edgar's decisions (2026-12-01): auto-approve after spec-reviewer Ready; fresh agent per change; app + backend in this repo; Claude merges after CI and reviewers pass; Claude API now, local model later; mini PC + Tailscale; daily gate + top-ups; English UI; seed content goes straight in; admin in the app only; Android on-device speech-to-text.
