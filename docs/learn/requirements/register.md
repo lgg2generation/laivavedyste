@@ -4,7 +4,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 
 | ID | Requirement | Capability | Change | Status |
 |---|---|---|---|---|
-| FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-daily-session | Spec |
+| FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-daily-session, add-app-store | Proposed |
 | FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-scheduling | Spec |
 | FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Spec |
 | FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
