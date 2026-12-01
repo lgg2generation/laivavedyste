@@ -50,6 +50,13 @@ Tests never reach into private helpers of routers or the ORM.
 
 ## Changes during implementation
 
-None yet.
+No spec delta changed. Implementation details that differ from or add to `design.md`:
+
+- **Test helpers:** pytest runs with `--import-mode=importlib` and `pythonpath = ["src", "tests"]`; the shared rolled-back DB fixtures live in `tests/dbfixtures.py` and API constants (CI token) in `tests/apihelpers.py`, imported by `tests/db/conftest.py` and `tests/api/conftest.py`. `tests/unit/` still imports only the stdlib.
+- **CI annotations:** besides `junit_annotations.py junit.xml`, a `--log FILE --title T` mode turns the tail of any step's output into one `::error::`, and `scripts/annotated.sh "<title>" <cmd>` wraps the uv sync, Alembic, image, compose and provider-key steps with it, so every red step is readable through `ci-status.sh`. If pytest fails without failed test cases (crash, usage error), the log tail is annotated instead.
+- **Drift check:** `tests/db/test_fr04_schema.py` also compares the migrated schema with the ORM metadata (`alembic.autogenerate.compare_metadata`), so models and revision 0001 cannot drift apart.
+- **Small API bounds not in the design:** topic `position` 0..2^31-1, slug ≤ 80 chars, URLs ≤ 2048, `body_md` ≤ 200k, card text ≤ 20k, option ≤ 500 chars, clip seconds within int32 (keeps out-of-range input a 422 instead of a DB error). `PATCH /cards/{id}` also refuses `lesson_id` (moving cards between lessons is not in scope). Explicit `null` for a non-nullable field in a PATCH is a 422.
+- **Compose/image:** the `api` service waits for the `db` healthcheck; the image copies `uv` 0.5.11 from `ghcr.io/astral-sh/uv` and runs as uid 10001. `.env.example` asks for a letters-and-digits Postgres password because it is placed in `DATABASE_URL`.
+- `setup-uv` caches on `backend/pyproject.toml` (no `uv.lock` yet).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
