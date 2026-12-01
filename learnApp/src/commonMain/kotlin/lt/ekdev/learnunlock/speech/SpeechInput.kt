@@ -28,8 +28,17 @@ interface SpeechInput {
      */
     fun start(onFinal: (String) -> Unit)
 
-    /** Stops listening and releases the recognizer; the text so far stays as it is. */
+    /**
+     * Edgar's "Stop listening": ends listening but keeps what was said; the final result
+     * still reaches the `onFinal` given to [start].
+     */
     fun stop()
+
+    /**
+     * Drops the recognizer at once, without a final result (the card leaves the screen,
+     * the app goes to the background, typing only). Nothing pending is delivered afterwards.
+     */
+    fun cancel()
 }
 
 /** Typing only (iOS for now, and tests). */
@@ -40,4 +49,5 @@ object TypeOnlySpeechInput : SpeechInput {
     override fun refresh() {}
     override fun start(onFinal: (String) -> Unit) {}
     override fun stop() {}
+    override fun cancel() {}
 }

@@ -2,6 +2,7 @@ package lt.ekdev.learnunlock.session
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,6 +113,9 @@ class SessionController(
     private val key = mode.metaKey
 
     private val mutex = Mutex()
+
+    // The running grade request per review id; only the one the card is waiting for lives (FR-15).
+    private val gradeJobs = mutableMapOf<String, Job>()
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     private val _summary = MutableStateFlow<SessionSummary>(SessionSummary.Unknown)
     private val _header = MutableStateFlow<SessionHeader?>(null)
@@ -235,6 +239,7 @@ class SessionController(
     private suspend fun dispatch(event: SessionEvent) {
         val (next, effects) = SessionMachine.reduce(_state.value, event)
         _state.value = next
+        cancelGradesNotAwaited(next)
         for (effect in effects) run(effect)
     }
 
@@ -254,10 +259,18 @@ class SessionController(
         }
     }
 
-    // Graded outside the lock; the result is fed back under it. The machine ignores it unless
-    // that answer is still being graded (a reopened card or "Rate myself" moved on).
+    // A grade request ends as soon as the card stops waiting for it ("Rate myself", a result,
+    // another card): no further polling.
+    private fun cancelGradesNotAwaited(state: SessionState) {
+        val awaited = ((state as? SessionState.Card)?.step as? CardStep.Grading)?.reviewId
+        for (id in gradeJobs.keys.filter { it != awaited }) gradeJobs.remove(id)?.cancel()
+    }
+
+    // Graded outside the lock; the result is fed back under it. The machine also ignores it
+    // unless that answer is still being graded.
     private fun requestGrade(effect: SessionEffect.RequestGrade) {
-        scope.launch {
+        gradeJobs.remove(effect.reviewId)?.cancel()
+        gradeJobs[effect.reviewId] = scope.launch {
             val outcome = try {
                 grader.grade(effect.reviewId, effect.cardId, effect.text, effect.mode)
             } catch (e: CancellationException) {
@@ -265,7 +278,10 @@ class SessionController(
             } catch (e: Exception) {
                 GradeOutcome.Unavailable
             }
-            mutex.withLock { guarded(showFailure = false) { dispatch(SessionEvent.GradeArrived(effect.reviewId, outcome)) } }
+            mutex.withLock {
+                gradeJobs.remove(effect.reviewId)
+                guarded(showFailure = false) { dispatch(SessionEvent.GradeArrived(effect.reviewId, outcome)) }
+            }
         }
     }
 

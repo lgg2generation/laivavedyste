@@ -1,6 +1,8 @@
 package lt.ekdev.learnunlock.testing
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.datetime.Instant
@@ -54,7 +56,10 @@ suspend fun TestScope.explainStore(): LocalStore {
  * A scripted grader: records every call and answers it with [reply]; by default a call
  * waits until the test calls [answer] (a grader that has not answered yet).
  */
-class FakeExplainGrader(private val reply: (suspend (Call) -> GradeOutcome)? = null) : ExplainGrader {
+class FakeExplainGrader(
+    private val ignoreCancel: Boolean = false,
+    private val reply: (suspend (Call) -> GradeOutcome)? = null,
+) : ExplainGrader {
     data class Call(val reviewId: String, val cardId: String, val text: String, val mode: String)
 
     val calls = mutableListOf<Call>()
@@ -66,7 +71,7 @@ class FakeExplainGrader(private val reply: (suspend (Call) -> GradeOutcome)? = n
         reply?.let { return it(call) }
         val d = CompletableDeferred<GradeOutcome>()
         waiting[reviewId] = d
-        return d.await()
+        return if (ignoreCancel) withContext(NonCancellable) { d.await() } else d.await()
     }
 
     /** Lets the waiting call for [reviewId] return [outcome]. */

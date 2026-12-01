@@ -128,7 +128,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     ): String = withContext(dispatcher) {
         require(rating in Fsrs.AGAIN..Fsrs.EASY) { "rating must be 1, 2, 3 or 4, was $rating" }
         // A caller-supplied id (FR-15: the explain answer's grade id) must be a lowercase v4 UUID.
-        require(id == null || UUID_V4.matches(id)) { "review id is not a lowercase version-4 UUID" }
+        require(id == null || isUuidV4(id)) { "review id is not a lowercase version-4 UUID" }
         val at = Instant.fromEpochMilliseconds(reviewedAt.toEpochMilliseconds())
         val reviewId = id ?: randomUuidV4()
         db.transaction {
@@ -473,8 +473,6 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
 
         /** Answers faster than this are stored with `too_fast`, as on the backend. */
         const val MIN_COUNTED_DURATION_MS = 3000L
-
-        private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
     }
 }
 

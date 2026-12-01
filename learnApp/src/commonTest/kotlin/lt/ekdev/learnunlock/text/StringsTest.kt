@@ -31,6 +31,7 @@ class StringsTest {
         assertEquals("Couldn't grade this now. Rate yourself.", Strings.explainGradeUnavailable)
         assertEquals("Speech needs on-device recognition. Type your answer.", Strings.explainTypeOnly)
         assertEquals("Rate myself", Strings.explainRateMyself)
+        assertEquals("Score 2 of 3 - Suggested: Good", Strings.explainScoreLine(2, Strings.rateGood))
     }
 
     @Test
@@ -181,11 +182,8 @@ class StringsTest {
             Strings.explainCheck,
             Strings.explainGrading,
             Strings.explainRateMyself,
-            Strings.explainScore,
-            Strings.explainScoreOutOf,
             Strings.explainFeedback,
             Strings.explainMissing,
-            Strings.explainSuggested,
             Strings.explainGradeUnavailable,
             Strings.explainTypeOnly,
             Strings.explainYourAnswer,

@@ -20,3 +20,8 @@ fun randomUuidV4(random: Random = Random.Default): String {
         }
     }
 }
+
+private val UUID_V4 = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+
+/** Whether [text] is a version-4 UUID in lowercase canonical form (as [randomUuidV4] draws). */
+fun isUuidV4(text: String): Boolean = UUID_V4.matches(text)

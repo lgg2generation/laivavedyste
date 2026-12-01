@@ -34,6 +34,7 @@ import lt.ekdev.learnunlock.domain.speech.SpeechMode
 import lt.ekdev.learnunlock.grading.Grade
 import lt.ekdev.learnunlock.session.SessionAction
 import lt.ekdev.learnunlock.speech.SpeechInput
+import lt.ekdev.learnunlock.speech.explainCheckActions
 import lt.ekdev.learnunlock.text.Strings
 
 /**
@@ -46,7 +47,7 @@ import lt.ekdev.learnunlock.text.Strings
 fun ExplainCardView(state: SessionState.Card, send: (SessionAction) -> Unit, speech: SpeechInput) {
     // Listening never outlives the card on screen.
     DisposableEffect(state.card.id, state.shownAt) {
-        onDispose { speech.stop() }
+        onDispose { speech.cancel() }
     }
     Column(
         modifier = Modifier
@@ -127,8 +128,13 @@ private fun Answering(state: SessionState.Card, step: CardStep.Answering, send: 
     ErrorLine(state.error)
     Button(
         onClick = {
-            speech.stop()
-            send(SessionAction.Check)
+            // What is being said is kept: the partial on screen goes in first, then Check.
+            val actions = explainCheckActions(listening, partial)
+            speech.cancel()
+            for (action in actions) {
+                if (action is SessionAction.Heard) text = appendHeard(text, action.text)
+                send(action)
+            }
         },
         enabled = !state.busy,
         modifier = Modifier
@@ -186,10 +192,8 @@ private fun GradeBlock(grade: Grade) {
     if (grade.missingPoints.isNotEmpty()) Labelled(Strings.explainMissing, grade.missingPoints.joinToString("\n") { "- $it" })
 }
 
-private fun scoreLine(grade: Grade): String {
-    val suggested = EXPLAIN_RATINGS.firstOrNull { it.first == grade.suggestedRating }?.second.orEmpty()
-    return Strings.explainScore + " " + grade.score + " " + Strings.explainScoreOutOf + " - " + Strings.explainSuggested + ": " + suggested
-}
+private fun scoreLine(grade: Grade): String =
+    Strings.explainScoreLine(grade.score, EXPLAIN_RATINGS.firstOrNull { it.first == grade.suggestedRating }?.second.orEmpty())
 
 private val EXPLAIN_RATINGS = listOf(
     Fsrs.AGAIN to Strings.rateAgain,

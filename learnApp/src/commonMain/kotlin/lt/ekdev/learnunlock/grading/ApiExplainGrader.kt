@@ -3,6 +3,7 @@ package lt.ekdev.learnunlock.grading
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import lt.ekdev.learnunlock.data.local.isUuidV4
 import lt.ekdev.learnunlock.data.remote.ApiOutcome
 import lt.ekdev.learnunlock.data.remote.GradeDto
 import lt.ekdev.learnunlock.data.remote.GradeRequestDto
@@ -25,6 +26,8 @@ class ApiExplainGrader(
 ) : ExplainGrader {
 
     override suspend fun grade(reviewId: String, cardId: String, text: String, mode: String): GradeOutcome {
+        // The id goes into the GET path: only a lowercase v4 UUID (as the controller draws) is sent.
+        if (!isUuidV4(reviewId)) return GradeOutcome.Unavailable
         val creds = try {
             credentials.load()
         } catch (e: CancellationException) {
@@ -35,10 +38,10 @@ class ApiExplainGrader(
         val request = GradeRequestDto(reviewId, cardId, cutCodePoints(text, MAX_GRADE_TEXT_CODE_POINTS), mode)
         return try {
             withTimeoutOrNull(limitMs) {
-                var grade = api.postGrade(creds, request).okGrade() ?: return@withTimeoutOrNull GradeOutcome.Unavailable
+                var grade = api.postGrade(creds, request).okGrade(reviewId, cardId) ?: return@withTimeoutOrNull GradeOutcome.Unavailable
                 while (grade.status == STATUS_PENDING || grade.status == STATUS_GRADING) {
                     delay(pollMs)
-                    grade = api.getGrade(creds, reviewId).okGrade() ?: return@withTimeoutOrNull GradeOutcome.Unavailable
+                    grade = api.getGrade(creds, reviewId).okGrade(reviewId, cardId) ?: return@withTimeoutOrNull GradeOutcome.Unavailable
                 }
                 outcomeOf(grade)
             } ?: GradeOutcome.Unavailable
@@ -49,9 +52,12 @@ class ApiExplainGrader(
         }
     }
 
-    private fun ApiOutcome<GradeDto>.okGrade(): GradeDto? {
+    // 200 or 202 with a grade of this very answer; anything else ends the attempt.
+    private fun ApiOutcome<GradeDto>.okGrade(reviewId: String, cardId: String): GradeDto? {
         val outcome = this
-        return if (outcome is ApiOutcome.Ok && (outcome.status == 200 || outcome.status == 202)) outcome.value else null
+        if (outcome !is ApiOutcome.Ok || (outcome.status != 200 && outcome.status != 202)) return null
+        val dto = outcome.value
+        return dto.takeIf { it.reviewId == reviewId && it.cardId == cardId }
     }
 
     companion object {
@@ -78,7 +84,11 @@ class ApiExplainGrader(
                 Grade(
                     score = score,
                     suggestedRating = score + 1,
-                    missingPoints = points.map { plainGradeText(it, MAX_POINT_CHARS) }.filter { it.isNotEmpty() }.take(MAX_POINTS),
+                    missingPoints = points.asSequence()
+                        .map { plainGradeText(it, MAX_POINT_CHARS) }
+                        .filter { it.isNotEmpty() }
+                        .take(MAX_POINTS)
+                        .toList(),
                     feedback = plainGradeText(feedback, MAX_FEEDBACK_CHARS),
                 ),
             )
@@ -100,7 +110,7 @@ fun plainGradeText(text: String, max: Int): String {
         when {
             pair -> {
                 val cp = 0x10000 + ((c.code - 0xD800) shl 10) + (text[i + 1].code - 0xDC00)
-                if (cp !in 0xE0000..0xE007F) out.append(c).append(text[i + 1]) // tag characters dropped
+                if (!isSupplementaryFormat(cp)) out.append(c).append(text[i + 1])
                 i += 2
                 continue
             }
@@ -113,3 +123,12 @@ fun plainGradeText(text: String, max: Int): String {
     }
     return cutCodePoints(out.toString().trim(), max)
 }
+
+/**
+ * Supplementary-plane format characters (category Cf), dropped like the BMP ones: Kaithi
+ * number signs, Egyptian hieroglyph format controls, shorthand format controls, musical
+ * symbol beam/tie controls, and the tag block (U+E0000-E007F).
+ */
+private fun isSupplementaryFormat(cp: Int): Boolean =
+    cp == 0x110BD || cp == 0x110CD || cp in 0x13430..0x1343F || cp in 0x1BCA0..0x1BCA3 ||
+        cp in 0x1D173..0x1D17A || cp in 0xE0000..0xE007F

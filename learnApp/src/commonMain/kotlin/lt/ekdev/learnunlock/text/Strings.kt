@@ -145,6 +145,9 @@ object Strings {
     const val imageZoomHint = "Pinch or double-tap to zoom."
 
     // Explain-it-back cards (FR-15).
+    /** "Score 2 of 3 - Suggested: Good": the grade's score and the rating it suggests. */
+    fun explainScoreLine(score: Int, suggested: String): String = "Score $score of 3 - Suggested: $suggested"
+
     const val explainHint = "Explain it in your own words"
     const val explainSpeak = "Speak"
     const val explainStopListening = "Stop listening"
@@ -152,11 +155,8 @@ object Strings {
     const val explainCheck = "Check"
     const val explainGrading = "Checking your explanation..."
     const val explainRateMyself = "Rate myself"
-    const val explainScore = "Score"
-    const val explainScoreOutOf = "of 3"
     const val explainFeedback = "Feedback"
     const val explainMissing = "Missing"
-    const val explainSuggested = "Suggested"
     const val explainGradeUnavailable = "Couldn't grade this now. Rate yourself."
     const val explainTypeOnly = "Speech needs on-device recognition. Type your answer."
     const val explainYourAnswer = "Your explanation"
@@ -298,11 +298,8 @@ object Strings {
         explainCheck,
         explainGrading,
         explainRateMyself,
-        explainScore,
-        explainScoreOutOf,
         explainFeedback,
         explainMissing,
-        explainSuggested,
         explainGradeUnavailable,
         explainTypeOnly,
         explainYourAnswer,

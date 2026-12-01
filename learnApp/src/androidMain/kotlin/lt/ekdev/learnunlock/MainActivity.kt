@@ -33,6 +33,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // A permission granted in Settings shows the microphone on return (FR-15).
+    override fun onResume() {
+        super.onResume()
+        AppGraph.speech(applicationContext).refresh()
+    }
+
+    // The microphone never listens in the background (FR-15).
+    override fun onStop() {
+        AppGraph.speech(applicationContext).cancel()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         AppGraph.speech(applicationContext).detach(this)
         super.onDestroy()
