@@ -18,7 +18,8 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 9 | `add-news-pipeline` | LLM provider interface (Claude), safe fetcher, ingest queue + `POST /ingest`, scoring and drafting, worker every 6 h, inbox API | 3 | Done |
 | 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | Done |
 | 9c | `add-inbox-screen` | App inbox screen on the #9 API: read a draft, approve or archive in one tap | 6, 9 | Todo |
-| 10 | `add-explain-it-back` | Speech-to-text, LLM grading endpoint, card type | 6, 9 | Todo |
+| 10a | `add-explain-grading` | Backend: `explain_back` card type and seed cards, grader service, `POST/GET /grades`, grade token cap | 9 | Done |
+| 10 | `add-explain-it-back` | App: explain card, on-device speech-to-text, grade polling and suggested rating | 8, 10a | Todo |
 | — | later | Stats and streaks, iOS blocker (Screen Time API), web admin | | Parked |
 | — | later | iOS player lock-down guard: forbid `platform.WebKit` / `WKWebView` in `iosMain` before the iOS player ships (FR-16) | 8 | Parked |
 | — | later | Pipeline: shared or polled YouTube links become `youtube` lessons (title, clip, cards) instead of failing as "too little text" | 8b, 9b | Parked |

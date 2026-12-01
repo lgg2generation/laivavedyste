@@ -115,3 +115,7 @@ Why: Exponential growth bounded by a cap, with the whole range randomized.
 Q: What goes wrong if you wrap your own retry loop around an SDK that also retries?
 A: Attempts multiply, along with latency and cost
 Why: Three attempts around three attempts is nine requests; use one retry layer.
+
+### explain why-retry-some
+Q: Explain, as to a colleague, which API errors you should retry and how.
+A: Retry rate limits, overload, server and network errors with exponential backoff and jitter, honouring retry-after; never retry bad requests or auth errors; spend-cap 429s are not temporary; use one retry layer, timeouts and idempotent side effects.

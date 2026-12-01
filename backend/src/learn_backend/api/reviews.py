@@ -6,7 +6,9 @@ Flow (design.md §4 of change add-fsrs-scheduling), in one transaction:
 2. the card is locked `FOR UPDATE`, so two reviews of one card are serialised;
 3. a review older than the card's last review is stored as history (`applied`
    false) and leaves the card alone;
-4. otherwise the card is rescheduled from the client's `reviewed_at`.
+4. otherwise the card is rescheduled from the client's `reviewed_at`;
+5. an explain answer recorded offline (no grade with the review's id yet) queues
+   a late grade in the same commit (FR-24); a grade never changes the schedule.
 A primary-key clash at commit (the same id sent twice at once) rolls back and
 retries once from step 1, where it becomes a replay.
 """
@@ -25,6 +27,7 @@ from learn_backend.api.deps import protected_router
 from learn_backend.api.errors import field_errors, is_unique_violation
 from learn_backend.clock import get_now
 from learn_backend.db import get_session
+from learn_backend.grading.queue import add_late_grade
 from learn_backend.models import Card, CardState, Review
 from learn_backend.scheduler import MIN_COUNTED_DURATION_MS, FsrsCard, review_card
 from learn_backend.schemas import CardOut, ReviewCreate, ReviewOut, ReviewResult
@@ -100,7 +103,7 @@ def _apply(card: Card, scheduled: FsrsCard) -> None:
     card.lapses = scheduled.lapses
 
 
-def _store(session: Session, body: ReviewCreate) -> tuple[Review, Card]:
+def _store(session: Session, body: ReviewCreate, now: datetime) -> tuple[Review, Card]:
     card = session.scalar(select(Card).where(Card.id == body.card_id).with_for_update())
     if card is None:
         raise field_errors([("card_id", "unknown card")])
@@ -119,6 +122,7 @@ def _store(session: Session, body: ReviewCreate) -> tuple[Review, Card]:
         applied=applied,
     )
     session.add(review)
+    add_late_grade(session, card, review, now)
     session.commit()
     return review, card
 
@@ -135,7 +139,7 @@ def create_review(
             response.status_code = status.HTTP_200_OK
             return replayed
         try:
-            review, card = _store(session, body)
+            review, card = _store(session, body, now)
         except IntegrityError as exc:
             # No foreign-key case: the card row is locked FOR UPDATE until the commit, and
             # cards with reviews cannot be deleted, so card_id cannot vanish meanwhile.

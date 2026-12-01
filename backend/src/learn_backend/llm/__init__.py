@@ -2,7 +2,7 @@
 
 Callers pass instructions as `system` and every piece of untrusted text as a
 `DataBlock` (SEC-01); the provider returns a reply already validated against
-the call's JSON schema. Callers name a role (`score`, `draft`), never a model:
+the call's JSON schema. Callers name a role (`score`, `draft`, `grade`), never a model:
 model names come only from env (`llm.settings`).
 """
 
@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 if TYPE_CHECKING:
     from learn_backend.llm.settings import LlmSettings
 
-ModelRole = Literal["score", "draft"]
-MODEL_ROLES: tuple[ModelRole, ...] = ("score", "draft")
+ModelRole = Literal["score", "draft", "grade"]
+MODEL_ROLES: tuple[ModelRole, ...] = ("score", "draft", "grade")
 
 _BLOCK_NAME_RE = re.compile(r"[a-z_]+")
 
@@ -115,8 +115,5 @@ def make_provider(settings: "LlmSettings") -> Provider:
         # Imported here so the stdlib parts of `llm` load without httpx.
         from learn_backend.llm.claude import ClaudeProvider
 
-        return ClaudeProvider(
-            api_key=settings.api_key,
-            models={"score": settings.model_score, "draft": settings.model_draft},
-        )
+        return ClaudeProvider(api_key=settings.api_key, models=settings.models)
     raise ValueError("unknown LLM provider")

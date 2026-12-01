@@ -79,6 +79,36 @@ class ProblemsTest(unittest.TestCase):
                 found = ccb.problems(config, IP)
                 self.assertTrue(any(p.startswith("worker:") for p in found), found)
 
+    def test_grader_must_not_publish_a_port(self):
+        found = ccb.problems(load("compose_grader_published.json"), IP)
+        self.assertTrue(any(p.startswith("grader:") for p in found), found)
+
+    def test_grader_runs_the_grade_loop_from_the_backend_image(self):
+        found = ccb.problems(load("compose_grader_command.json"), IP)
+        self.assertTrue(any(p.startswith("grader:") and "grade-loop" in p for p in found), found)
+        config = load("compose_good.json")
+        config["services"]["grader"]["image"] = "other"
+        found = ccb.problems(config, IP)
+        self.assertTrue(any(p.startswith("grader:") for p in found), found)
+
+    def test_key_holders_must_not_set_an_entrypoint(self):
+        found = ccb.problems(load("compose_grader_entrypoint.json"), IP)
+        self.assertEqual(found, ["grader: must not set an entrypoint"])
+        config = load("compose_good.json")
+        config["services"]["worker"]["entrypoint"] = ["sh"]
+        self.assertEqual(ccb.problems(config, IP), ["worker: must not set an entrypoint"])
+
+    def test_only_the_worker_and_the_grader_hold_the_key(self):
+        found = ccb.problems(load("compose_key_in_extra.json"), IP)
+        self.assertEqual(
+            found, ["extra: ANTHROPIC_API_KEY may be given only to the worker and the grader"]
+        )
+
+    def test_grader_is_optional(self):
+        config = load("compose_good.json")
+        del config["services"]["grader"]
+        self.assertEqual(ccb.problems(config, IP), [])
+
     def test_worker_is_optional(self):
         config = load("compose_good.json")
         del config["services"]["worker"]
@@ -106,6 +136,10 @@ class MainTest(unittest.TestCase):
             ("compose_db_published.json", "db"),
             ("compose_key_in_api.json", "api"),
             ("compose_worker_published.json", "worker"),
+            ("compose_grader_published.json", "grader"),
+            ("compose_grader_command.json", "grader"),
+            ("compose_key_in_extra.json", "extra"),
+            ("compose_grader_entrypoint.json", "grader"),
         ]:
             with self.subTest(fixture=fixture):
                 code, out = self.run_main(fixture)

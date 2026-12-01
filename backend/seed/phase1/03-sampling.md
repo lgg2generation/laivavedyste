@@ -97,3 +97,7 @@ Why: True of Anthropic's newer models and OpenAI's reasoning models as of late 2
 Q: Do you pay for unused max_tokens headroom?
 A: No, only for tokens actually generated
 Why: The cap is a limit, not a reservation; too small a cap truncates the answer.
+
+### explain why-sampling
+Q: Explain, as to a colleague, how temperature and max_tokens change what you get back from a model.
+A: Lower temperature sharpens the next-token distribution, but 0 does not guarantee determinism; max_tokens is a cap, not a target, and hitting it truncates the output; always check the stop reason before using the text.

@@ -121,3 +121,7 @@ Q: Why is the first request with a new schema slower than later ones?
 - [ ] Prompt caching is turned off for new schemas for an hour
 - [ ] The schema is checked by the provider's review team
 Why: Later requests with the same schema reuse the cached grammar.
+
+### explain why-validate-json
+Q: Explain, as to a colleague, why you still validate output when the provider offers structured outputs.
+A: Prompt-only JSON can break, JSON mode only guarantees syntax, structured outputs constrain decoding to the schema; truncation and refusals can still break it; validate with a schema library and check the stop reason; nullable not-found fields beat invented values.

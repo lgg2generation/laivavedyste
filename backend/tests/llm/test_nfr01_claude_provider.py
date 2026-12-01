@@ -218,6 +218,42 @@ def test_nfr01_make_provider_builds_the_claude_provider() -> None:
     assert isinstance(provider, ClaudeProvider)
     assert provider.model_for("score") == "score-model"
     assert provider.model_for("draft") == "draft-model"
+    with pytest.raises(ValueError, match="grade"):
+        provider.model_for("grade")
+
+
+def _grade_call(provider: ClaudeProvider) -> LlmResult:
+    return provider.complete_json(
+        system="S",
+        data_blocks=[DataBlock("learner_answer", "hello")],
+        schema=SCHEMA,
+        model_role="grade",
+        max_tokens=800,
+    )
+
+
+def test_nfr01_grading_calls_use_the_grade_model() -> None:
+    recorder = Recorder([tool_reply(VALID_INPUT)])
+    provider = ClaudeProvider(
+        api_key=KEY,
+        models={"score": "s-model", "draft": "d-model", "grade": "g-model"},
+        transport=httpx.MockTransport(recorder.handler),
+        sleep=recorder.sleeps.append,
+    )
+
+    _grade_call(provider)
+
+    [request] = recorder.requests
+    assert json.loads(request.content)["model"] == "g-model"
+
+
+def test_nfr01_a_role_without_a_model_sends_nothing() -> None:
+    recorder = Recorder([tool_reply(VALID_INPUT)])
+
+    with pytest.raises(ValueError, match="grade"):
+        _grade_call(recorder.provider())
+
+    assert recorder.requests == []
 
 
 def test_nfr01_timed_out_attempts_are_counted() -> None:

@@ -85,7 +85,11 @@ class ClaudeProvider:
         self._client.close()
 
     def model_for(self, role: ModelRole) -> str:
-        return self._models[role]
+        """The role's model name; ValueError before any request when none is configured."""
+        model = self._models.get(role)
+        if not model:
+            raise ValueError(f"no model configured for role {role}")
+        return model
 
     def complete_json(
         self,

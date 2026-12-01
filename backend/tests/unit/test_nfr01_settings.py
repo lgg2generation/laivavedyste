@@ -17,7 +17,7 @@ GOOD_ENV = {
 
 
 def test_nfr01_llm_settings_load() -> None:
-    settings = load_llm_settings(GOOD_ENV)
+    settings = load_llm_settings(GOOD_ENV, ("score", "draft"))
 
     assert settings.provider == "claude"
     assert settings.api_key == FAKE_KEY
@@ -65,4 +65,30 @@ def test_nfr01_worker_settings_need_the_key_and_model_names(
 
 
 def test_nfr01_provider_claude_is_accepted_explicitly() -> None:
-    assert load_llm_settings({**GOOD_ENV, "LLM_PROVIDER": "claude"}).provider == "claude"
+    env = {**GOOD_ENV, "LLM_PROVIDER": "claude"}
+    assert load_llm_settings(env, ("score", "draft")).provider == "claude"
+
+
+def test_nfr01_each_process_needs_only_its_own_model_variables() -> None:
+    env = {"ANTHROPIC_API_KEY": FAKE_KEY, "LLM_MODEL_GRADE": "grade-model-under-test"}
+
+    settings = load_llm_settings(env, ("grade",))
+
+    assert (settings.model_score, settings.model_draft, settings.model_grade) == (
+        None,
+        None,
+        "grade-model-under-test",
+    )
+    assert settings.models == {"grade": "grade-model-under-test"}
+    assert load_llm_settings(GOOD_ENV, ("score", "draft")).model_grade is None
+
+
+@pytest.mark.parametrize(
+    "env", [{"ANTHROPIC_API_KEY": FAKE_KEY}, {**GOOD_ENV, "LLM_MODEL_GRADE": " "}]
+)
+def test_nfr01_the_grade_role_needs_its_model_variable(env: dict[str, str]) -> None:
+    with pytest.raises(ConfigError) as raised:
+        load_llm_settings(env, ("grade",))
+
+    assert "LLM_MODEL_GRADE" in str(raised.value)
+    assert FAKE_KEY not in str(raised.value)

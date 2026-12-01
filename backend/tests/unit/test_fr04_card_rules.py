@@ -18,14 +18,24 @@ MCQ = {
 }
 
 
+EXPLAIN = {
+    "type": "explain_back",
+    "prompt": "Explain why a Lithuanian paragraph costs more tokens than its English translation.",
+    "answer": "Tokenizers are trained mostly on English; less common languages split into more, "
+    "shorter tokens; price is per token.",
+}
+
+
 def test_fr04_supported_card_types() -> None:
-    assert frozenset({"recall", "multiple_choice"}) == SUPPORTED_CARD_TYPES
+    assert frozenset({"recall", "multiple_choice", "explain_back"}) == SUPPORTED_CARD_TYPES
 
 
 def test_fr04_valid_cards() -> None:
     assert card_errors(RECALL) == []
     assert card_errors({**RECALL, "options": None, "explanation": "See lesson 3"}) == []
     assert card_errors(MCQ) == []
+    assert card_errors(EXPLAIN) == []
+    assert card_errors({**EXPLAIN, "options": None, "explanation": "See lesson 1."}) == []
 
 
 @pytest.mark.parametrize(
@@ -65,9 +75,25 @@ def test_fr04_six_options_are_allowed() -> None:
     assert card_errors({**MCQ, "options": [f"o{i}" for i in range(6)], "answer": "o5"}) == []
 
 
-@pytest.mark.parametrize("card_type", ["explain_back", "code", "image_occlusion", "podcast"])
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"answer": ""}, "answer"),
+        ({"answer": None}, "answer"),
+        ({"prompt": "   "}, "prompt"),
+        ({"options": ["a", "b"]}, "options"),
+        ({"options": []}, "options"),
+    ],
+)
+def test_fr04_explain_back_card_shape_errors(change: dict, field: str) -> None:
+    assert _fields(card_errors({**EXPLAIN, **change})) == {field}
+
+
+@pytest.mark.parametrize("card_type", ["code", "image_occlusion", "podcast"])
 def test_fr04_later_card_types_are_not_accepted_yet(card_type: str) -> None:
-    assert _fields(card_errors({**RECALL, "type": card_type})) == {"type"}
+    errors = card_errors({**RECALL, "type": card_type})
+    assert _fields(errors) == {"type"}
+    assert "explain_back" in errors[0][1]
 
 
 def test_fr04_options_and_answer_compare_stripped() -> None:

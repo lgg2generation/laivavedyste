@@ -12,6 +12,7 @@ FastAPI + Postgres 16. Runs in Docker on Edgar's mini PC, published only on the 
 - **ruff** clean (`uv run ruff check`). Type hints everywhere.
 - Seed content lives in `seed/<set>/` (FR-17). Check: `PYTHONPATH=src python3 -m learn_backend.seeding check seed/phase1`. Import on the mini PC, dry run first: `docker compose exec api python -m learn_backend.seeding import seed/phase1 --dry-run`, then without `--dry-run`.
 - Secrets only from env (`config.load_settings`); never log tokens, hashes or `DATABASE_URL`.
+- **Grader** (FR-24): compose service `grader` runs `python -m learn_backend.worker grade-loop` (`grading/run.py`); with `worker` it is the only holder of `ANTHROPIC_API_KEY`. The API only queues and reads `grades` and may import `grading.prompts`, never `grading.run`. Answer text never goes into logs or `llm_calls`.
 
 ## Tests
 

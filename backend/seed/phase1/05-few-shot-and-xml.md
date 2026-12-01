@@ -97,3 +97,7 @@ Why: Robustness, not a full injection defence; enforce important rules in code.
 Q: What recurring cost do few-shot examples add?
 A: Input tokens on every request
 Why: Keep them stable at the start of the prompt so prompt caching can discount them.
+
+### explain why-examples
+Q: Explain, as to a colleague, how to choose few-shot examples so they help rather than mislead.
+A: Use a few relevant, diverse examples wrapped in tags; the model copies whatever the examples share, so balance labels and vary length and wording; examples cost input tokens on every call, so keep them stable for caching.

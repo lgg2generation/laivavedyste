@@ -101,3 +101,7 @@ Why: Use it for evals, backfills and other work nobody is waiting for.
 Q: Why does output length dominate response latency?
 A: Output tokens are generated one at a time
 Why: Latency ≈ time to first token + output tokens ÷ generation speed.
+
+### explain why-cache
+Q: Explain, as to a colleague, how to make a model call cheaper and faster without changing the model.
+A: Output tokens cost more and are generated one by one, so ask for short outputs; caching needs a byte-identical prefix, so put stable content first; batch APIs trade latency for a lower price; then pick the smallest model that passes your evals.

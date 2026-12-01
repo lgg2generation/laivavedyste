@@ -96,8 +96,11 @@ def test_fr17_the_phase1_seed_is_valid_and_within_its_volume(phase1: SeedSet) ->
     assert {lesson.type for lesson in phase1.lessons} == {"text"}
     for lesson in phase1.lessons:
         assert lesson.source_url is not None and lesson.source_url.startswith("https://")
-        assert 3 <= len(lesson.cards) <= 8, lesson.key
-    cards = phase1.cards
+        quiz = [card for card in lesson.cards if card.type != "explain_back"]
+        assert 3 <= len(quiz) <= 8, lesson.key
+        assert [card.type for card in lesson.cards].count("explain_back") == 1, lesson.key
+    cards = [card for card in phase1.cards if card.type != "explain_back"]
+    assert {card.type for card in cards} == {"recall", "multiple_choice"}
     assert 70 <= len(cards) <= 90
     share = sum(card.type == "multiple_choice" for card in cards) / len(cards)
     assert 0.10 <= share <= 0.35, share

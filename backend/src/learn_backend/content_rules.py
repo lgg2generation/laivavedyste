@@ -1,4 +1,4 @@
-"""Per-type content rules (stdlib only, FR-03, FR-04).
+"""Per-type content rules (stdlib only, FR-03, FR-04, FR-24).
 
 Each function takes the merged state of a lesson or card (POST body, or the
 stored row with a PATCH applied) and returns `(field, message)` pairs; an
@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 Errors = list[tuple[str, str]]
 
 LESSON_TYPES = frozenset({"text", "image", "youtube", "link"})
-SUPPORTED_CARD_TYPES = frozenset({"recall", "multiple_choice"})
+SUPPORTED_CARD_TYPES = frozenset({"recall", "multiple_choice", "explain_back"})
 # Length limits shared by the API schemas and the seed validator (FR-17).
 MAX_URL_LENGTH = 2048
 MAX_TITLE = 200
@@ -112,7 +112,9 @@ def _options_errors(options: object) -> Errors:
 def card_errors(fields: Mapping[str, Any]) -> Errors:
     card_type = fields.get("type")
     if card_type not in SUPPORTED_CARD_TYPES:
-        return [("type", "must be recall or multiple_choice (other types come later)")]
+        return [
+            ("type", "must be recall, multiple_choice or explain_back (other types come later)")
+        ]
 
     errors: Errors = []
     answer, options = fields.get("answer"), fields.get("options")
@@ -121,9 +123,10 @@ def card_errors(fields: Mapping[str, Any]) -> Errors:
     if _blank(answer):
         errors.append(("answer", "is required"))
 
-    if card_type == "recall":
+    if card_type in ("recall", "explain_back"):
+        # An explain-back answer holds the key points an explanation must cover (FR-24).
         if options is not None:
-            errors.append(("options", "must be null for a recall card"))
+            errors.append(("options", f"must be null for a {card_type} card"))
     else:
         option_errors = _options_errors(options)
         errors.extend(option_errors)

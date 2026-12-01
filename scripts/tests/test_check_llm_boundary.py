@@ -131,6 +131,47 @@ class BoundaryTest(unittest.TestCase):
                 self.assertIn(f"{path}:2:", out)
                 self.assertIn(module, out)
 
+    def test_the_api_never_loads_model_calling_code(self):
+        grades = "backend/src/learn_backend/api/grades.py"
+        cases = [
+            (grades, "from learn_backend.grading.run import grade_once\n", "grading.run"),
+            (grades, "import learn_backend.grading.run\n", "grading.run"),
+            (grades, "from learn_backend.grading import run\n", "grading.run"),
+            ("backend/src/learn_backend/main.py", "import learn_backend.worker\n", "worker"),
+        ]
+        for path, text, module in cases:
+            with self.subTest(text=text):
+                code, out = self.check({path: "x = 1\n" + text})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{path}:2:", out)
+                self.assertIn(module, out)
+
+    def test_modules_the_api_loads_are_held_to_the_same_rule(self):
+        for path in (
+            "backend/src/learn_backend/schemas.py",
+            "backend/src/learn_backend/grading/prompts.py",
+            "backend/src/learn_backend/grading/queue.py",
+        ):
+            with self.subTest(path=path):
+                code, out = self.check({path: "x = 1\nfrom learn_backend.grading import run\n"})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{path}:2:", out)
+        code, out = self.check(
+            {"backend/src/learn_backend/grading/other.py": "from learn_backend.grading import run\n"}
+        )
+        self.assertEqual(code, 0, out)
+
+    def test_the_api_may_import_the_grading_prompts(self):
+        code, out = self.check(
+            {
+                "backend/src/learn_backend/api/grades.py": (
+                    "from learn_backend.grading.prompts import suggested_rating\n"
+                    "from learn_backend.grading import prompts\n"
+                )
+            }
+        )
+        self.assertEqual(code, 0, out)
+
     def test_only_the_pipeline_may_import_the_fetcher(self):
         code, out = self.check(
             {
