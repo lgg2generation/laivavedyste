@@ -70,5 +70,16 @@ New IDs added to the register as Planned: SEC-03 (this change), FR-20 and FR-21 
   - `llm_calls.item_id` is `ON DELETE SET NULL`, so the token log outlives a deleted item.
   - The worker knows its schema head as `worker.SCHEMA_HEAD` (a unit test checks it against `alembic/versions`); CLI usage errors exit 2.
   - An invalid score or draft reply that fails its schema is logged with our validator's messages (field paths, no values) in `llm_calls.error`.
+- After security and code review (2026-12-01):
+  - **Blocking fixed:** a page declaring `charset=idna` (or another codec that raises) made `html_to_text` raise and wedged the queue. `_decode` now falls back to UTF-8 on `LookupError`/`UnicodeError`/`ValueError`, and `run_once` has a per-item backstop: any unexpected error rolls back, logs only the error type and counts as a transient error (`internal error: <type>`), so the item fails after 3 runs and later items keep flowing (FR-13 text extended).
+  - Transactions: fetched title, text length and content hash are held in memory and written only with the item's next status; every read (including the budget check) ends with a commit, so no transaction is open during fetches or model calls (tested with a guard on every call). A budget stop or `ProviderFatal` leaves the item exactly as it was (FR-13 text extended).
+  - A model call whose reply was lost (no HTTP status) records an estimated token count that counts against both budgets (NFR-01 text extended).
+  - SEC-03: site-local `fec0::/10` and IPv4-translated `::ffff:0:0:0/96` are blocked (scenario gains two rows); the TLS handshake runs non-blocking under the overall deadline (SEC-03 text names it).
+  - The fetcher is given the item's canonical URL (IDNA host, no tracking parameters).
+  - `scripts/check_llm_boundary.py` also fails when `api/` or `main.py` imports `pipeline.process` or `worker`; an API test checks in a fresh interpreter that `create_app` loads neither them, the fetcher nor the Claude provider.
+  - `llm_calls.created_at` and `processed_at` use the call time (the run's `now` plus elapsed time), not the run start.
+  - A failing `release_run_lock` is logged and cannot mask the run's own error.
+  - Migration `0004` adds `ix_ingest_items_lesson_id`; deleting a drafted lesson answers 409.
+  - Test helpers merged into `tests/drafthelpers.py` (stdlib) and `tests/llmhelpers.py`.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

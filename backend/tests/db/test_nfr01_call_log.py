@@ -7,29 +7,20 @@ actually sent in a header and the test can check it reaches no row and no log li
 import itertools
 import json
 import logging
-from typing import Any
 
 import httpx
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from drafthelpers import valid_draft
 from learn_backend.llm.claude import ClaudeProvider
 from learn_backend.models import IngestStatus, LlmCall
-from pipelinehelpers import FakeFetch, add_item, run_once_with, score, valid_draft
+from llmhelpers import tool_reply
+from pipelinehelpers import FakeFetch, add_item, run_once_with, score
 
 # Built at runtime and not shaped like a real key (SEC-02).
 KEY = "-".join(["call", "log", "test", "key", "value"])
-
-
-def tool_reply(tool_input: dict[str, Any], usage: tuple[int, int]) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "content": [{"type": "tool_use", "id": "t", "name": "emit", "input": tool_input}],
-            "usage": {"input_tokens": usage[0], "output_tokens": usage[1]},
-        },
-    )
 
 
 def test_nfr01_every_call_is_logged(db_session: Session, caplog: pytest.LogCaptureFixture) -> None:

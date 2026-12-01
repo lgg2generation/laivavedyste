@@ -6,7 +6,7 @@
 - The connection goes to the checked address, never the name again, so a
   second DNS answer cannot swap in a private address (DNS rebinding).
 - Every redirect target goes through the same checks; at most 5 redirects.
-- One deadline (20 s) covers connecting and every read of every hop, headers
+- One deadline (20 s) covers connecting, the TLS handshake and every read of every hop, headers
   included: each `recv` first sets the socket timeout to the time left.
 - Bodies over 5 MiB and non-text responses are refused.
 
@@ -17,6 +17,7 @@ scripts/check_llm_boundary.py). Model output is never passed to it.
 import http.client
 import io
 import ipaddress
+import select
 import socket
 import ssl
 import time
@@ -191,15 +192,10 @@ def _open(
         raise FetchError("connection failed", transient=True) from None
     if target.scheme == "https":
         try:
-            sock.settimeout(deadline.remaining())
-            context = ssl.create_default_context()
-            sock = context.wrap_socket(sock, server_hostname=target.host)  # type: ignore[arg-type]
+            sock = _tls_handshake(sock, target.host, deadline)  # type: ignore[arg-type]
         except FetchError:
             sock.close()
             raise
-        except TimeoutError:
-            sock.close()
-            raise FetchError("timeout", transient=True) from None
         except ssl.SSLError:
             sock.close()
             raise FetchError("tls error") from None
@@ -207,6 +203,31 @@ def _open(
             sock.close()
             raise FetchError("connection failed", transient=True) from None
     return sock
+
+
+def _tls_handshake(sock: socket.socket, host: str, deadline: _Deadline) -> ssl.SSLSocket:
+    """TLS with normal certificate and SNI checks; the whole handshake, however many
+    reads it takes, must finish before the deadline (a peer dribbling handshake bytes
+    cannot hold the worker)."""
+    context = ssl.create_default_context()
+    tls = context.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
+    try:
+        tls.setblocking(False)
+        while True:
+            try:
+                tls.do_handshake()
+                break
+            except ssl.SSLWantReadError:
+                ready = select.select([tls], [], [], deadline.remaining())[0]
+            except ssl.SSLWantWriteError:
+                ready = select.select([], [tls], [], deadline.remaining())[1]
+            if not ready:
+                raise FetchError("timeout", transient=True)
+        tls.settimeout(deadline.remaining())
+    except BaseException:
+        tls.close()
+        raise
+    return tls
 
 
 def _read_body(response: http.client.HTTPResponse, max_bytes: int) -> bytes:

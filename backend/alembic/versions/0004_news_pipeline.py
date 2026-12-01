@@ -90,6 +90,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_ingest_items_status_created_at", "ingest_items", ["status", "created_at"])
     op.create_index("ix_ingest_items_content_hash", "ingest_items", ["content_hash"])
+    op.create_index("ix_ingest_items_lesson_id", "ingest_items", ["lesson_id"])
 
     op.create_table(
         "llm_calls",
@@ -127,6 +128,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_llm_calls_created_at", table_name="llm_calls")
     op.drop_table("llm_calls")
+    op.drop_index("ix_ingest_items_lesson_id", table_name="ingest_items")
     op.drop_index("ix_ingest_items_content_hash", table_name="ingest_items")
     op.drop_index("ix_ingest_items_status_created_at", table_name="ingest_items")
     op.drop_table("ingest_items")

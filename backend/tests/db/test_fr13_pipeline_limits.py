@@ -6,20 +6,11 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from drafthelpers import valid_draft
 from learn_backend.llm import ProviderError, ProviderFatal
 from learn_backend.models import Card, IngestItem, IngestOrigin, IngestStatus, Lesson, LlmCall
 from learn_backend.pipeline.fetch import FetchError
-from pipelinehelpers import (
-    NOW,
-    FakeFetch,
-    add_item,
-    add_topic,
-    provider,
-    reply,
-    run,
-    score,
-    valid_draft,
-)
+from pipelinehelpers import NOW, FakeFetch, add_item, add_topic, provider, reply, run, score
 
 
 def _count(session: Session, model: type) -> int:

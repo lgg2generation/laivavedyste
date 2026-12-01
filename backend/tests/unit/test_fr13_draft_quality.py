@@ -5,51 +5,14 @@ from typing import Any
 
 import pytest
 
+from drafthelpers import body
+from drafthelpers import valid_draft as shared_draft
 from learn_backend.content_quality import draft_errors, undated_volatile
 from learn_backend.seeding.format import prose_word_count
 
-FILLER = (
-    "The Model Context Protocol lets an application expose tools and data to a model "
-    "through one shared interface, so each integration is written once. "
-)
-
-
-def prose(words: int) -> str:
-    """`words` words of prose split into paragraphs of at most 60 words."""
-    pool = FILLER.split()
-    tokens = [pool[i % len(pool)] for i in range(words)]
-    paragraphs = [" ".join(tokens[i : i + 60]) for i in range(0, words, 60)]
-    return "\n\n".join(paragraphs)
-
-
-def body(words: int = 400, key_points: bool = True, extra: str = "") -> str:
-    """A body with exactly `words` words of prose besides `extra`."""
-    tail = "## Key points\n\n- one shared interface\n- write once" if key_points else ""
-    head = "## What changed\n\nSee [the spec](https://example.com/spec)."
-    used = prose_word_count(head) + (prose_word_count(tail) if tail else 0)
-    return "\n\n".join(part for part in (head, prose(words - used), extra, tail) if part)
-
 
 def valid_draft() -> dict[str, Any]:
-    return {
-        "title": "MCP spec update",
-        "body_md": body(),
-        "cards": [
-            {"type": "recall", "prompt": "What does MCP standardise?", "answer": "Tool access"},
-            {
-                "type": "recall",
-                "prompt": "Why use one interface?",
-                "answer": "Write it once",
-                "explanation": "Each integration serves every client.",
-            },
-            {
-                "type": "multiple_choice",
-                "prompt": "Which layer does MCP define?",
-                "answer": "Tool interface",
-                "options": ["Tool interface", "Model weights", "GPU drivers"],
-            },
-        ],
-    }
+    return shared_draft(cards=3)
 
 
 def test_fr13_the_fixture_draft_has_400_words_of_prose() -> None:

@@ -85,3 +85,21 @@ def test_fr13_nul_characters_are_dropped() -> None:
     assert extracted.title == "A B"
     assert extracted.text == "x y"
     assert "\x00" not in html_to_text(b"a\x00b", "text/plain").text
+
+
+@pytest.mark.parametrize("charset", ["idna", "undefined", "base64", "rot13", "utf-8-sig"])
+def test_fr13_hostile_charsets_fall_back_to_utf8(charset: str) -> None:
+    body = "<p>Caf\u00e9 \u00e0 la carte.</p>".encode() + b"\xff\x80"
+
+    from_header = html_to_text(body, f"text/html; charset={charset}")
+    from_meta = html_to_text(f'<meta charset="{charset}">'.encode() + body, "text/html")
+
+    for extracted in (from_header, from_meta):
+        assert extracted.text.startswith("Caf\u00e9 \u00e0 la carte.")
+
+
+def test_fr13_idna_fixture_page_is_read() -> None:
+    extracted = html_to_text(fixture("idna_charset.html"), "text/html; charset=idna")
+
+    assert extracted.title == "Idna page"
+    assert "x\u00e9" in extracted.text

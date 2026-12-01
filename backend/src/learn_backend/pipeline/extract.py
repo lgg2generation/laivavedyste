@@ -119,7 +119,9 @@ def _decode(body: bytes, content_type: str) -> str:
         charset = charset.decode("ascii", "replace")
     try:
         return body.decode(charset, errors="replace")
-    except LookupError:
+    except (LookupError, UnicodeError, ValueError):
+        # Unknown names ("undefined"), codecs that are not text encodings or that
+        # raise despite errors="replace" ("idna"): fall back, never fail the item.
         return body.decode("utf-8", errors="replace")
 
 

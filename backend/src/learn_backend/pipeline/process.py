@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal, NoReturn
 
-from sqlalchemy import Connection, case, func, select
+from sqlalchemy import Connection, Select, case, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -95,13 +95,34 @@ def _short(text: str) -> str:
     return text[:MAX_REASON]
 
 
+def _estimate(system: str, blocks: Sequence[DataBlock], max_tokens: int) -> Usage:
+    """Upper-bound guess for a call whose reply never arrived: ~3 characters per input
+    token, and every output token it was allowed."""
+    characters = len(system) + sum(len(block.text) + len(block.name) + 64 for block in blocks)
+    return Usage(characters // 3, max_tokens)
+
+
 def content_hash(text: str) -> str:
     """sha256 of the text lowercased with whitespace collapsed (design §5)."""
     normalised = " ".join(text.lower().split())
     return hashlib.sha256(normalised.encode("utf-8")).hexdigest()
 
 
+@dataclass
+class _Staged:
+    """What a fetch learned about the item. Held in memory while the run talks to the
+    network or the model, and written only together with the item's next state."""
+
+    title: str | None
+    text: str  # cut to what the model gets
+    chars: int
+    content_hash: str | None = None
+
+
 class _Run:
+    """One run. No transaction is open while it fetches or calls the model: every read
+    ends with a commit, and item changes are made only right before their commit."""
+
     def __init__(
         self,
         session: Session,
@@ -116,6 +137,18 @@ class _Run:
         self.settings = settings
         self.now = now
         self.report = RunReport()
+        self.staged: _Staged | None = None
+        self._started = time.monotonic()
+
+    def _clock(self) -> datetime:
+        """The run's `now` plus the time the run has taken so far."""
+        return self.now + timedelta(seconds=time.monotonic() - self._started)
+
+    def _read[T](self, statement: Select[tuple[T]]) -> T | None:
+        """One scalar read in its own short transaction."""
+        value = self.session.scalar(statement)
+        self.session.commit()
+        return value
 
     # Claim
 
@@ -132,9 +165,7 @@ class _Run:
         )
         if self.report.item_ids:
             query = query.where(IngestItem.id.not_in(self.report.item_ids))
-        item = self.session.scalar(query)
-        self.session.commit()
-        return item
+        return self._read(query)
 
     def run(self) -> RunReport:
         while self.report.items < self.settings.max_items_per_run:
@@ -143,24 +174,45 @@ class _Run:
                 break
             self.report.items += 1
             self.report.item_ids.append(item.id)
+            self.staged = None
             try:
                 self._process(item)
             except _ItemDone:
                 pass
             except _BudgetExhausted:
-                # Drop any pending change to the item: it stays as it was for the next run.
+                # The item stays exactly as it was for the next run.
                 self.session.rollback()
                 self.report.status = "budget"
                 log.info("token budget used up; run stops")
                 break
+            except ProviderFatal:
+                self.session.rollback()
+                raise
+            except Exception as exc:
+                # Backstop: an unexpected error on one item must not wedge the queue.
+                # Only the type is logged: the message could hold fetched text.
+                self.session.rollback()
+                log.error("item %s: unexpected %s", item.id, type(exc).__name__)
+                try:
+                    self._transient(item, f"internal error: {type(exc).__name__}")
+                except _ItemDone:
+                    pass
         return self.report
 
-    # Final states
+    # Item states (each ends in a commit)
+
+    def _apply_staged(self, item: IngestItem) -> None:
+        if self.staged is not None:
+            item.title = self.staged.title
+            item.text_chars = self.staged.chars
+            if self.staged.content_hash is not None:
+                item.content_hash = self.staged.content_hash
 
     def _finish(self, item: IngestItem, status: IngestStatus, reason: str) -> NoReturn:
+        self._apply_staged(item)
         item.status = status
         item.reason = _short(reason)
-        item.processed_at = self.now
+        item.processed_at = self._clock()
         self.session.commit()
         if status == IngestStatus.skipped:
             self.report.skipped += 1
@@ -183,37 +235,34 @@ class _Run:
     # Work
 
     def _process(self, item: IngestItem) -> None:
-        if self._already_a_lesson(item):
+        if self._read(select(Lesson.id).where(Lesson.source_url == item.canonical_url).limit(1)):
             self._finish(item, IngestStatus.skipped, "already a lesson")
-
-        title, text = self._fetch_text(item)
-
+        staged = self._fetch_text(item)
         if item.status == IngestStatus.new:
-            self._score(item, title, text)
-        self._draft(item, title, text)
+            self._score(item, staged)
+        self._draft(item, staged)
 
-    def _already_a_lesson(self, item: IngestItem) -> bool:
-        found = self.session.scalar(
-            select(Lesson.id).where(Lesson.source_url == item.canonical_url).limit(1)
-        )
-        self.session.commit()
-        return found is not None
-
-    def _fetch_text(self, item: IngestItem) -> tuple[str | None, str]:
+    def _fetch_text(self, item: IngestItem) -> _Staged:
         try:
-            fetched = self.fetch(item.url)
+            # The canonical URL: IDNA host, no tracking parameters, no fragment.
+            fetched = self.fetch(item.canonical_url)
         except FetchError as exc:
-            self._fetch_failed(item, exc)
+            if exc.transient:
+                self._transient(item, str(exc))
+            self._finish(item, IngestStatus.failed, str(exc))
         extracted = html_to_text(fetched.body, fetched.content_type)
-        item.title = extracted.title
-        item.text_chars = extracted.chars
+        self.staged = staged = _Staged(
+            title=extracted.title,
+            text=extracted.text[: prompts.MAX_MODEL_TEXT],
+            chars=extracted.chars,
+        )
         if extracted.chars < MIN_TEXT_CHARS:
             self._finish(item, IngestStatus.failed, "too little text")
-        item.content_hash = content_hash(extracted.text)
-        duplicate = self.session.scalar(
+        staged.content_hash = content_hash(extracted.text)
+        duplicate = self._read(
             select(IngestItem.id)
             .where(
-                IngestItem.content_hash == item.content_hash,
+                IngestItem.content_hash == staged.content_hash,
                 IngestItem.id != item.id,
                 IngestItem.status != IngestStatus.failed,
             )
@@ -222,22 +271,17 @@ class _Run:
         )
         if duplicate is not None:
             self._finish(item, IngestStatus.skipped, f"duplicate of {duplicate}")
-        return extracted.title, extracted.text[: prompts.MAX_MODEL_TEXT]
-
-    def _fetch_failed(self, item: IngestItem, exc: FetchError) -> NoReturn:
-        if exc.transient:
-            self._transient(item, str(exc))
-        self._finish(item, IngestStatus.failed, str(exc))
+        return staged
 
     # Model calls
 
-    def _blocks(self, item: IngestItem, title: str | None, text: str) -> list[DataBlock]:
+    def _blocks(self, item: IngestItem, staged: _Staged) -> list[DataBlock]:
         blocks = []
-        if title:
-            blocks.append(DataBlock("page_title", title))
+        if staged.title:
+            blocks.append(DataBlock("page_title", staged.title))
         if item.note:
             blocks.append(DataBlock("ingest_note", item.note))
-        blocks.append(DataBlock("article_text", text))
+        blocks.append(DataBlock("article_text", staged.text))
         return blocks
 
     def _call(
@@ -266,7 +310,7 @@ class _Run:
                 usage=usage,
                 outcome=outcome,
                 duration_ms=int((time.monotonic() - started) * 1000),
-                created_at=self.now,
+                created_at=self._clock(),
                 error=error,
             )
 
@@ -285,7 +329,11 @@ class _Run:
             record(Usage(0, 0), "error", "ProviderFatal")
             raise
         except ProviderError as exc:
-            record(Usage(0, 0), "error", f"ProviderError {exc.status or 'network'}")
+            # No HTTP status: the request may have reached the model before the
+            # connection broke or timed out, so count a conservative estimate
+            # against both budgets rather than nothing.
+            usage = Usage(0, 0) if exc.status is not None else _estimate(system, blocks, max_tokens)
+            record(usage, "error", f"ProviderError {exc.status or 'network'}")
             message = f"provider error {exc.status or 'network'}"
             if exc.retryable:
                 self._transient(item, message)
@@ -296,8 +344,8 @@ class _Run:
     def _check_budget(self) -> None:
         if self.report.tokens >= self.settings.max_tokens_per_run:
             raise _BudgetExhausted
-        since = self.now - timedelta(hours=24)
-        used = self.session.scalar(
+        since = self._clock() - timedelta(hours=24)
+        used = self._read(
             select(func.coalesce(func.sum(LlmCall.input_tokens + LlmCall.output_tokens), 0)).where(
                 LlmCall.created_at > since
             )
@@ -305,7 +353,7 @@ class _Run:
         if int(used or 0) >= self.settings.max_tokens_per_day:
             raise _BudgetExhausted
 
-    def _score(self, item: IngestItem, title: str | None, text: str) -> None:
+    def _score(self, item: IngestItem, staged: _Staged) -> None:
         slugs = list(self.session.scalars(select(Topic.slug)))
         self.session.commit()
         try:
@@ -313,7 +361,7 @@ class _Run:
                 item,
                 "score",
                 system=prompts.score_system(),
-                blocks=self._blocks(item, title, text),
+                blocks=self._blocks(item, staged),
                 schema=prompts.score_schema(slugs),
                 max_tokens=prompts.SCORE_MAX_TOKENS,
             )
@@ -325,11 +373,12 @@ class _Run:
         if item.origin == IngestOrigin.source and item.relevance < KEEP_THRESHOLD:
             self._finish(item, IngestStatus.skipped, item.reason)
         # Hand-sent (webhook) items skip the threshold; their score is still recorded.
+        self._apply_staged(item)
         item.status = IngestStatus.scored
         self.session.commit()
 
-    def _draft(self, item: IngestItem, title: str | None, text: str) -> None:
-        blocks = self._blocks(item, title, text)
+    def _draft(self, item: IngestItem, staged: _Staged) -> None:
+        blocks = self._blocks(item, staged)
         draft, errors = self._draft_call(
             item,
             "draft",
@@ -420,10 +469,11 @@ class _Run:
                     ),
                 )
             )
+        self._apply_staged(item)
         item.lesson_id = lesson.id
         item.topic_slug = topic.slug
         item.status = IngestStatus.drafted
-        item.processed_at = self.now
+        item.processed_at = self._clock()
         self.session.commit()
         self.report.drafted += 1
         log.info("item %s drafted", item.id)
@@ -453,7 +503,11 @@ def run_once(
         return _Run(session, provider, fetch, settings, now).run()
     finally:
         if lock_connection is not None:
-            release_run_lock(lock_connection)
+            try:
+                release_run_lock(lock_connection)
+            except SQLAlchemyError as exc:
+                # Never mask the run's own error; closing the connection frees the lock.
+                log.warning("releasing the run lock failed (%s)", type(exc).__name__)
 
 
 def previous_draft_text(draft: dict[str, Any]) -> str:

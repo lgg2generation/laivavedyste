@@ -95,6 +95,7 @@ class BoundaryTest(unittest.TestCase):
             "backend/src/learn_backend/main.py": "import learn_backend.pipeline.fetch\n",
             "backend/src/learn_backend/api/inbox.py": "from learn_backend.pipeline import fetch\n",
             "backend/src/learn_backend/api/other.py": "from ..pipeline.fetch import fetch\n",
+            "backend/src/learn_backend/api/star.py": "from learn_backend.pipeline import *\n",
         }
         for path, text in cases.items():
             with self.subTest(path=path):
@@ -102,6 +103,33 @@ class BoundaryTest(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(f"{path}:2:", out)
                 self.assertIn("pipeline.fetch", out)
+
+    def test_the_api_never_runs_the_pipeline_or_loads_the_worker(self):
+        cases = {
+            "backend/src/learn_backend/api/a.py": (
+                "from learn_backend.pipeline.process import run_once\n",
+                "pipeline.process",
+            ),
+            "backend/src/learn_backend/api/b.py": (
+                "from learn_backend.pipeline import process\n",
+                "pipeline.process",
+            ),
+            "backend/src/learn_backend/main.py": ("import learn_backend.worker\n", "worker"),
+            "backend/src/learn_backend/api/c.py": (
+                "from learn_backend import worker\n",
+                "worker",
+            ),
+            "backend/src/learn_backend/api/d.py": (
+                "from learn_backend.worker.settings import load_worker_settings\n",
+                "worker",
+            ),
+        }
+        for path, (text, module) in cases.items():
+            with self.subTest(path=path):
+                code, out = self.check({path: "x = 1\n" + text})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{path}:2:", out)
+                self.assertIn(module, out)
 
     def test_only_the_pipeline_may_import_the_fetcher(self):
         code, out = self.check(

@@ -406,3 +406,35 @@ def test_sec03_the_request_names_the_host_and_asks_for_identity(spy: ConnectSpy)
     assert "\r\nHost: news.example\r\n" in head
     assert "\r\nAccept-Encoding: identity\r\n" in head
     assert "LearnToUnlockBot" in head
+
+
+def test_sec03_the_deadline_covers_the_tls_handshake() -> None:
+    """A listener that accepts and never answers the TLS ClientHello."""
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    accepted: list[socket.socket] = []
+
+    def accept() -> None:
+        conn, _ = listener.accept()
+        accepted.append(conn)
+
+    threading.Thread(target=accept, daemon=True).start()
+    started = time.monotonic()
+    try:
+        with pytest.raises(FetchError) as raised:
+            fetch(
+                "https://127.0.0.1/",
+                resolve=local_resolve,
+                connect=lambda ip, _port, timeout: socket.create_connection(
+                    (ip, port), timeout=timeout
+                ),
+                policy=lambda ip: str(ip) != "127.0.0.1",
+                limits=Limits(total_s=1.0),
+            )
+    finally:
+        for conn in accepted:
+            conn.close()
+        listener.close()
+
+    assert (str(raised.value), raised.value.transient) == ("timeout", True)
+    assert time.monotonic() - started < 3

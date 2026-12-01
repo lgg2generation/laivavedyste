@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from drafthelpers import valid_draft, words
 from learn_backend.models import (
     Card,
     CardState,
@@ -21,18 +22,7 @@ from learn_backend.models import (
     Topic,
     TopicKind,
 )
-from pipelinehelpers import (
-    FakeFetch,
-    add_item,
-    add_topic,
-    article_html,
-    page,
-    provider,
-    run,
-    score,
-    valid_draft,
-    words,
-)
+from pipelinehelpers import FakeFetch, add_item, add_topic, article_html, page, provider, run, score
 
 
 def _lessons(session: Session) -> list[Lesson]:

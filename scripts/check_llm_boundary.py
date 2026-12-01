@@ -7,8 +7,9 @@ Scans git-tracked files under backend/src/ and prints `path:line: reason` for:
 - a provider host, provider SDK import, `ollama`, the provider key variable or
   the `x-api-key` header in a file outside learn_backend/llm/;
 - a hard-coded Claude model id anywhere (model names come only from env);
-- an import of learn_backend.pipeline.fetch from learn_backend/api/ or
-  learn_backend/main.py: the API process never fetches URLs.
+- an import of learn_backend.pipeline.fetch, learn_backend.pipeline.process or
+  learn_backend.worker from learn_backend/api/ or learn_backend/main.py: the API
+  process never fetches URLs, runs the pipeline or loads the worker.
 
 Exit 1 on any hit, 2 if the root or the file list cannot be read, else 0.
 """
@@ -23,7 +24,12 @@ SRC = "backend/src/"
 LLM_DIR = "backend/src/learn_backend/llm/"
 API_DIR = "backend/src/learn_backend/api/"
 MAIN = "backend/src/learn_backend/main.py"
-FETCH_MODULE = "learn_backend.pipeline.fetch"
+# The API process never fetches URLs, runs the pipeline or loads the worker (SEC-03).
+API_FORBIDDEN = (
+    "learn_backend.pipeline.fetch",
+    "learn_backend.pipeline.process",
+    "learn_backend.worker",
+)
 
 OUTSIDE_LLM = (
     ("provider host outside llm/", re.compile(r"api\.anthropic\.com", re.IGNORECASE)),
@@ -45,38 +51,47 @@ def tracked_files(root: Path) -> list[str]:
     return [name for name in result.stdout.decode("utf-8", "replace").split("\0") if name]
 
 
-def _imports_fetch(path: str, text: str) -> list[int]:
-    """Line numbers of imports of learn_backend.pipeline.fetch (absolute or relative)."""
+def _forbidden(name: str) -> str | None:
+    """The forbidden module that `name` is or lies inside, else None."""
+    for module in API_FORBIDDEN:
+        if name == module or name.startswith(module + "."):
+            return module
+    return None
+
+
+def _forbidden_imports(path: str, text: str) -> list[tuple[int, str]]:
+    """(line, module) for imports of the worker side (fetcher, pipeline run, worker)."""
     try:
         tree = ast.parse(text, filename=path)
     except SyntaxError:
         # Unparseable: fall back to a plain text search.
         return [
-            number
+            (number, module)
             for number, line in enumerate(text.splitlines(), start=1)
-            if "pipeline.fetch" in line or re.search(r"pipeline\s+import\s+.*\bfetch\b", line)
+            for module in API_FORBIDDEN
+            if module.removeprefix("learn_backend.") in line
         ]
-    lines = []
+    hits = []
     for node in ast.walk(tree):
+        names: list[str] = []
         if isinstance(node, ast.Import):
-            if any(
-                alias.name == FETCH_MODULE or alias.name.startswith(FETCH_MODULE + ".")
-                for alias in node.names
-            ):
-                lines.append(node.lineno)
+            names = [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             module = node.module or ""
-            absolute = module if node.level == 0 else f"learn_backend.{module.split('.', 1)[-1]}"
-            if (
-                module.endswith("pipeline.fetch")
-                or absolute.startswith(FETCH_MODULE)
-                or (
-                    (module.endswith("pipeline") or absolute == "learn_backend.pipeline")
-                    and any(alias.name in ("fetch", "*") for alias in node.names)
-                )
-            ):
-                lines.append(node.lineno)
-    return sorted(lines)
+            # Relative imports inside learn_backend: resolve against the package root.
+            base = module if node.level == 0 else f"learn_backend.{module}".rstrip(".")
+            if node.level > 0 and module.startswith("learn_backend"):
+                base = module
+            names = [base] + [f"{base}.{alias.name}" for alias in node.names]
+            if any(alias.name == "*" for alias in node.names):
+                # A star import loads whatever the package exposes: treat it as all of it.
+                names += [m for m in API_FORBIDDEN if m.startswith(base + ".")]
+        for name in names:
+            module = _forbidden(name)
+            if module is not None:
+                hits.append((node.lineno, module))
+                break
+    return sorted(set(hits))
 
 
 def scan_text(path: str, text: str) -> list[str]:
@@ -89,8 +104,9 @@ def scan_text(path: str, text: str) -> list[str]:
             if pattern.search(line):
                 hits.append(f"{path}:{number}: {what}")
     if path.endswith(".py") and (path.startswith(API_DIR) or path == MAIN):
-        for number in _imports_fetch(path, text):
-            hits.append(f"{path}:{number}: the API imports pipeline.fetch (SEC-03)")
+        for number, module in _forbidden_imports(path, text):
+            short = module.removeprefix("learn_backend.")
+            hits.append(f"{path}:{number}: the API imports {short} (SEC-03)")
     return hits
 
 

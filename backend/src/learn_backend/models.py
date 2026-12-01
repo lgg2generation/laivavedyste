@@ -249,6 +249,7 @@ class IngestItem(Base):
         CheckConstraint("char_length(note) <= 500", name="note_length"),
         Index("ix_ingest_items_status_created_at", "status", "created_at"),
         Index("ix_ingest_items_content_hash", "content_hash"),
+        Index("ix_ingest_items_lesson_id", "lesson_id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()

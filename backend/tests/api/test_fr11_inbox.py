@@ -8,8 +8,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from drafthelpers import valid_draft
 from learn_backend.models import Lesson, LessonStatus, LessonType, Topic
-from pipelinehelpers import add_item, add_topic, provider, run, score, valid_draft
+from pipelinehelpers import add_item, add_topic, provider, run, score
 
 
 def _lesson(

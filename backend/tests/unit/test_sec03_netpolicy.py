@@ -33,6 +33,9 @@ BLOCKED = [
     "64:ff9b::a9fe:a9fe",
     "2001:0:4136:e378:8000:63bf:f5ff:fffe",  # Teredo, client 10.0.0.1
     "::10.0.0.1",
+    "fec0::1",  # site-local
+    "::ffff:0:a00:1",  # IPv4-translated 10.0.0.1
+    "::ffff:0:7f00:1",  # IPv4-translated 127.0.0.1
 ]
 ALLOWED = ["93.184.216.34", "2606:4700:4700::1111"]
 

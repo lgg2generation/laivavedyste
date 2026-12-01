@@ -21,6 +21,7 @@ from learn_backend.llm import (
 )
 from learn_backend.llm.claude import ClaudeProvider
 from learn_backend.llm.settings import LlmSettings
+from llmhelpers import tool_reply
 
 KEY = "test-key"
 SCHEMA: dict[str, Any] = {
@@ -30,20 +31,6 @@ SCHEMA: dict[str, Any] = {
     "properties": {"answer": {"type": "string", "minLength": 1}},
 }
 VALID_INPUT = {"answer": "42"}
-
-
-def tool_reply(tool_input: object, usage: tuple[int, int] = (120, 80)) -> httpx.Response:
-    return httpx.Response(
-        200,
-        json={
-            "id": "msg_1",
-            "type": "message",
-            "role": "assistant",
-            "content": [{"type": "tool_use", "id": "tu_1", "name": "emit", "input": tool_input}],
-            "stop_reason": "tool_use",
-            "usage": {"input_tokens": usage[0], "output_tokens": usage[1]},
-        },
-    )
 
 
 class Recorder:

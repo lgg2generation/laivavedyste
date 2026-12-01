@@ -10,6 +10,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from drafthelpers import words
 from learn_backend.llm import Provider, Usage
 from learn_backend.llm.fake import FakeProvider, FakeReply, Script
 from learn_backend.models import IngestItem, IngestOrigin, Topic, TopicKind
@@ -18,16 +19,7 @@ from learn_backend.pipeline.process import PipelineSettings, RunReport, run_once
 from learn_backend.pipeline.urls import canonical_url
 
 NOW = datetime(2026, 12, 1, 18, 0, tzinfo=UTC)
-FILLER = (
-    "The Model Context Protocol lets an application expose tools and data to a model "
-    "through one shared interface so each integration is written once and reused "
-)
 _clock = itertools.count()
-
-
-def words(n: int, seed: str = "") -> str:
-    pool = (seed + " " + FILLER).split() if seed else FILLER.split()
-    return " ".join(pool[i % len(pool)] for i in range(n))
 
 
 def article_html(text: str | None = None, title: str = "Big news") -> bytes:
@@ -75,30 +67,6 @@ class FakeFetch:
 
 def score(relevance: int = 8, reason: str = "MCP spec change", topic: str = "news") -> dict:
     return {"relevance": relevance, "reason": reason, "topic": topic}
-
-
-def valid_draft(cards: int = 4, title: str = "MCP spec update") -> dict[str, Any]:
-    body = (
-        "## What changed\n\nSee [the spec](https://example.com/spec).\n\n"
-        + words(200)
-        + "\n\n"
-        + words(200)
-        + "\n\n## Key points\n\n- one shared interface\n- write once"
-    )
-    all_cards: list[dict[str, Any]] = [
-        {"type": "recall", "prompt": "What does MCP standardise?", "answer": "Tool access"},
-        {"type": "recall", "prompt": "Why one interface?", "answer": "Write it once"},
-        {
-            "type": "multiple_choice",
-            "prompt": "Which layer does MCP define?",
-            "answer": "Tool interface",
-            "options": ["Tool interface", "Model weights", "GPU drivers"],
-            "explanation": "MCP is about how tools are exposed.",
-        },
-        {"type": "recall", "prompt": "Who hosts an MCP server?", "answer": "The tool owner"},
-        {"type": "recall", "prompt": "What does a client list?", "answer": "Tools"},
-    ]
-    return {"title": title, "body_md": body, "cards": all_cards[:cards]}
 
 
 def reply(data: dict[str, Any], usage: tuple[int, int] = (0, 0)) -> FakeReply:
