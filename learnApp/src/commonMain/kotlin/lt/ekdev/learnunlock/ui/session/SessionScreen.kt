@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +72,17 @@ fun SessionScreen(controller: SessionController, onHome: () -> Unit, modifier: M
                         },
                     )
                     is SessionState.Complete -> SessionCompleteView(s.nothingToLearn, header, onHome)
+                    is SessionState.Failed -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(text = s.message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.error)
+                        Button(
+                            onClick = { controller.open() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Text(text = Strings.sessionRetry)
+                        }
+                    }
                 }
             }
         }

@@ -15,6 +15,7 @@ import kotlinx.datetime.toLocalDateTime
 import lt.ekdev.learnunlock.data.local.LocalStore
 import lt.ekdev.learnunlock.domain.session.CardInfo
 import lt.ekdev.learnunlock.domain.session.CardKind
+import lt.ekdev.learnunlock.domain.session.CardStep
 import lt.ekdev.learnunlock.domain.session.LessonInfo
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
 import lt.ekdev.learnunlock.domain.session.NextItem
@@ -31,6 +32,7 @@ import lt.ekdev.learnunlock.domain.session.SessionState
 import lt.ekdev.learnunlock.domain.session.SessionSummary
 import lt.ekdev.learnunlock.domain.session.choiceOptions
 import lt.ekdev.learnunlock.domain.session.optionOrder
+import lt.ekdev.learnunlock.text.Strings
 
 /** What the UI sends; the controller adds the time from its clock. */
 sealed interface SessionAction {
@@ -77,35 +79,49 @@ class SessionController(
     val summary: StateFlow<SessionSummary> = _summary.asStateFlow()
     val header: StateFlow<SessionHeader?> = _header.asStateFlow()
 
-    /** Creates or extends today's plan and shows what comes next (the session screen calls it when shown). */
+    /** Creates or extends today's plan and shows what comes next (the session screen calls it when shown, and Retry). */
     fun open() {
-        scope.launch { guarded { mutex.withLock { openLocked() } } }
+        scope.launch { mutex.withLock { guarded(showFailure = true) { openLocked() } } }
     }
 
     /** The UI's only way to answer. */
     fun send(action: SessionAction) {
-        scope.launch { guarded { mutex.withLock { handleLocked(action) } } }
+        scope.launch { mutex.withLock { guarded(showFailure = true) { handleLocked(action) } } }
     }
 
-    /** Re-reads [summary] for the home card. */
+    /** Re-reads [summary] for the home card (stamping completion like [progressToday]). */
     fun refreshSummary() {
-        scope.launch { guarded { mutex.withLock { updateSummary(clock.now()) } } }
+        scope.launch { mutex.withLock { guarded(showFailure = false) { updateSummary(clock.now()) } } }
     }
 
-    /** Today's progress for the daily gate (FR-05); null when no plan exists for today. */
-    suspend fun progressToday(): SessionProgress? {
-        val plan = todaysPlan(clock.now()) ?: return null
-        return SessionProgress.of(plan, store.snapshot())
+    /**
+     * Today's progress for the daily gate (FR-05); null when no plan exists for today.
+     * Reads the plan and its rows in one transaction and, like every progress computation
+     * here, stores `completedAtMs` the first time a non-empty plan is complete, so the gate
+     * never re-locks after a later rejection (design §3, §5).
+     */
+    suspend fun progressToday(): SessionProgress? = mutex.withLock {
+        val now = clock.now()
+        val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        val plan = SessionPlan.decode(text)?.takeIf { it.date == dateOf(now) } ?: return@withLock null
+        val progress = SessionProgress.of(plan, snapshot)
+        stampCompletion(plan, progress, now)
+        progress
     }
 
-    // A failing store leaves the state as it is; no exception text is kept or shown.
-    private suspend fun guarded(block: suspend () -> Unit) {
+    // A store failure never freezes the screen: a spinner or a card waiting for its write
+    // becomes Failed (with Retry); other states stay, so the action can be repeated. No
+    // exception text is kept or shown.
+    private suspend fun guarded(showFailure: Boolean, block: suspend () -> Unit) {
         try {
             block()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Unit
+            val current = _state.value
+            if (showFailure && (current is SessionState.Loading || (current is SessionState.Card && current.busy))) {
+                _state.value = SessionState.Failed(Strings.sessionLoadFailed)
+            }
         }
     }
 
@@ -169,13 +185,18 @@ class SessionController(
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
-            // The card was removed by a sync: it counts as settled; move on without an error.
-            showNext(clock.now(), keepCurrent = false)
+            if (store.card(effect.cardId) == null) {
+                // The card was removed by a sync: it counts as settled; move on without an error.
+                showNext(clock.now(), keepCurrent = false)
+            } else {
+                dispatch(SessionEvent.RecordFailed)
+            }
             return
         } catch (e: Exception) {
             dispatch(SessionEvent.RecordFailed)
             return
         }
+        // From here the answer is stored: any failure below ends in Failed via guarded(), never a busy card.
         onReviewRecorded()
         val card = _state.value as? SessionState.Card
         val detour = card?.let { lessonInfo(it.card.lessonId) }
@@ -202,15 +223,13 @@ class SessionController(
         }
     }
 
-    // Progress of the stored plan; stamps `completedAtMs` once for a non-empty plan; updates header and summary.
+    // Progress of the stored plan (whatever its date), read with its rows in one transaction;
+    // stamps completion; updates header and summary.
     private suspend fun updateProgress(now: Instant): Triple<SessionPlan, SessionProgress, SessionSnapshot>? {
-        var plan = storedPlan() ?: return null
-        val snapshot = store.snapshot()
+        val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        var plan = SessionPlan.decode(text) ?: return null
         val progress = SessionProgress.of(plan, snapshot)
-        if (progress.isComplete && !plan.isEmpty && plan.completedAtMs == null) {
-            plan = plan.copy(completedAtMs = now.toEpochMilliseconds())
-            store.putMeta(SessionPlan.META_KEY, plan.encode())
-        }
+        plan = stampCompletion(plan, progress, now)
         val maxReviews = store.sessionMaxReviews()
         val build = SessionBuilder.build(snapshot, now, zone, maxReviews)
         _header.value = SessionHeader(progress.settledCount, progress.totalCount, progress.phase, build.reviewsDoneToday, maxReviews)
@@ -218,13 +237,23 @@ class SessionController(
         return Triple(plan, progress, snapshot)
     }
 
+    /** Stores `completedAtMs` = [now] the first time a non-empty [plan] is complete; returns the plan as stored. */
+    private suspend fun stampCompletion(plan: SessionPlan, progress: SessionProgress, now: Instant): SessionPlan {
+        if (!progress.isComplete || plan.isEmpty || plan.completedAtMs != null) return plan
+        val stamped = plan.copy(completedAtMs = now.toEpochMilliseconds())
+        store.putMeta(SessionPlan.META_KEY, stamped.encode())
+        return stamped
+    }
+
     private suspend fun updateSummary(now: Instant) {
-        val plan = todaysPlan(now)
+        val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        val plan = SessionPlan.decode(text)?.takeIf { it.date == dateOf(now) }
         if (plan != null) {
-            _summary.value = summaryOf(plan, SessionProgress.of(plan, store.snapshot()))
+            val progress = SessionProgress.of(plan, snapshot)
+            _summary.value = summaryOf(stampCompletion(plan, progress, now), progress)
             return
         }
-        val build = SessionBuilder.build(store.snapshot(), now, zone, store.sessionMaxReviews())
+        val build = SessionBuilder.build(snapshot, now, zone, store.sessionMaxReviews())
         val title = build.newLesson?.let { store.lessonTitle(it.lessonId) }
         _summary.value = SessionSummary.NotStarted(build.reviews.size, title)
     }
@@ -239,8 +268,6 @@ class SessionController(
     // The plan the screen runs on, whatever its date: a session left open past midnight keeps
     // its plan until the next open() (design §2).
     private suspend fun storedPlan(): SessionPlan? = SessionPlan.decode(store.metaValue(SessionPlan.META_KEY))
-
-    private suspend fun todaysPlan(now: Instant): SessionPlan? = storedPlan()?.takeIf { it.date == dateOf(now) }
 
     private fun dateOf(now: Instant): String = now.toLocalDateTime(zone).date.toString()
 
@@ -261,13 +288,19 @@ class SessionController(
     private suspend fun lessonInfo(id: String): LessonInfo? =
         store.lesson(id)?.let { LessonInfo(it.id, it.title, it.type, it.bodyMd, it.mediaUrl) }
 
+    // On reopen: keep what is on screen when it is still the next thing (or an answered card
+    // or detour waiting for Edgar's Continue/close). Never a card waiting for its write.
     private fun isStillCurrent(state: SessionState, item: NextItem?): Boolean = when (state) {
-        is SessionState.Card -> item is NextItem.Card && item.cardId == state.card.id
+        is SessionState.Card -> when {
+            state.busy -> false
+            state.step is CardStep.Graded -> item != null
+            else -> item is NextItem.Card && item.cardId == state.card.id
+        }
         is SessionState.Lesson -> when (val purpose = state.purpose) {
             LessonPurpose.NewLesson -> item is NextItem.Lesson && item.lessonId == state.lesson.id
             is LessonPurpose.FromCard -> item is NextItem.Card && item.cardId == purpose.back.card.id
             is LessonPurpose.AfterCard -> item != null
         }
-        SessionState.Loading, is SessionState.Complete -> false
+        SessionState.Loading, is SessionState.Complete, is SessionState.Failed -> false
     }
 }

@@ -283,38 +283,45 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
 
     /** What [lt.ekdev.learnunlock.domain.session.SessionBuilder] needs, in one read. */
     suspend fun snapshot(): SessionSnapshot = withContext(dispatcher) {
-        db.transactionWithResult {
-            SessionSnapshot(
-                topics = content.allTopics().executeAsList().map { SnapshotTopic(it.id, it.position) },
-                lessons = content.allLessons().executeAsList().map {
-                    SnapshotLesson(it.id, it.topic_id, LessonStatus.fromWire(it.status), it.position, Instant.parse(it.created_at))
-                },
-                cards = content.allCards().executeAsList().map {
-                    SnapshotCard(
-                        id = it.id,
-                        lessonId = it.lesson_id,
-                        state = CardState.fromWire(it.state),
-                        due = Instant.fromEpochMilliseconds(it.due),
-                        createdAt = Instant.parse(it.created_at),
-                        type = it.type,
-                        answer = it.answer,
-                        optionsJson = it.options_json,
-                    )
-                },
-                reviews = reviews.allReviews().executeAsList().map {
-                    SnapshotReview(
-                        id = it.id,
-                        cardId = it.card_id,
-                        reviewedAt = Instant.fromEpochMilliseconds(it.reviewed_at),
-                        syncState = SyncState.fromWire(it.sync_state),
-                        rating = it.rating.toInt(),
-                        tooFast = it.too_fast != 0L,
-                        answerMode = it.answer_mode,
-                    )
-                },
-            )
-        }
+        db.transactionWithResult { readSnapshot() }
     }
+
+    /** The meta value of [key] and a [snapshot], read in one transaction (the session plan and its rows, FR-18). */
+    suspend fun snapshotWithMeta(key: String): Pair<String?, SessionSnapshot> = withContext(dispatcher) {
+        db.transactionWithResult { meta.metaValue(key).executeAsOneOrNull() to readSnapshot() }
+    }
+
+    // Call inside a transaction.
+    private fun readSnapshot(): SessionSnapshot =
+        SessionSnapshot(
+            topics = content.allTopics().executeAsList().map { SnapshotTopic(it.id, it.position) },
+            lessons = content.allLessons().executeAsList().map {
+                SnapshotLesson(it.id, it.topic_id, LessonStatus.fromWire(it.status), it.position, Instant.parse(it.created_at))
+            },
+            cards = content.allCards().executeAsList().map {
+                SnapshotCard(
+                    id = it.id,
+                    lessonId = it.lesson_id,
+                    state = CardState.fromWire(it.state),
+                    due = Instant.fromEpochMilliseconds(it.due),
+                    createdAt = Instant.parse(it.created_at),
+                    type = it.type,
+                    answer = it.answer,
+                    optionsJson = it.options_json,
+                )
+            },
+            reviews = reviews.allReviews().executeAsList().map {
+                SnapshotReview(
+                    id = it.id,
+                    cardId = it.card_id,
+                    reviewedAt = Instant.fromEpochMilliseconds(it.reviewed_at),
+                    syncState = SyncState.fromWire(it.sync_state),
+                    rating = it.rating.toInt(),
+                    tooFast = it.too_fast != 0L,
+                    answerMode = it.answer_mode,
+                )
+            },
+        )
 
     /** The per-day review limit the last sync stored; [DEFAULT_MAX_REVIEWS] until then. */
     suspend fun sessionMaxReviews(): Int = withContext(dispatcher) {

@@ -77,8 +77,9 @@ private fun StringBuilder.appendPlain(inlines: List<MdInline>) {
 
 /**
  * Whether [target] may be opened in the browser: an `http`/`https` URL (scheme in any
- * case) with a non-empty host and no whitespace, control, bidirectional-control or
- * invisible formatting character, so the label Edgar reads is the URL that opens (FR-18).
+ * case) with a non-empty ASCII host, no user info (`@`) or backslash in the authority,
+ * and no whitespace or hidden character ([visibleTarget] would escape it), so the label
+ * Edgar reads is the URL that opens (FR-18).
  */
 fun isOpenableLink(target: String): Boolean {
     val rest = when {
@@ -88,13 +89,15 @@ fun isOpenableLink(target: String): Boolean {
     }
     if (target.any { it.isWhitespace() || isHiddenChar(it) }) return false
     val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }
-    val host = authority.substringAfterLast('@').substringBefore(':')
+    if (authority.any { it == '@' || it == '\\' || it.code > 0x7F }) return false
+    val host = authority.substringBefore(':')
     return host.isNotEmpty()
 }
 
 /**
- * [target] as a label: every control, bidirectional-control or invisible character is
- * written as `\uXXXX`, so a label can never be reordered or hide part of the URL.
+ * [target] as a label: every control, format (bidirectional, zero-width, tag), surrogate
+ * (non-BMP) or Hangul-filler character is written as `\uXXXX`, so a label can never be
+ * reordered or hide part of the URL.
  */
 fun visibleTarget(target: String): String = buildString {
     for (c in target) {
@@ -104,6 +107,8 @@ fun visibleTarget(target: String): String = buildString {
 
 private fun isHiddenChar(c: Char): Boolean {
     val code = c.code
+    if (c.isSurrogate() || c.category == CharCategory.CONTROL || c.category == CharCategory.FORMAT) return true
+    if (code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0) return true // Hangul fillers
     return code <= 0x1F || code in 0x7F..0x9F ||
         code == 0x200E || code == 0x200F || code in 0x202A..0x202E || code in 0x2066..0x2069 ||
         code in 0x200B..0x200D || code == 0x2060 || code == 0xFEFF
@@ -132,6 +137,7 @@ object MarkdownParser {
 
 private const val MAX_FENCE_RUN = 32 // longer backtick/tilde runs are text, not a fence
 private const val MAX_BREAK_RUN = 200 // longer -/*/_ runs are text, not a thematic break
+private const val MAX_TABLE_COLUMNS = 32 // a wider header row is a paragraph, not a table
 
 private data class Fence(val char: Char, val run: Int, val indent: Int, val language: String?)
 
@@ -307,7 +313,7 @@ private class BlockParser(md: String) {
         val width = header.size
         val rows = ArrayList<List<List<MdInline>>>()
         var i = from + 2
-        while (i < lines.size && lines[i].isNotBlank() && !startsOtherBlock(lines[i])) {
+        while (i < lines.size && lines[i].isNotBlank() && lines[i].contains('|') && !startsOtherBlock(lines[i])) {
             val cells = splitCells(lines[i]).take(width)
             rows += (cells + List(width - cells.size) { "" }).map { MarkdownParser.parseInlines(it) }
             i++
@@ -409,7 +415,7 @@ private fun listItem(line: String): ParsedItem? {
 private fun isTableStart(line: String, next: String): Boolean {
     if (!line.contains('|') || !next.contains('|')) return false
     val separator = splitCells(next)
-    if (separator.isEmpty() || !separator.all(::isSeparatorCell)) return false
+    if (separator.isEmpty() || separator.size > MAX_TABLE_COLUMNS || !separator.all(::isSeparatorCell)) return false
     return splitCells(line).size == separator.size
 }
 
@@ -640,6 +646,7 @@ private class InlineParser(private val s: String) {
                 if (j - start > MAX_TARGET_SCAN) return null
                 val c = s[j]
                 if (c == ' ' || c == '\t' || c == '\n') break
+                if (c == '[' || c == ']') return null // keeps repeated `](` scans short
                 if (c == '\\' && j + 1 < s.length) {
                     j += 2
                     continue

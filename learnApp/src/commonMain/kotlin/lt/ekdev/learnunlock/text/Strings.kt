@@ -81,6 +81,8 @@ object Strings {
     const val sessionLessonRead = "I've read it - start the cards"
     const val sessionBackToCards = "Back to the cards"
     const val sessionComplete = "Session complete"
+    const val sessionLoadFailed = "Today's session could not be read on this phone."
+    const val sessionRetry = "Try again"
 
     val all: List<String> = listOf(
         appTitle,
@@ -152,5 +154,7 @@ object Strings {
         sessionLessonRead,
         sessionBackToCards,
         sessionComplete,
+        sessionLoadFailed,
+        sessionRetry,
     )
 }

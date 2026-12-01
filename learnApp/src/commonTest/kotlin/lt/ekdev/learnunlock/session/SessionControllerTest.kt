@@ -1,6 +1,9 @@
 package lt.ekdev.learnunlock.session
 
+import app.cash.sqldelight.db.QueryResult
+import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -38,6 +41,33 @@ import lt.ekdev.learnunlock.domain.session.SessionState
 import lt.ekdev.learnunlock.domain.session.SessionSummary
 import lt.ekdev.learnunlock.text.Strings
 
+/** The in-memory driver with switches: [failQueries] makes every read throw, [rejectReviewInsert] makes the review insert throw IllegalArgumentException. */
+class FlakyDriver(private val inner: SqlDriver) : SqlDriver by inner {
+    var failQueries = false
+    var rejectReviewInsert = false
+
+    override fun <R> executeQuery(
+        identifier: Int?,
+        sql: String,
+        mapper: (SqlCursor) -> QueryResult<R>,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?,
+    ): QueryResult<R> {
+        if (failQueries) throw IllegalStateException("disk I/O error")
+        return inner.executeQuery(identifier, sql, mapper, parameters, binders)
+    }
+
+    override fun execute(
+        identifier: Int?,
+        sql: String,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?,
+    ): QueryResult<Long> {
+        if (rejectReviewInsert && sql.trimStart().startsWith("INSERT INTO review")) throw IllegalArgumentException("constraint")
+        return inner.execute(identifier, sql, parameters, binders)
+    }
+}
+
 /**
  * FR-18 scenarios on the in-memory store with a test clock, zone Europe/Vilnius and a
  * counting `onReviewRecorded`. The **standard store**: topic T; lessons X and Y (every
@@ -53,6 +83,7 @@ class SessionControllerTest {
         override fun now(): Instant = this@SessionControllerTest.now
     }
     private var recorded = 0
+    private var afterRecord: () -> Unit = {}
     private val l2 = "00000000-0000-4000-8000-000000000012"
 
     private fun at(minute: Int) = "2026-11-01T10:${minute.toString().padStart(2, '0')}:00Z"
@@ -92,10 +123,13 @@ class SessionControllerTest {
     private val standardLessons = listOf(lessonX, lessonY, lessonL)
     private val standardCards = listOf(x1, x2, y1, l1, l2Card)
 
-    private inner class Harness(val scope: TestScope, val driver: SqlDriver, val store: LocalStore) {
+    private inner class Harness(val scope: TestScope, val driver: FlakyDriver, val store: LocalStore) {
         var controller = newController()
 
-        fun newController() = SessionController(store, clock, vilnius, scope) { recorded++ }
+        fun newController() = SessionController(store, clock, vilnius, scope) {
+            recorded++
+            afterRecord()
+        }
 
         val state: SessionState get() = controller.state.value
         val card: SessionState.Card get() = assertIs<SessionState.Card>(state, "expected a card, was $state")
@@ -152,7 +186,7 @@ class SessionControllerTest {
         reviews: List<ServerReview> = history,
         empty: Boolean = false,
     ): Harness {
-        val driver = inMemoryDriver()
+        val driver = FlakyDriver(inMemoryDriver())
         val store = LocalStore(driver, StandardTestDispatcher(testScheduler))
         if (!empty) store.replaceContent(topics, lessons, cards, reviews, maxReviews = 20)
         return Harness(this, driver, store)
@@ -645,5 +679,79 @@ class SessionControllerTest {
         h.open()
         h.answerRight()
         assertEquals(SessionSummary.InProgress(1, 5), h.controller.summary.value)
+    }
+
+    @Test
+    fun fr18_progressTodayStampsCompletionForTheGate() = runTest {
+        val h = harness(lessons = listOf(lessonX, lessonY), cards = listOf(x1, x2, y1))
+        h.open()
+        // Answered through the store only (as rows pulled from another device would be).
+        for (id in listOf("x1", "x2", "y1")) h.store.recordReview(id, 3, t0 + 1.seconds, durationMs = 4000)
+        now = t0 + 2.seconds
+
+        assertEquals(true, assertNotNull(h.controller.progressToday()).isComplete)
+        assertEquals(now.toEpochMilliseconds(), h.storedPlan().completedAtMs)
+
+        h.store.markRejected(h.store.queued().first().id, "422 validation")
+        assertEquals(true, assertNotNull(h.controller.progressToday()).isComplete)
+    }
+
+    @Test
+    fun fr18_aFailedOpenOffersRetry() = runTest {
+        val h = harness()
+        h.driver.failQueries = true
+
+        h.open()
+        assertEquals(SessionState.Failed(Strings.sessionLoadFailed), h.state)
+
+        h.driver.failQueries = false
+        h.open()
+        assertEquals("card x1", h.shown())
+    }
+
+    @Test
+    fun fr18_aFailureAfterTheWriteNeverLeavesTheCardBusy() = runTest {
+        val h = harness()
+        h.open()
+        h.after(5.seconds, SessionAction.Reveal)
+        afterRecord = { h.driver.failQueries = true }
+
+        h.send(SessionAction.Rate(3))
+
+        assertEquals(SessionState.Failed(Strings.sessionLoadFailed), h.state)
+        assertEquals(1, recorded)
+        afterRecord = {}
+        h.driver.failQueries = false
+        h.open()
+        assertEquals("card y1", h.shown()) // the stored answer counts; nothing is asked twice
+        assertEquals(1, h.store.queued().size)
+    }
+
+    @Test
+    fun fr18_anArgumentErrorForAHeldCardIsAFailedWrite() = runTest {
+        val h = harness()
+        h.open()
+        h.after(5.seconds, SessionAction.Reveal)
+        val revealed = h.card
+        h.driver.rejectReviewInsert = true
+
+        h.send(SessionAction.Rate(3))
+
+        assertEquals(revealed.copy(error = Strings.sessionSaveFailed), h.state)
+        assertEquals(0, recorded)
+    }
+
+    @Test
+    fun fr18_aWrongChoiceStaysOnScreenWhenReopened() = runTest {
+        val h = harness()
+        h.settleReviewsAndReadLesson()
+        h.after(5.seconds, SessionAction.Pick("gRPC"))
+        val graded = h.state
+
+        h.open()
+        assertEquals(graded, h.state)
+
+        h.send(SessionAction.Continue)
+        assertEquals(LessonPurpose.AfterCard(l2), assertIs<SessionState.Lesson>(h.state).purpose)
     }
 }

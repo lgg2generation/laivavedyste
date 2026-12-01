@@ -93,6 +93,8 @@ class StringsTest {
             Strings.sessionLessonRead,
             Strings.sessionBackToCards,
             Strings.sessionComplete,
+            Strings.sessionLoadFailed,
+            Strings.sessionRetry,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

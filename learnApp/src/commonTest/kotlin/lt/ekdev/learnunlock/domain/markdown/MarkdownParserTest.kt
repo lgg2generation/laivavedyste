@@ -98,8 +98,14 @@ class MarkdownParserTest {
 
     @Test
     fun fr18_lookAlikeLinkTargetsDoNotOpen() {
-        val targets = listOf("https://example.org/‮gnp.exe", "https://example.org/a\u0007")
-        val md = "[x](${targets[0]}) [y](${targets[1]}) [z](<https://example.org/a b>)"
+        val targets = listOf(
+            "https://example.org/\u202Egnp.exe",
+            "https://example.org/a\u0007",
+            "https://example.org/\u061Cx",
+            "https://example.org/\uDB40\uDC41x", // tag LATIN CAPITAL LETTER A, U+E0041
+            "https://example.org/\u3164x",
+        )
+        val md = targets.joinToString(" ") { "[x]($it)" } + " [z](<https://example.org/a b>)"
 
         val links = MarkdownParser.parse(md).single().links()
 
@@ -109,9 +115,12 @@ class MarkdownParserTest {
 
     @Test
     fun fr18_hiddenCharactersInTargetsAreShownEscaped() {
-        assertEquals("https://example.org/\\u202Egnp.exe", visibleTarget("https://example.org/‮gnp.exe"))
+        assertEquals("https://example.org/\\u202Egnp.exe", visibleTarget("https://example.org/\u202Egnp.exe"))
         assertEquals("https://example.org/a\\u0007", visibleTarget("https://example.org/a\u0007"))
         assertEquals("https://example.org/a b", visibleTarget("https://example.org/a b"))
+        assertEquals("x\\u061Cy", visibleTarget("x\u061Cy"))
+        assertEquals("x\\uDB40\\uDC41y", visibleTarget("x\uDB40\uDC41y"))
+        assertEquals("x\\u115Fy", visibleTarget("x\u115Fy"))
     }
 
     @Test
@@ -121,11 +130,15 @@ class MarkdownParserTest {
         assertFalse(isOpenableLink("https://"))
         assertFalse(isOpenableLink("https:///path"))
         assertFalse(isOpenableLink("https://user@/x"))
-        assertFalse(isOpenableLink("https://exa​mple.org"))
+        assertFalse(isOpenableLink("https://user@example.org/x"))
+        assertFalse(isOpenableLink("https://example.org\\@evil.example/x"))
+        assertFalse(isOpenableLink("https://b\u00FCcher.de"))
+        assertTrue(isOpenableLink("https://example.org/a@b"))
+        assertFalse(isOpenableLink("https://exa\u200Bmple.org"))
         assertFalse(isOpenableLink("intent://scan#Intent;end"))
         assertFalse(isOpenableLink("data:text/html,x"))
         assertFalse(isOpenableLink("https://example.org/\u0085"))
-        assertFalse(isOpenableLink("https://example.org/⁦x"))
+        assertFalse(isOpenableLink("https://example.org/\u2066x"))
     }
 
     @Test
@@ -140,11 +153,39 @@ class MarkdownParserTest {
 
         val unit = "**a*_b_[c]("
         val started = TimeSource.Monotonic.markNow()
-        val plain = MarkdownParser.parse(unit.repeat(20_000)).joinToString("") { b -> (b as Paragraph).content.plainText() }
+        val content = MarkdownParser.parse(unit.repeat(20_000)).flatMap { b -> (b as Paragraph).content }
         assertTrue(started.elapsedNow() < 2.seconds, "parsing the mixed input took ${started.elapsedNow()}")
+        val plain = content.plainText()
         // Matched emphasis markers are markup; every other character is kept.
         for (c in "abc[](") {
             assertEquals(20_000, plain.count { it == c }, "count of '$c'")
+        }
+        assertEquals(20_000 * 5, plain.count { it == '*' || it == '_' } + markerChars(content), "emphasis characters")
+
+        // A very wide header is not a table, and a table ends at a line without a pipe.
+        val wide = "|" + "h|".repeat(3_300) + "\n|" + "-|".repeat(3_300) + "\n" + "|x|\n".repeat(5_000)
+        val wideStart = TimeSource.Monotonic.markNow()
+        val wideBlocks = MarkdownParser.parse(wide)
+        assertTrue(wideStart.elapsedNow() < 2.seconds, "parsing the wide table took ${wideStart.elapsedNow()}")
+        assertTrue(wideBlocks.none { it is Table }, "a 3300-column header made a table")
+
+        val table = "|" + "h|".repeat(32) + "\n|" + "-|".repeat(32) + "\n" + "|x|\n".repeat(5_000) + "after\n"
+        val tableStart = TimeSource.Monotonic.markNow()
+        val tableBlocks = MarkdownParser.parse(table)
+        assertTrue(tableStart.elapsedNow() < 2.seconds, "parsing the long table took ${tableStart.elapsedNow()}")
+        val parsed = tableBlocks.first() as Table
+        assertEquals(5_000, parsed.rows.size)
+        assertTrue(parsed.rows.all { it.size == 32 })
+        assertEquals(Paragraph(text("after")), tableBlocks.last())
+    }
+
+    // Characters of matched emphasis markers: 4 per strong, 2 per emphasis.
+    private fun markerChars(inlines: List<MdInline>): Int = inlines.sumOf {
+        when (it) {
+            is Strong -> 4 + markerChars(it.children)
+            is Emphasis -> 2 + markerChars(it.children)
+            is MdInline.Link -> markerChars(it.children)
+            else -> 0
         }
     }
 
@@ -162,7 +203,7 @@ class MarkdownParserTest {
 
     @Test
     fun fr18_seedLessonShapes() {
-        val md = "## Sort\n\n| A | B |\n|---|---|\n| `x \\| y` | No — fix |\n\nText after.\n\n" +
+        val md = "## Sort\n\n| A | B |\n|---|---|\n| `x \\| y` | No \u2014 fix |\n\nText after.\n\n" +
             "1. first\n   - nested\n2. second\ncontinued\n\nPara line one\nline two\n- interrupts"
 
         val blocks = MarkdownParser.parse(md)
@@ -170,7 +211,7 @@ class MarkdownParserTest {
         assertEquals(Heading(2, text("Sort")), blocks[0])
         val table = blocks[1] as Table
         assertEquals(listOf(Code("x | y")), table.rows.single()[0])
-        assertEquals(text("No — fix"), table.rows.single()[1])
+        assertEquals(text("No \u2014 fix"), table.rows.single()[1])
         assertEquals(Paragraph(text("Text after.")), blocks[2])
         val list = blocks[3] as ListBlock
         assertEquals(listOf(0, 1, 0), list.items.map { it.depth })

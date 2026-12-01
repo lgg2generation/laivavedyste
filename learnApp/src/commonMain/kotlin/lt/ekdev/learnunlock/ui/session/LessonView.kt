@@ -45,9 +45,9 @@ fun LessonView(lesson: LessonInfo, isNewLesson: Boolean, onDone: () -> Unit) {
             Button(
                 onClick = onDone,
                 modifier = Modifier
+                    .padding(top = 8.dp)
                     .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .padding(top = 8.dp),
+                    .heightIn(min = 48.dp),
             ) {
                 Text(text = if (isNewLesson) Strings.sessionLessonRead else Strings.sessionBackToCards)
             }

@@ -73,6 +73,9 @@ sealed interface SessionState {
     }
 
     data class Complete(val nothingToLearn: Boolean) : SessionState
+
+    /** The store could not be read or written; the screen offers to try again ([message] is from [Strings]). */
+    data class Failed(val message: String) : SessionState
 }
 
 /** What the controller resolved for `SessionProgress.next()`. */
@@ -133,7 +136,7 @@ object SessionMachine {
         return when (state) {
             is SessionState.Card -> onCard(state, event)
             is SessionState.Lesson -> onLesson(state, event)
-            SessionState.Loading, is SessionState.Complete -> state to emptyList()
+            SessionState.Loading, is SessionState.Complete, is SessionState.Failed -> state to emptyList()
         }
     }
 
@@ -189,7 +192,7 @@ object SessionMachine {
                             reviewedAt = event.at,
                             durationMs = clampDurationMs(event.at.toEpochMilliseconds() - state.shownAt.toEpochMilliseconds()),
                             answerMode = ANSWER_MODE_CHOICE,
-                            answerText = event.option,
+                            answerText = sanitizeAnswerText(event.option),
                         ),
                     )
                 } else {

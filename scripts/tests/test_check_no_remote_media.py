@@ -31,6 +31,9 @@ def _folder(tmp_path: pathlib.Path, source: str) -> pathlib.Path:
         ("val v = WebView(context)", "WebView"),
         ("// uses Coil for images", "coil"),
         ("SubcomposeAsyncImage(url)", "AsyncImage"),
+        ("KamelImage(resource = r, contentDescription = null)", "KamelImage"),
+        ("val r = asyncPainterResource(data = url)", "asyncPainterResource"),
+        ("bytes.decodeToImageBitmap()", "decodeToImageBitmap"),
     ],
 )
 def test_fr18_remote_media_fails(

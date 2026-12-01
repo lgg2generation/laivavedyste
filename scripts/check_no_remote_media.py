@@ -3,7 +3,9 @@
 
 Fails when any file under the scanned folder mentions ``AsyncImage``, ``coil``
 (any case, as a word such as ``coil``, ``coil3`` or ``Coil``; not inside
-``recoil`` or ``coiled``) or ``WebView``, comments included. Lesson Markdown is
+``recoil`` or ``coiled``), ``WebView``, or Kamel's and Compose's image loaders
+``KamelImage``, ``asyncPainterResource`` or ``decodeToImageBitmap``, comments
+included. Lesson Markdown is
 untrusted; images and web content are shown as text until a change (#8)
 deliberately adds a viewer outside ``commonMain`` or changes this guard.
 
@@ -23,6 +25,9 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("AsyncImage", re.compile(r"AsyncImage")),
     ("coil", re.compile(r"(?<![A-Za-z0-9_])coil\d*(?![A-Za-z_])", re.IGNORECASE)),
     ("WebView", re.compile(r"WebView")),
+    ("KamelImage", re.compile(r"KamelImage")),
+    ("asyncPainterResource", re.compile(r"asyncPainterResource")),
+    ("decodeToImageBitmap", re.compile(r"decodeToImageBitmap")),
 ]
 
 
