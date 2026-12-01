@@ -27,6 +27,8 @@ REQUIRED_KINDS = (
     "early",
     "overdue-100d",
     "max-interval",
+    "step-guard",
+    "half-even",
 )
 
 

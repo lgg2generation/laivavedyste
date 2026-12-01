@@ -390,6 +390,130 @@
       }
     },
     {
+      "name": "learning-step2-guard-again",
+      "kinds": [
+        "learning",
+        "rating-1",
+        "long-term",
+        "step-guard"
+      ],
+      "card": {
+        "state": "learning",
+        "step": 2,
+        "stability": 3.0,
+        "difficulty": 5.0,
+        "due": "2026-12-01T06:00:00Z",
+        "last_review": "2026-11-30T06:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "rating": 1,
+      "reviewed_at": "2026-12-01T06:00:00Z",
+      "expected": {
+        "state": "learning",
+        "step": 0,
+        "stability": 0.6340151718488268,
+        "difficulty": 8.341762369296838,
+        "due": "2026-12-01T06:01:00Z",
+        "last_review": "2026-12-01T06:00:00Z",
+        "reps": 3,
+        "lapses": 0
+      }
+    },
+    {
+      "name": "learning-step2-guard-hard",
+      "kinds": [
+        "learning",
+        "rating-2",
+        "long-term",
+        "step-guard"
+      ],
+      "card": {
+        "state": "learning",
+        "step": 2,
+        "stability": 3.0,
+        "difficulty": 5.0,
+        "due": "2026-12-01T06:00:00Z",
+        "last_review": "2026-11-30T06:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "rating": 2,
+      "reviewed_at": "2026-12-01T06:00:00Z",
+      "expected": {
+        "state": "review",
+        "step": null,
+        "stability": 5.024909976430437,
+        "difficulty": 6.665995369296838,
+        "due": "2026-12-06T06:00:00Z",
+        "last_review": "2026-12-01T06:00:00Z",
+        "reps": 3,
+        "lapses": 0
+      }
+    },
+    {
+      "name": "learning-step2-guard-good",
+      "kinds": [
+        "learning",
+        "rating-3",
+        "long-term",
+        "step-guard"
+      ],
+      "card": {
+        "state": "learning",
+        "step": 2,
+        "stability": 3.0,
+        "difficulty": 5.0,
+        "due": "2026-12-01T06:00:00Z",
+        "last_review": "2026-11-30T06:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "rating": 3,
+      "reviewed_at": "2026-12-01T06:00:00Z",
+      "expected": {
+        "state": "review",
+        "step": null,
+        "stability": 6.366993642218885,
+        "difficulty": 4.9902283692968386,
+        "due": "2026-12-07T06:00:00Z",
+        "last_review": "2026-12-01T06:00:00Z",
+        "reps": 3,
+        "lapses": 0
+      }
+    },
+    {
+      "name": "learning-step2-guard-easy",
+      "kinds": [
+        "learning",
+        "rating-4",
+        "long-term",
+        "step-guard"
+      ],
+      "card": {
+        "state": "learning",
+        "step": 2,
+        "stability": 3.0,
+        "difficulty": 5.0,
+        "due": "2026-12-01T06:00:00Z",
+        "last_review": "2026-11-30T06:00:00Z",
+        "reps": 2,
+        "lapses": 0
+      },
+      "rating": 4,
+      "reviewed_at": "2026-12-01T06:00:00Z",
+      "expected": {
+        "state": "review",
+        "step": null,
+        "stability": 9.306042392511749,
+        "difficulty": 3.3144613692968385,
+        "due": "2026-12-10T06:00:00Z",
+        "last_review": "2026-12-01T06:00:00Z",
+        "reps": 3,
+        "lapses": 0
+      }
+    },
+    {
       "name": "review-10d-again",
       "kinds": [
         "review",
@@ -546,7 +670,8 @@
         "review",
         "rating-2",
         "short-term",
-        "early"
+        "early",
+        "half-even"
       ],
       "card": {
         "state": "review",
@@ -577,7 +702,8 @@
         "review",
         "rating-3",
         "short-term",
-        "early"
+        "early",
+        "half-even"
       ],
       "card": {
         "state": "review",

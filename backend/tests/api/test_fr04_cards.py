@@ -249,3 +249,14 @@ def test_fr04_unknown_card_id(client: TestClient, method: str) -> None:
     response = client.request(method, f"/cards/{uuid.uuid4()}", **kwargs)
 
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize("field", ["prompt", "answer", "explanation"])
+def test_fr04_card_text_with_nul_is_rejected(
+    client: TestClient, lesson_id: str, db_session: Session, field: str
+) -> None:
+    response = client.post("/cards", json=_recall(lesson_id, **{field: "RAG\u0000"}))
+
+    assert response.status_code == 422
+    assert field in _error_fields(response)
+    assert _card_count(db_session) == 0

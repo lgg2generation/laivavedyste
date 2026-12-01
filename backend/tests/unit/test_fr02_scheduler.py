@@ -147,3 +147,37 @@ def test_fr02_naive_reviewed_at_is_rejected() -> None:
 def test_fr02_rating_out_of_range_is_rejected(rating: int) -> None:
     with pytest.raises(ValueError, match="rating"):
         review_card(_new(), rating, AT)
+
+
+def _with(**fields: object) -> FsrsCard:
+    base = _review_card()
+    return FsrsCard(**{**base.__dict__, **fields})
+
+
+@pytest.mark.parametrize(
+    "card",
+    [
+        _with(state="graduated"),
+        _with(stability=None),
+        _with(state="relearning", step=0, difficulty=None),
+        _with(state="learning", step=None),
+        _with(state="relearning", step=None),
+        _with(last_review=None),
+    ],
+    ids=[
+        "unknown-state",
+        "review-no-s",
+        "relearning-no-d",
+        "learning-no-step",
+        "relearning-no-step",
+        "s-without-last-review",
+    ],
+)
+def test_fr02_inconsistent_card_is_rejected(card: FsrsCard) -> None:
+    with pytest.raises(ValueError):
+        review_card(card, 3, AT)
+
+
+def test_fr02_bool_rating_is_rejected() -> None:
+    with pytest.raises(ValueError, match="rating"):
+        review_card(_new(), True, AT)

@@ -37,7 +37,7 @@ The backend SHALL schedule each card with FSRS-6 as implemented by py-fsrs 6.3.4
 
 #### Scenario: Fixture covers every path
 - **WHEN** the same test inspects `fsrs_cases.json`
-- **THEN** it finds cases for every input state (`new`, `learning`, `review`, `relearning`) with every rating 1–4, reviews under and over one day after the last review, a review card reviewed before its due date, one more than 100 days overdue, and an interval capped at 36500 days, otherwise the test fails naming the missing kind
+- **THEN** it finds cases for every input state (`new`, `learning`, `review`, `relearning`) with every rating 1–4, reviews under and over one day after the last review, a review card reviewed before its due date, one more than 100 days overdue, an interval capped at 36500 days, a learning card whose step is past the configured steps, and an interval whose unrounded value is exactly half a day (rounded half to even), otherwise the test fails naming the missing kind
 
 #### Scenario: Fixture agrees with py-fsrs
 - **WHEN** the `Backend tests` CI job runs `tests/oracle/test_fr02_fsrs_oracle.py` with `fsrs==6.3.4` installed
@@ -76,7 +76,7 @@ The backend SHALL schedule each card with FSRS-6 as implemented by py-fsrs 6.3.4
 - **THEN** the response is 201 with `review.applied` true and `card.reps` 1
 
 #### Scenario: Invalid review
-- **WHEN** `POST /reviews` is sent with `rating` 0 or 5, `duration_ms` -1, `answer_mode` `"telepathy"`, a `reviewed_at` without a UTC offset, a `reviewed_at` more than 5 minutes after the server's current time, a non-UUID `id`, or an extra field such as `"stability": 3`
+- **WHEN** `POST /reviews` is sent with `rating` 0 or 5, `duration_ms` -1, `answer_mode` `"telepathy"`, a `reviewed_at` without a UTC offset, a `reviewed_at` more than 5 minutes after the server's current time, a `reviewed_at` before 2020-01-01T00:00:00Z (such as year 0001), an `answer_text` containing a NUL character, a non-UUID `id`, or an extra field such as `"stability": 3`
 - **THEN** the response is 422 naming the field, and no review row is created and the card is unchanged
 
 #### Scenario: Review for an unknown card

@@ -30,7 +30,13 @@ ADR-0001 says "py-fsrs on the backend, a small Kotlin port in the app, both chec
 - Elapsed days = `(reviewed_at - last_review).days`, i.e. floor of whole 24-hour periods (Kotlin: `floorDiv(seconds, 86400)`). Under 1 day → short-term stability `S * e^(w17 (rating - 3 + w18)) * S^(-w19)`, where the growth factor is clamped to ≥ 1 for Hard, Good and Easy alike and left unclamped for Again (6.3.4 source); otherwise recall/forget stability with retrievability `(1 + FACTOR * max(0, days) / S) ** DECAY`. Recall (Hard/Good/Easy): `S * (1 + e^w8 * (11 - D) * S^(-w9) * (e^((1 - R) w10) - 1) * hard * easy)` with `hard = w15` for Hard else 1, `easy = w16` for Easy else 1. Forget (Again): `min(w11 * D^(-w12) * ((S + 1)^w13 - 1) * e^((1 - R) w14), S / e^(w17 * w18))` — the second (short-term) term is easy to miss. Every new stability (initial, short-term, recall, forget) is floored at 0.001. The same three-way choice (no stability yet → initial values; < 1 day → short-term; else long-term) applies in `learning`, `review` and `relearning`; difficulty is updated in the last two branches.
 - Initial stability `w[rating-1]`; initial difficulty `w4 - e^(w5 (rating-1)) + 1` clamped; next difficulty = linear damping then mean reversion toward the unclamped initial Easy difficulty (`w7`), clamped.
 - Next interval = `round(S / FACTOR * (0.9 ** (1/DECAY) - 1))` days, min 1, max 36500. Python's `round` is **round-half-even** (Kotlin: `Math.rint`).
-- Learning/relearning: a card with no steps configured, or whose step is ≥ the number of steps and is rated Hard/Good/Easy, graduates (cannot happen with our fixed steps, but the Kotlin port keeps the guard). Again → step 0, first step; Hard at step 0 → mean of the first two steps (5 min 30 s) for learning, 1.5 × the only step (15 min) for relearning, otherwise the current step; Good → next step, or graduate to `review` after the last step; Easy → graduate. A Review card rated Again → `relearning` step 0.
+- Learning/relearning (`steps` = learning steps (1 min, 10 min) for `learning`, relearning steps (10 min) for `relearning`), checked in this order:
+  1. no steps configured, or `step ≥ len(steps)` and the rating is Hard/Good/Easy → graduate to `review`, step null, interval in days (the second case cannot arise with fixed steps, but the guard is kept; fixture kind `step-guard`);
+  2. Again → step 0, interval `steps[0]`;
+  3. Hard → step unchanged; interval keyed on the step **count**: `step == 0` and 1 step → `1.5 × steps[0]`; `step == 0` and ≥ 2 steps → `(steps[0] + steps[1]) / 2`; otherwise `steps[step]`. With our settings: learning step 0 → 5 min 30 s, learning step 1 → 10 min, relearning step 0 → 15 min;
+  4. Good → if `step + 1 == len(steps)` graduate (as in 1), else step + 1 with interval `steps[step + 1]`;
+  5. Easy → graduate.
+- Review: Again → `relearning` step 0 with interval `relearning_steps[0]` when relearning steps are configured; with no relearning steps it stays `review`, step null, with a day interval. Hard/Good/Easy → stays `review`, day interval.
 - `due = reviewed_at + interval`, `last_review = reviewed_at`, all in UTC. Graduation and review intervals are whole days (`timedelta(days=n)`); step intervals are the step durations. py-fsrs rejects a non-UTC `reviewed_at`; the port converts any aware time to UTC first (same instant, same result).
 - Our additions (not in py-fsrs): state `new` is py-fsrs `Learning` with step 0 and no stability/difficulty; `reps += 1` on every review; `lapses += 1` when the card was in `review` and the rating is Again.
 
@@ -51,7 +57,16 @@ class FsrsCard:
 def review_card(card: FsrsCard, rating: int, reviewed_at: datetime) -> FsrsCard: ...
 ```
 
-`reviewed_at` must be timezone-aware (any offset; converted to UTC); a naive datetime or a rating outside 1–4 raises `ValueError`.
+`reviewed_at` must be timezone-aware (any offset; converted to UTC). `review_card` raises `ValueError` for:
+
+- a naive `reviewed_at`;
+- a rating outside 1–4 (a `bool` is rejected too);
+- an unknown `state`;
+- a `review` or `relearning` card without stability or difficulty;
+- a `learning` or `relearning` card without a step;
+- a card with stability and difficulty but no `last_review` (retrievability needs it).
+
+`raw_interval_days(S)` exposes the unrounded interval so the fixture can tag exact `.5` values (`half-even`).
 
 ## 2. Shared fixture `backend/tests/fixtures/fsrs_cases.json`
 
@@ -90,18 +105,18 @@ Produced by `backend/tests/fixtures/gen_fsrs_cases.py` (stdlib; imports `learn_b
 
 (Values in the example are the real FSRS-6 results for that input.) Times are UTC, whole seconds, `Z` suffix; floats are written with `repr` so they round-trip. Inputs are chosen so every due is a whole second.
 
-**Coverage kinds** (the unit test fails if one is missing): `new`, `learning`, `review`, `relearning` × `rating-1`…`rating-4`; `short-term` (< 1 day since last review) and `long-term`; `early` (review card reviewed ≥ 1 day before due); `overdue-100d`; `max-interval` (stability large enough to hit 36500). Cases come from (a) hand-built input cards and (b) chains: a new card reviewed through a fixed rating/gap sequence, each step emitted as one case, so states reached by real use are covered. About 60 cases.
+**Coverage kinds** (the unit test fails if one is missing): `new`, `learning`, `review`, `relearning` × `rating-1`…`rating-4`; `short-term` (< 1 day since last review) and `long-term`; `early` (review card reviewed ≥ 1 day before due); `overdue-100d`; `max-interval` (stability large enough to hit 36500); `step-guard` (a learning card whose step is past the configured steps); `half-even` (a graduation/review interval whose raw value is exactly `n.5` days, e.g. S = 4.5 → 4 days, which catches a round-half-up port). Cases come from (a) hand-built input cards and (b) chains: a new card reviewed through a fixed rating/gap sequence, each step emitted as one case, so states reached by real use are covered. About 70 cases.
 
 ## 3. Schema (Alembic revision `0003_fsrs_scheduling`)
 
-Change #4 `add-seed-content` lands first and adds revision `0002` (`lessons.position`, `seed_key`). This change's revision has id `0003` and `down_revision = "0002"`; if #4's revision id differs when this change lands, re-point `down_revision` at it.
+Change #4 `add-seed-content` landed first with revision `0002` (`0002_seed_keys.py`: `lessons.position`, `seed_key`). This change's revision is `0003` (`0003_fsrs_scheduling.py`) with `down_revision = "0002"`.
 
 | Table | Change |
 |---|---|
 | `cards` | add `step int null`; check `step IS NULL OR step >= 0`; check `(state IN ('learning','relearning')) = (step IS NOT NULL)` |
 | `reviews` | add `too_fast boolean not null default false`; add `applied boolean not null default true` |
 
-No existing row breaks the checks: before this change every card is `new` (no API wrote FSRS state). `downgrade()` drops the three columns and the checks; CI runs up → down → up as before. `models.py` mirrors it (the drift test compares them). `CardOut` gains `step`; FSRS fields stay unwritable through `/cards` (`extra="forbid"`), so the FR-04 delta only adds `step` to the list.
+No existing row breaks the checks: before this change every card is `new` (no API wrote FSRS state). `downgrade()` drops the three columns and the checks; CI runs up → down → up as before. `models.py` mirrors it (the drift test compares them). `CardOut` gains `step`; FSRS fields stay unwritable through `/cards` (`extra="forbid"`), so the FR-04 delta only adds `step` to the list. `upgrade()` still sets `step = 0` on any `learning`/`relearning` card with a null step before adding the check, so a hand-edited database cannot block the migration. `downgrade()` loses the step of cards in learning/relearning and the `too_fast`/`applied` flags of stored reviews.
 
 `too_fast` = `duration_ms < 3000` at the time of the review (constant `MIN_COUNTED_DURATION_MS = 3000` in `scheduler.py`). It is stored rather than recomputed so a later threshold change does not rewrite history. FR-07's other rule (multiple choice counts half) needs only the card type, which is already stored; the blocker change (#7) decides what counts.
 
@@ -116,10 +131,10 @@ Request (`extra="forbid"`):
 | `id` | UUID | client-generated; idempotency key (offline sync in #5) |
 | `card_id` | UUID | existing card, else 422 on `card_id` |
 | `rating` | int | 1–4 |
-| `reviewed_at` | datetime with offset (`AwareDatetime`) | ≤ server now + 5 min, else 422; earlier than the card's `last_review` → stored with `applied` false |
+| `reviewed_at` | datetime with offset (`AwareDatetime`) | ≥ 2020-01-01T00:00:00Z (fixed epoch, so old offline reviews stay valid) and ≤ server now + 5 min, else 422; earlier than the card's `last_review` → stored with `applied` false |
 | `duration_ms` | int | 0–86 400 000 |
 | `answer_mode` | `typed` \| `spoken` \| `choice` \| null | |
-| `answer_text` | string ≤ 20 000 \| null | stored as given (data, never instructions) |
+| `answer_text` | string ≤ 20 000, no NUL character \| null | stored as given (data, never instructions); NUL → 422 (Postgres `text` cannot hold it; card texts share the rule) |
 
 Response: `{"review": ReviewOut, "card": CardOut}`; `ReviewOut` includes `too_fast` and `applied`. 201 when stored, 200 for an identical replay.
 

@@ -14,7 +14,7 @@ The backend stores lessons and cards (change #2), but nothing decides when Edgar
 
 ## Dependencies
 
-Backlog #2 `add-backend-core` (Done) and #4 `add-seed-content`, which lands first: it adds Alembic revision `0002` (`lessons.position`, `seed_key`). This change's revision is `0003` with `down_revision = "0002"`. Backlog #3b `add-daily-session` builds on this change.
+Backlog #2 `add-backend-core` (Done) and #4 `add-seed-content` (Done), which landed first: it adds Alembic revision `0002` (`lessons.position`, `seed_key`). This change's revision is `0003` with `down_revision = "0002"`. Backlog #3b `add-daily-session` builds on this change.
 
 ## Requirement IDs
 
@@ -42,6 +42,12 @@ No new IDs. The anti-gaming rule itself is FR-07 (#7); this change only stores `
 ## Changes during implementation
 
 - Task 1: `design.md` §1 port rules completed from the py-fsrs source (docs build of `fsrs/scheduler.py`): the forget stability is `min(long-term, S / e^(w17·w18))`, the recall/forget formulas and the 0.001 floor are spelled out, and the step guard and UTC handling are noted. The short-term growth clamp (≥ 1 for Hard, Good and Easy only, not Again) was confirmed as written.
-- Task 4 (orchestrator's decision): this change is built in parallel with #4 `add-seed-content` instead of after it. Revision `0003` (file `0003_fsrs_scheduling.py`) has `down_revision = "0001"` on this branch so CI works on its own; the orchestrator re-points it to `0002` when landing after #4. Lesson ordering and `lessons.position` are untouched here.
+- Task 4 (orchestrator's decision): this change was built in parallel with #4 `add-seed-content` instead of after it, with `down_revision = "0001"` so CI worked on the branch alone. After #4 landed (`0002_seed_keys.py`), the branch was rebased onto it and revision `0003` (file `0003_fsrs_scheduling.py`) re-pointed to `down_revision = "0002"` (`Revises: 0002`). Lesson ordering and `lessons.position` are untouched here.
+- Review fixes (code + security review, no Blocking):
+  - `reviewed_at` before 2020-01-01T00:00:00Z (fixed epoch) is a 422; NUL in `answer_text` (and in every card text field, which share `CardText`) is a 422. Added to the "Invalid review" scenario.
+  - `design.md` §1: step rules written as an ordered list keyed on the step count; Review + Again without relearning steps stays `review`; every `ValueError` case listed.
+  - Migration 0003 backfills `step = 0` for learning/relearning cards before the check; the docstring says what `downgrade()` loses.
+  - Fixture: `step-guard` (learning card past the configured steps) and `half-even` (S = 4.5 → 4 days) kinds, both required by the coverage test; "Fixture covers every path" names them.
+  - The 409 response is built per call; the unreachable foreign-key branch in `POST /reviews` is removed with a comment why.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -116,6 +116,21 @@ def _hand_built() -> list[tuple[str, FsrsCard, datetime]]:
             AT,
         ),
         (
+            # Step past the configured steps (e.g. after a steps change): Hard/Good/Easy
+            # graduate, Again restarts at step 0.
+            "learning-step2-guard",
+            _card(
+                "learning",
+                step=2,
+                stability=3.0,
+                difficulty=5.0,
+                due=AT,
+                last_review=AT - timedelta(days=1),
+                reps=2,
+            ),
+            AT,
+        ),
+        (
             "review-10d",
             _card(
                 "review",
@@ -239,6 +254,13 @@ def kinds(card: FsrsCard, rating: int, reviewed_at: datetime, result: FsrsCard) 
         found.append("overdue-100d")
     if result.due - reviewed_at == timedelta(days=scheduler.MAXIMUM_INTERVAL_DAYS):
         found.append("max-interval")
+    steps = {"learning": scheduler.LEARNING_STEPS, "relearning": scheduler.RELEARNING_STEPS}
+    if card.state in steps and card.step is not None and card.step >= len(steps[card.state]):
+        found.append("step-guard")
+    if result.state == "review" and result.stability is not None:
+        raw = scheduler.raw_interval_days(result.stability)
+        if raw % 1 == 0.5 and 1 <= raw <= scheduler.MAXIMUM_INTERVAL_DAYS:
+            found.append("half-even")
     return found
 
 

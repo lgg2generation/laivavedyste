@@ -6,15 +6,17 @@ subset of fields; an explicit null for a non-nullable field is a 422.
 """
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 
@@ -44,7 +46,16 @@ Int32 = Annotated[int, Field(ge=-INT32_MAX, le=INT32_MAX)]
 Url = Annotated[str, StringConstraints(max_length=MAX_URL_LENGTH)]
 Title = Annotated[str, StringConstraints(min_length=1, max_length=MAX_TITLE)]
 Markdown = Annotated[str, StringConstraints(max_length=MAX_BODY_MD)]
-CardText = Annotated[str, StringConstraints(max_length=MAX_CARD_TEXT)]
+
+
+def _no_nul(value: str) -> str:
+    """Postgres `text` cannot store NUL; reject it as a 422 instead of a 500."""
+    if "\x00" in value:
+        raise ValueError("must not contain a NUL character")
+    return value
+
+
+CardText = Annotated[str, StringConstraints(max_length=MAX_CARD_TEXT), AfterValidator(_no_nul)]
 Option = Annotated[str, StringConstraints(max_length=MAX_OPTION)]
 
 
@@ -195,6 +206,9 @@ class CardOut(ResponseModel):
 
 # Reviews
 
+# Earliest accepted review time: a fixed epoch, so old offline reviews never expire.
+REVIEW_EPOCH = datetime(2020, 1, 1, tzinfo=UTC)
+
 Rating = Annotated[int, Field(ge=1, le=4)]
 DurationMs = Annotated[int, Field(ge=0, le=86_400_000)]
 
@@ -210,6 +224,13 @@ class ReviewCreate(RequestModel):
     duration_ms: DurationMs
     answer_mode: AnswerMode | None = None
     answer_text: CardText | None = None
+
+    @field_validator("reviewed_at")
+    @classmethod
+    def _not_before_epoch(cls, value: datetime) -> datetime:
+        if value < REVIEW_EPOCH:
+            raise ValueError("must not be before 2020-01-01T00:00:00Z")
+        return value
 
 
 class ReviewOut(ResponseModel):

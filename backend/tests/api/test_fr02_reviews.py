@@ -209,6 +209,35 @@ def test_fr02_review_older_than_the_last_review_is_kept_as_history(
     assert client.get(f"/cards/{card['id']}").json() == before
 
 
+def test_fr02_review_at_the_same_time_as_the_last_review_is_applied(
+    client: TestClient, card: dict[str, Any]
+) -> None:
+    before = _reviewed_at_six(client, card)
+
+    result = _post(client, _body(card["id"], rating=3, reviewed_at="2026-12-01T06:00:00Z"))
+
+    assert result["review"]["applied"] is True
+    assert result["card"]["reps"] == before["reps"] + 1
+
+
+def test_fr02_fast_history_review_is_flagged(
+    client: TestClient, card: dict[str, Any], db_session: Session
+) -> None:
+    before = _reviewed_at_six(client, card)
+    body = _body(card["id"], reviewed_at="2026-11-30T06:00:00Z", duration_ms=2999)
+
+    result = _post(client, body)
+
+    assert (result["review"]["applied"], result["review"]["too_fast"]) == (False, True)
+    assert result["card"] == before
+    stored = _stored(db_session, body["id"])
+    assert (stored.applied, stored.too_fast) == (False, True)
+
+
+def test_fr02_review_at_the_epoch_is_accepted(client: TestClient, card: dict[str, Any]) -> None:
+    _post(client, _body(card["id"], reviewed_at="2020-01-01T00:00:00Z"))
+
+
 def test_fr02_replaying_a_history_only_review(
     client: TestClient, card: dict[str, Any], db_session: Session
 ) -> None:
@@ -252,6 +281,9 @@ def test_fr02_review_of_a_card_in_an_archived_lesson(client: TestClient, status:
         ({"answer_mode": "telepathy"}, "answer_mode"),
         ({"reviewed_at": "2026-12-01T06:00:00"}, "reviewed_at"),
         ({"reviewed_at": (NOW + timedelta(minutes=5, seconds=1)).isoformat()}, "reviewed_at"),
+        ({"reviewed_at": "2019-12-31T23:59:59Z"}, "reviewed_at"),
+        ({"reviewed_at": "0001-01-01T00:00:00Z"}, "reviewed_at"),
+        ({"answer_text": "Retrieval\u0000augmented"}, "answer_text"),
         ({"id": "not-a-uuid"}, "id"),
         ({"stability": 3}, "stability"),
     ],

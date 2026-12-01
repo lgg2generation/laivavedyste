@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
-from learn_backend.api.errors import field_errors, is_foreign_key_violation, is_unique_violation
+from learn_backend.api.errors import field_errors, is_unique_violation
 from learn_backend.clock import get_now
 from learn_backend.db import get_session
 from learn_backend.models import Card, CardState, Review
@@ -32,7 +32,10 @@ SessionDep = Annotated[Session, Depends(get_session)]
 NowDep = Annotated[datetime, Depends(get_now)]
 
 MAX_CLOCK_SKEW = timedelta(minutes=5)
-_ID_CONFLICT = HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "id_conflict"})
+
+
+def _id_conflict() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "id_conflict"})
 
 
 def _find_review(session: Session, review_id: uuid.UUID) -> Review | None:
@@ -61,7 +64,7 @@ def _replay(session: Session, body: ReviewCreate) -> ReviewResult | None:
     if existing is None:
         return None
     if not _same_content(existing, body):
-        raise _ID_CONFLICT
+        raise _id_conflict()
     card = session.get(Card, existing.card_id)
     if card is None:  # cards with reviews cannot be deleted (FK RESTRICT)
         raise RuntimeError("review without a card")
@@ -129,9 +132,9 @@ def create_review(
         try:
             review, card = _store(session, body)
         except IntegrityError as exc:
+            # No foreign-key case: the card row is locked FOR UPDATE until the commit, and
+            # cards with reviews cannot be deleted, so card_id cannot vanish meanwhile.
             session.rollback()
-            if is_foreign_key_violation(exc):
-                raise field_errors([("card_id", "unknown card")]) from None
             if is_unique_violation(exc) and attempt == 0:
                 continue  # the same id was stored meanwhile: step 1 makes it a replay
             raise

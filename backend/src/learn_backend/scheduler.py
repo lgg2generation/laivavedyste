@@ -142,14 +142,19 @@ def _next_stability(
     return _clamp_stability(result)
 
 
-def retrievability(stability: float, last_review: datetime, now: datetime) -> float:
+def _retrievability(stability: float, last_review: datetime, now: datetime) -> float:
     elapsed_days = max(0, (now - last_review).days)
     return (1 + FACTOR * elapsed_days / stability) ** DECAY
 
 
+def raw_interval_days(stability: float) -> float:
+    """Interval in days before rounding (the fixture tags exact .5 values as `half-even`)."""
+    return (stability / FACTOR) * ((DESIRED_RETENTION ** (1 / DECAY)) - 1)
+
+
 def _next_interval_days(stability: float) -> int:
-    interval = (stability / FACTOR) * ((DESIRED_RETENTION ** (1 / DECAY)) - 1)
-    return min(max(round(interval), 1), MAXIMUM_INTERVAL_DAYS)
+    # round() is round-half-even: 4.5 -> 4 (Kotlin: Math.rint).
+    return min(max(round(raw_interval_days(stability)), 1), MAXIMUM_INTERVAL_DAYS)
 
 
 def _hard_step(steps: tuple[timedelta, ...], step: int) -> timedelta:
@@ -204,7 +209,7 @@ def review_card(card: FsrsCard, rating: int, reviewed_at: datetime) -> FsrsCard:
     else:
         if card.last_review is None:
             raise ValueError("a card with stability needs last_review")
-        r = retrievability(stability, card.last_review, now)
+        r = _retrievability(stability, card.last_review, now)
         stability = _next_stability(difficulty, stability, r, rating)
         difficulty = _next_difficulty(difficulty, rating)
 
