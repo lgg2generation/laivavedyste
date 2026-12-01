@@ -7,11 +7,11 @@ subset of fields; an explicit null for a non-nullable field is a 422.
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from learn_backend.models import TopicKind
+from learn_backend.models import LessonStatus, LessonType, TopicKind
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 INT32_MAX = 2**31 - 1
@@ -19,6 +19,10 @@ INT32_MAX = 2**31 - 1
 Slug = Annotated[str, StringConstraints(pattern=SLUG_PATTERN, max_length=80)]
 TopicName = Annotated[str, StringConstraints(min_length=1, max_length=120)]
 Position = Annotated[int, Field(ge=0, le=INT32_MAX)]
+Int32 = Annotated[int, Field(ge=-INT32_MAX, le=INT32_MAX)]
+Url = Annotated[str, StringConstraints(max_length=2048)]
+Title = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+Markdown = Annotated[str, StringConstraints(max_length=200_000)]
 
 
 class RequestModel(BaseModel):
@@ -68,5 +72,53 @@ class TopicOut(ResponseModel):
     name: str
     kind: TopicKind
     position: int
+    created_at: datetime
+    updated_at: datetime
+
+
+# Lessons
+
+
+class LessonCreate(RequestModel):
+    topic_id: uuid.UUID
+    type: LessonType
+    title: Title
+    body_md: Markdown | None = None
+    media_url: Url | None = None
+    video_start_s: Int32 | None = None
+    video_end_s: Int32 | None = None
+    source_url: Url | None = None
+    # New content waits in the inbox; seed import (FR-17) may create it active.
+    status: Literal["inbox", "active"] = "inbox"
+
+
+class LessonUpdate(UpdateModel):
+    """`type` is immutable, so it is not a field here (sending it is a 422)."""
+
+    nullable_fields: ClassVar[frozenset[str]] = frozenset(
+        {"body_md", "media_url", "video_start_s", "video_end_s", "source_url"}
+    )
+
+    topic_id: uuid.UUID | None = None
+    title: Title | None = None
+    body_md: Markdown | None = None
+    media_url: Url | None = None
+    video_start_s: Int32 | None = None
+    video_end_s: Int32 | None = None
+    source_url: Url | None = None
+    status: LessonStatus | None = None
+
+
+class LessonOut(ResponseModel):
+    id: uuid.UUID
+    topic_id: uuid.UUID
+    type: LessonType
+    title: str
+    body_md: str | None
+    media_url: str | None
+    video_start_s: int | None
+    video_end_s: int | None
+    source_url: str | None
+    status: LessonStatus
     created_at: datetime
     updated_at: datetime
