@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.datetime.TimeZone
@@ -38,6 +39,7 @@ import lt.ekdev.learnunlock.domain.inbox.InboxCard
 import lt.ekdev.learnunlock.domain.inbox.InboxEntry
 import lt.ekdev.learnunlock.domain.inbox.InboxEvent
 import lt.ekdev.learnunlock.domain.inbox.InboxPhase
+import lt.ekdev.learnunlock.domain.inbox.InboxRowLines
 import lt.ekdev.learnunlock.domain.inbox.inboxActions
 import lt.ekdev.learnunlock.domain.inbox.inboxRowLines
 import lt.ekdev.learnunlock.domain.inbox.safePlainText
@@ -184,40 +186,36 @@ private fun InboxRow(entry: InboxEntry, zone: TimeZone, send: (InboxEvent) -> Un
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { send(InboxEvent.Open(entry.id)) },
+            .clickable(onClickLabel = Strings.inboxReadDraft, role = Role.Button) { send(InboxEvent.Open(entry.id)) },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            RowLines(lines, reasonIndex(entry, lines), compact = true)
+            RowLines(lines, compact = true)
             ActionButtons(entry, send)
         }
     }
 }
 
-/** Where `inboxRowLines` put the reason (just before the date), or -1 without one. */
-private fun reasonIndex(entry: InboxEntry, lines: List<String>): Int =
-    if (entry.ingest?.reason?.isNotBlank() == true) lines.size - 2 else -1
-
 /** Title first, then source, relevance, reason and date; in a list row title and reason are capped. */
 @Composable
-private fun RowLines(lines: List<String>, reasonIndex: Int, compact: Boolean) {
+private fun RowLines(lines: InboxRowLines, compact: Boolean) {
+    LineText(lines.title, isTitle = true, maxLines = if (compact) 2 else Int.MAX_VALUE)
+    LineText(lines.source, isTitle = false, maxLines = if (compact) 1 else Int.MAX_VALUE)
+    lines.relevance?.let { LineText(it, isTitle = false, maxLines = if (compact) 1 else Int.MAX_VALUE) }
+    lines.reason?.let { LineText(it, isTitle = false, maxLines = if (compact) 3 else Int.MAX_VALUE) }
+    LineText(lines.date, isTitle = false, maxLines = if (compact) 1 else Int.MAX_VALUE)
+}
+
+@Composable
+private fun LineText(text: String, isTitle: Boolean, maxLines: Int) {
     val colors = MaterialTheme.colorScheme
-    lines.forEachIndexed { i, line ->
-        val isTitle = i == 0
-        val isReason = i == reasonIndex
-        Text(
-            text = line,
-            style = if (isTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-            color = if (isTitle) colors.onSurface else colors.onSurfaceVariant,
-            maxLines = when {
-                !compact -> Int.MAX_VALUE
-                isTitle -> 2
-                isReason -> 3
-                else -> 1
-            },
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    Text(
+        text = text,
+        style = if (isTitle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+        color = if (isTitle) colors.onSurface else colors.onSurfaceVariant,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -256,7 +254,7 @@ private fun ReadingView(entry: InboxEntry, zone: TimeZone, send: (InboxEvent) ->
                 Text(text = Strings.inboxBack)
             }
         }
-        item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { RowLines(lines, reasonIndex(entry, lines), compact = false) } }
+        item { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { RowLines(lines, compact = false) } }
         val source = entry.ingest?.url ?: entry.sourceUrl
         if (source != null) item { LinkTargetButton(source) }
         val media = entry.mediaUrl

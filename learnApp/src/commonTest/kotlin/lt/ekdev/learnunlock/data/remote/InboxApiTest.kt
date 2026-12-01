@@ -113,6 +113,26 @@ class InboxApiTest {
     }
 
     @Test
+    fun fr22_duplicateIdsAreABadResponse() = runTest {
+        val c1 = StandardInbox.pCards[0]
+        val twiceTheSameLesson = StandardInbox.list(StandardInbox.m, StandardInbox.p, StandardInbox.m)
+        val twiceTheSameCard = StandardInbox.list(
+            StandardInbox.entry(
+                StandardInbox.lesson(P, "x", "2026-12-01T10:00:00Z"),
+                cards = listOf(StandardInbox.card(c1, P), StandardInbox.card(c1, P)),
+            ),
+        )
+        assertEquals(ApiOutcome.BadResponse, api(body = twiceTheSameLesson).inbox(creds))
+        assertEquals(ApiOutcome.BadResponse, api(body = twiceTheSameCard).inbox(creds))
+        // The same card id in two different entries is not this answer's problem: each list keys its own cards.
+        val sameCardTwoEntries = StandardInbox.list(
+            StandardInbox.entry(StandardInbox.lesson(M, "a", "2026-12-01T11:00:00Z"), cards = listOf(StandardInbox.card(c1, M))),
+            StandardInbox.entry(StandardInbox.lesson(P, "b", "2026-12-01T10:00:00Z"), cards = listOf(StandardInbox.card(c1, P))),
+        )
+        assertEquals(listOf(M, P), entries(api(body = sameCardTwoEntries).inbox(creds)).map { it.id })
+    }
+
+    @Test
     fun fr22_unknownFieldsAreIgnored() = runTest {
         val withExtra = StandardInbox.p.dropLast(1) + ""","future_field":{"a":1}}"""
         val list = entries(api(body = StandardInbox.list(withExtra)).inbox(creds))

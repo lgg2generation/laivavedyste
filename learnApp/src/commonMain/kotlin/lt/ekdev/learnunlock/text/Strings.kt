@@ -141,6 +141,7 @@ object Strings {
     const val inboxBadResponse = "The backend sent an answer the app cannot read."
     const val inboxAlreadyHandled = "That draft was already handled."
     const val inboxDismiss = "OK"
+    const val inboxReadDraft = "Read draft"
 
     val all: List<String> = listOf(
         appTitle,
@@ -270,5 +271,6 @@ object Strings {
         inboxBadResponse,
         inboxAlreadyHandled,
         inboxDismiss,
+        inboxReadDraft,
     )
 }

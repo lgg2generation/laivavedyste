@@ -138,6 +138,35 @@ class InboxMachineTest {
     }
 
     @Test
+    fun fr22_aDraftFinishedDuringARefreshDoesNotComeBackFromTheOlderAnswer() {
+        // The refresh's answer was built before the approve reached the server.
+        val refreshing = loaded().then(InboxEvent.Load)
+        val acted = refreshing.then(InboxEvent.Act(P, InboxAction.APPROVE))
+        val done = acted.then(InboxEvent.ActResult(P, ApiOutcome.Ok(Unit, 200)))
+        assertEquals(setOf(P), done.resolved)
+
+        val reloaded = done.then(InboxEvent.LoadResult(2, ApiOutcome.Ok(standard, 200)))
+
+        assertEquals(listOf(M, D), reloaded.ids)
+        // The next load asks the server afresh, so the set is cleared.
+        assertTrue(reloaded.then(InboxEvent.Load).resolved.isEmpty())
+    }
+
+    @Test
+    fun fr22_aFailedActionDuringARefreshIsNotResolved() {
+        val refreshing = loaded().then(InboxEvent.Load)
+        val failed = refreshing.then(InboxEvent.Act(P, InboxAction.APPROVE)).then(InboxEvent.ActResult(P, ApiOutcome.ServerError))
+        assertTrue(failed.resolved.isEmpty())
+        assertEquals(listOf(M, P, D), failed.then(InboxEvent.LoadResult(2, ApiOutcome.Ok(standard, 200))).ids)
+    }
+
+    @Test
+    fun fr22_anActionFinishedWithNoLoadInFlightIsNotRemembered() {
+        val done = loaded().then(InboxEvent.Act(P, InboxAction.APPROVE)).then(InboxEvent.ActResult(P, ApiOutcome.Ok(Unit, 200)))
+        assertTrue(done.resolved.isEmpty())
+    }
+
+    @Test
     fun fr22_rollbackWhileFailedLeavesThePhaseAlone() {
         val acted = loaded().then(InboxEvent.Act(P, InboxAction.APPROVE))
         // Not possible from Loaded (a failed refresh keeps the list), so force a failed phase.

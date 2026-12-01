@@ -127,7 +127,7 @@ class LearnApi(engine: HttpClientEngine) {
     /** `GET /inbox` (FR-22): drafts in the server's order; one unreadable entry makes it [ApiOutcome.BadResponse]. */
     suspend fun inbox(creds: Credentials): ApiOutcome<List<InboxEntry>> = call(
         send = { client.get("${creds.url}/inbox") { auth(creds) } },
-        read = { r -> r.body<List<InboxEntryDto>>().map { it.toInboxEntry() } },
+        read = { r -> r.body<List<InboxEntryDto>>().toInboxEntries() },
     )
 
     /** `POST /inbox/{id}/approve`, no body (FR-22). A non-UUID [id] is [ApiOutcome.BadResponse] without a request. */

@@ -158,6 +158,7 @@ class StringsTest {
             Strings.inboxBadResponse,
             Strings.inboxAlreadyHandled,
             Strings.inboxDismiss,
+            Strings.inboxReadDraft,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

@@ -3,6 +3,7 @@ package lt.ekdev.learnunlock.domain.inbox
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.datetime.Instant
 import lt.ekdev.learnunlock.data.remote.InboxEntryDto
@@ -13,6 +14,7 @@ import lt.ekdev.learnunlock.domain.markdown.MdBlock
 import lt.ekdev.learnunlock.domain.markdown.MdInline
 import lt.ekdev.learnunlock.domain.markdown.isOpenableLink
 import lt.ekdev.learnunlock.domain.markdown.visibleTarget
+import lt.ekdev.learnunlock.domain.markdown.webHost
 import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.domain.session.SessionSnapshot
 import lt.ekdev.learnunlock.domain.session.SnapshotLesson
@@ -34,11 +36,27 @@ class InboxEntryTest {
     fun fr22_rowsSayWhereADraftCameFrom() {
         assertEquals(
             listOf("MCP transport changes", "example.com", "${Strings.inboxRelevance} 8/10", "MCP spec change", "2026-12-01"),
+            inboxRowLines(p, zone).all,
+        )
+        assertEquals(
+            InboxRowLines("MCP transport changes", "example.com", "${Strings.inboxRelevance} 8/10", "MCP spec change", "2026-12-01"),
             inboxRowLines(p, zone),
         )
-        assertEquals(listOf("Notes on FSRS", Strings.inboxAddedByHand, "2026-12-01"), inboxRowLines(m, zone))
+        assertEquals(listOf("Notes on FSRS", Strings.inboxAddedByHand, "2026-12-01"), inboxRowLines(m, zone).all)
         // 22:30Z on 30 November is already 1 December in Vilnius.
-        assertEquals(listOf("Skipped in 2026-W49", Strings.inboxDigest, "2026-12-01"), inboxRowLines(d, zone))
+        assertEquals(listOf("Skipped in 2026-W49", Strings.inboxDigest, "2026-12-01"), inboxRowLines(d, zone).all)
+    }
+
+    @Test
+    fun fr22_relevanceOutsideZeroToTenIsHidden() {
+        fun withRelevance(r: Int?) = p.copy(ingest = InboxIngest("https://example.com/a", r, "why"))
+        assertEquals("${Strings.inboxRelevance} 0/10", inboxRowLines(withRelevance(0), zone).relevance)
+        assertEquals("${Strings.inboxRelevance} 10/10", inboxRowLines(withRelevance(10), zone).relevance)
+        for (r in listOf(-1, 11, 9999, Int.MIN_VALUE, null)) {
+            val lines = inboxRowLines(withRelevance(r), zone)
+            assertNull(lines.relevance, "$r")
+            assertEquals(listOf("MCP transport changes", "example.com", "why", "2026-12-01"), lines.all, "$r")
+        }
     }
 
     @Test
@@ -49,7 +67,7 @@ class InboxEntryTest {
             d.copy(ingest = InboxIngest("https://example.com", 3, "x")),
             d.copy(title = "Skipped in 2026-W49 (2)"),
             d.copy(title = "Skipped in 2026-49"),
-            d.copy(title = "Skipped in ٢026-W49"), // Arabic-Indic digit: not ASCII
+            d.copy(title = "Skipped in \u0662026-W49"), // Arabic-Indic digit: not ASCII
             m,
             p,
         )
@@ -64,17 +82,17 @@ class InboxEntryTest {
     @Test
     fun fr22_modelWrittenTextIsShownNotObeyed() {
         val evil = p.copy(
-            title = "Fix‮gnp.exe",
-            ingest = InboxIngest("javascript:alert(1)", 2, "Looks​safe"),
+            title = "Fix\u202Egnp.exe",
+            ingest = InboxIngest("javascript:alert(1)", 2, "Looks\u200Bsafe"),
             bodyMd = "![x](https://evil.example/x.png) <img src=x onerror=alert(1)>",
         )
 
         val lines = inboxRowLines(evil, zone)
 
-        assertEquals("Fix" + "\\u202E" + "gnp.exe", lines[0])
-        assertEquals("javascript:alert(1)", lines[1])
-        assertFalse(isOpenableLink(lines[1]))
-        assertEquals("Looks" + "\\u200B" + "safe", lines[3])
+        assertEquals("Fix" + "\\u202E" + "gnp.exe", lines.title)
+        assertEquals("javascript:alert(1)", lines.source)
+        assertFalse(isOpenableLink(lines.source))
+        assertEquals("Looks" + "\\u200B" + "safe", lines.reason)
         val blocks = MarkdownParser.parse(evil.bodyMd!!)
         val inlines = (blocks.single() as MdBlock.Paragraph).content
         assertTrue(inlines.any { it is MdInline.Image && it.target == "https://evil.example/x.png" })
@@ -83,25 +101,46 @@ class InboxEntryTest {
 
     @Test
     fun fr22_sourceShowsOnlyTheHost() {
-        assertEquals("example.com", inboxSource("HTTPS://User@EXAMPLE.com:8443/a?b#c"))
+        assertEquals("example.com", inboxSource("https://Example.com/mcp"))
+        assertEquals("example.com", inboxSource("HTTPS://EXAMPLE.com:8443/a?b#c"))
+        assertEquals("[::1]", inboxSource("http://[::1]:8000/x"))
+        // Not a link that opens: the URL itself, never a host the link would not open.
+        assertEquals("HTTPS://User@EXAMPLE.com:8443/a?b#c", inboxSource("HTTPS://User@EXAMPLE.com:8443/a?b#c"))
         assertEquals("http://", inboxSource("http://"))
         assertEquals("ftp://example.com/x", inboxSource("ftp://example.com/x"))
-        assertEquals("exa\\u202Emple.com", inboxSource("https://exa‮mple.com/"))
+        assertEquals("https://exa\\u202Emple.com/", inboxSource("https://exa\u202Emple.com/"))
+    }
+
+    @Test
+    fun fr22_sourceHostCannotBeSpoofed() {
+        // A backslash before user info: some parsers see google.com, browsers see evil.example.
+        val backslash = "https://evil.example\\@google.com/"
+        assertEquals(backslash, inboxSource(backslash))
+        assertFalse(isOpenableLink(backslash))
+        assertEquals(null, webHost(backslash))
+        // Cyrillic U+0435 in place of the Latin e: shown as the whole URL, not as a host.
+        val homograph = "https://\u0435xample.com/login"
+        assertEquals(homograph, inboxSource(homograph))
+        assertFalse(isOpenableLink(homograph))
+        assertEquals(null, webHost(homograph))
+        // The host shown and the link rule agree.
+        assertEquals("example.com", webHost("https://example.com/x"))
+        assertTrue(isOpenableLink("https://example.com/x"))
     }
 
     @Test
     fun fr22_plainTextKeepsEmojiEscapesHiddenCharacters() {
-        assertEquals("Ship it 🚀 \\u202Edone", safePlainText("Ship it 🚀 ‮done"))
-        assertEquals("Kaip įdiegti MCP?", safePlainText("Kaip įdiegti MCP?"))
-        assertEquals("a\\u200Bb\\u2066c", safePlainText("a​b⁦c"))
-        assertEquals("x\\uDB40\\uDC41y", safePlainText("x󠁁y"))
+        assertEquals("Ship it \uD83D\uDE80 \\u202Edone", safePlainText("Ship it \uD83D\uDE80 \u202Edone"))
+        assertEquals("Kaip \u012Fdiegti MCP?", safePlainText("Kaip \u012Fdiegti MCP?"))
+        assertEquals("a\\u200Bb\\u2066c", safePlainText("a\u200Bb\u2066c"))
+        assertEquals("x\\uDB40\\uDC41y", safePlainText("x\uDB40\uDC41y"))
         assertEquals("lone \\uD83D end", safePlainText("lone \uD83D end"))
-        assertEquals("\\u3164", safePlainText("ㅤ"))
+        assertEquals("\\u3164", safePlainText("\u3164"))
         assertEquals("a\nb\tc\\u0007", safePlainText("a\r\nb\tc\u0007"))
         assertEquals("a\nb", safePlainText("a\rb"))
         assertEquals("\\uDC41", safePlainText("\uDC41"))
-        assertEquals("❤️", safePlainText("❤️"))
-        assertEquals("Ship it \\uD83D\\uDE80 \\u202Edone", visibleTarget("Ship it 🚀 ‮done"))
+        assertEquals("\u2764\uFE0F", safePlainText("\u2764\uFE0F"))
+        assertEquals("Ship it \\uD83D\\uDE80 \\u202Edone", visibleTarget("Ship it \uD83D\uDE80 \u202Edone"))
     }
 
     @Test

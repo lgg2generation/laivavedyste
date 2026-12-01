@@ -25,7 +25,7 @@ import lt.ekdev.learnunlock.text.Strings
 import lt.ekdev.learnunlock.ui.HomeScreen
 import lt.ekdev.learnunlock.ui.SettingsScreen
 import lt.ekdev.learnunlock.ui.blocker.BlockerCard
-import lt.ekdev.learnunlock.ui.inbox.InboxCard
+import lt.ekdev.learnunlock.ui.inbox.InboxHomeCard
 import lt.ekdev.learnunlock.ui.inbox.InboxScreen
 import lt.ekdev.learnunlock.ui.session.CompleteAction
 import lt.ekdev.learnunlock.ui.session.SessionScreen
@@ -134,7 +134,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
                 onSyncNow = { deps.engine.requestSync(pull = true) },
                 onSettings = { screen = Screen.SETTINGS },
                 blockerCard = if (deps.focusGate.supported) blockerCard else null,
-                inboxCard = { InboxCard(label = inboxButtonLabel(inboxCount), onOpen = { screen = Screen.INBOX }) },
+                inboxCard = { InboxHomeCard(label = inboxButtonLabel(inboxCount), onOpen = { screen = Screen.INBOX }) },
             )
             Screen.SETTINGS -> SettingsScreen(
                 engine = deps.engine,

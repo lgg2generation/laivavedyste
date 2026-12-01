@@ -17,7 +17,7 @@ import lt.ekdev.learnunlock.text.Strings
 
 /** Home's inbox card (FR-22): [label] from `inboxButtonLabel` and a button that opens the inbox. */
 @Composable
-fun InboxCard(label: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun InboxHomeCard(label: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),

@@ -1,5 +1,7 @@
 package lt.ekdev.learnunlock.domain.inbox
 
+import lt.ekdev.learnunlock.domain.markdown.isHiddenBmpChar
+
 /**
  * Model-written plain text (titles, reasons, card text) made safe to show (FR-22, SEC-01).
  * Walks by code point and writes as `\uXXXX` (one escape per UTF-16 unit) every control
@@ -28,7 +30,7 @@ fun safePlainText(text: String): String {
         }
         when {
             c == '\n' || c == '\t' -> out.append(c)
-            c.isSurrogate() || isHiddenBmp(c) -> out.escape(c)
+            c.isSurrogate() || isHiddenBmpChar(c) -> out.escape(c)
             else -> out.append(c)
         }
         i++
@@ -38,15 +40,6 @@ fun safePlainText(text: String): String {
 
 private fun StringBuilder.escape(c: Char) {
     append("\\u").append(c.code.toString(16).uppercase().padStart(4, '0'))
-}
-
-private fun isHiddenBmp(c: Char): Boolean {
-    if (c.category == CharCategory.CONTROL || c.category == CharCategory.FORMAT) return true
-    val code = c.code
-    return code <= 0x1F || code in 0x7F..0x9F || code == 0x061C ||
-        code in 0x200B..0x200F || code in 0x202A..0x202E || code in 0x2060..0x2064 || code in 0x2066..0x206F ||
-        code == 0xFEFF || code in 0xFFF9..0xFFFB ||
-        code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0 // Hangul fillers
 }
 
 // Kotlin common's CharCategory sees single UTF-16 units only, so the format characters

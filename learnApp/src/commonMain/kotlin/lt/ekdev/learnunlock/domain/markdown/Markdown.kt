@@ -81,17 +81,29 @@ private fun StringBuilder.appendPlain(inlines: List<MdInline>) {
  * and no whitespace or hidden character ([visibleTarget] would escape it), so the label
  * Edgar reads is the URL that opens (FR-18).
  */
-fun isOpenableLink(target: String): Boolean {
+fun isOpenableLink(target: String): Boolean = webHost(target) != null
+
+/**
+ * The lowercased host of [url] when [isOpenableLink] allows it (an IPv6 literal keeps its
+ * brackets), else null. The one parser behind both the link rule and the hosts shown as
+ * text (FR-18, FR-22), so a shown host is always the host that opens.
+ */
+fun webHost(url: String): String? {
     val rest = when {
-        target.startsWith("https://", ignoreCase = true) -> target.substring(8)
-        target.startsWith("http://", ignoreCase = true) -> target.substring(7)
-        else -> return false
+        url.startsWith("https://", ignoreCase = true) -> url.substring(8)
+        url.startsWith("http://", ignoreCase = true) -> url.substring(7)
+        else -> return null
     }
-    if (target.any { it.isWhitespace() || isHiddenChar(it) }) return false
+    if (url.any { it.isWhitespace() || isHiddenChar(it) }) return null
     val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }
-    if (authority.any { it == '@' || it == '\\' || it.code > 0x7F }) return false
-    val host = authority.substringBefore(':')
-    return host.isNotEmpty()
+    if (authority.any { it == '@' || it == '\\' || it.code > 0x7F }) return null
+    if (authority.substringBefore(':').isEmpty()) return null
+    val host = if (authority.startsWith("[") && ']' in authority) {
+        authority.substringBefore(']') + "]"
+    } else {
+        authority.substringBefore(':')
+    }
+    return host.lowercase()
 }
 
 /**
@@ -105,13 +117,21 @@ fun visibleTarget(target: String): String = buildString {
     }
 }
 
-private fun isHiddenChar(c: Char): Boolean {
+private fun isHiddenChar(c: Char): Boolean = c.isSurrogate() || isHiddenBmpChar(c)
+
+/**
+ * A Basic-Multilingual-Plane character that would hide or reorder text: every control (Cc)
+ * and format (Cf) character, with the bidirectional, zero-width and other invisible format
+ * characters also listed by code (Kotlin's category table may lag Unicode), and the Hangul
+ * fillers. Shared by [visibleTarget] and `safePlainText`; surrogates are each caller's rule.
+ */
+internal fun isHiddenBmpChar(c: Char): Boolean {
+    if (c.category == CharCategory.CONTROL || c.category == CharCategory.FORMAT) return true
     val code = c.code
-    if (c.isSurrogate() || c.category == CharCategory.CONTROL || c.category == CharCategory.FORMAT) return true
-    if (code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0) return true // Hangul fillers
-    return code <= 0x1F || code in 0x7F..0x9F ||
-        code == 0x200E || code == 0x200F || code in 0x202A..0x202E || code in 0x2066..0x2069 ||
-        code in 0x200B..0x200D || code == 0x2060 || code == 0xFEFF
+    return code <= 0x1F || code in 0x7F..0x9F || code == 0x061C ||
+        code in 0x200B..0x200F || code in 0x202A..0x202E || code in 0x2060..0x2064 || code in 0x2066..0x206F ||
+        code == 0xFEFF || code in 0xFFF9..0xFFFB ||
+        code == 0x115F || code == 0x1160 || code == 0x3164 || code == 0xFFA0 // Hangul fillers
 }
 
 /**

@@ -27,7 +27,9 @@ data class Pending(val action: InboxAction, val entry: InboxEntry)
 /**
  * The inbox's state. [pending] lives beside the phase, so a reload never loses an action in
  * flight; [message] is the last action's (or failed refresh's) [Strings] entry; [loadSeq]
- * names the latest load, older answers are dropped.
+ * names the latest load, older answers are dropped. [resolved] holds the ids whose action
+ * changed the server while a load was in flight: that load's answer may predate the change,
+ * so it must not bring them back. Cleared by the next [InboxEvent.Load].
  */
 data class InboxState(
     val phase: InboxPhase = InboxPhase.Loading,
@@ -35,6 +37,7 @@ data class InboxState(
     val message: String? = null,
     val changedSinceSync: Boolean = false,
     val loadSeq: Int = 0,
+    val resolved: Set<String> = emptySet(),
 )
 
 sealed interface InboxEvent {
@@ -72,7 +75,8 @@ fun reduce(state: InboxState, event: InboxEvent): Pair<InboxState, List<InboxEff
             is InboxPhase.Loaded -> p.copy(refreshing = true)
             else -> InboxPhase.Loading
         }
-        state.copy(phase = phase, loadSeq = seq, message = null) to listOf(InboxEffect.Fetch(seq))
+        // A new load clears the last message: the screen shows the fresh answer's state.
+        state.copy(phase = phase, loadSeq = seq, message = null, resolved = emptySet()) to listOf(InboxEffect.Fetch(seq))
     }
 
     is InboxEvent.LoadResult -> if (event.loadSeq != state.loadSeq) state to emptyList() else loaded(state, event.outcome) to emptyList()
@@ -106,6 +110,8 @@ fun reduce(state: InboxState, event: InboxEvent): Pair<InboxState, List<InboxEff
         val outcome = event.outcome
         val handled = outcome is ApiOutcome.Rejected && (outcome.status == 409 || outcome.status == 404)
         when {
+            // Success adds no message and deliberately keeps an earlier one (say, another
+            // draft's failure), so a quick second tap does not hide why the first came back.
             outcome is ApiOutcome.Ok -> finish(state, event.id, changed = true, message = state.message)
             handled -> finish(state, event.id, changed = true, message = Strings.inboxAlreadyHandled)
             else -> finish(state, event.id, changed = false, message = actionMessage(outcome))
@@ -120,7 +126,7 @@ fun reduce(state: InboxState, event: InboxEvent): Pair<InboxState, List<InboxEff
 private fun loaded(state: InboxState, outcome: ApiOutcome<List<InboxEntry>>): InboxState {
     val current = state.phase
     if (outcome is ApiOutcome.Ok) {
-        val entries = outcome.value.filter { it.id !in state.pending }
+        val entries = outcome.value.filter { it.id !in state.pending && it.id !in state.resolved }
         val reading = (current as? InboxPhase.Loaded)?.readingId?.takeIf { id -> entries.any { it.id == id } }
         return state.copy(phase = InboxPhase.Loaded(entries, reading, refreshing = false))
     }
@@ -155,6 +161,7 @@ private fun finish(state: InboxState, id: String, changed: Boolean, message: Str
         phase = phase.copy(entries = entries.subList(0, at) + pending.entry + entries.subList(at, entries.size))
     }
     val rest = state.pending - id
+    val resolved = if (changed && isLoading(state.phase)) state.resolved + id else state.resolved
     val changedSinceSync = state.changedSinceSync || changed
     val sync = rest.isEmpty() && changedSinceSync
     val next = state.copy(
@@ -162,9 +169,14 @@ private fun finish(state: InboxState, id: String, changed: Boolean, message: Str
         pending = rest,
         message = message,
         changedSinceSync = changedSinceSync && !sync,
+        resolved = resolved,
     )
     return next to if (sync) listOf(InboxEffect.RequestSync) else emptyList()
 }
+
+/** Whether a load is in flight: the first load, or a refresh of a loaded list. */
+private fun isLoading(phase: InboxPhase): Boolean =
+    phase is InboxPhase.Loading || (phase is InboxPhase.Loaded && phase.refreshing)
 
 private fun loadMessage(outcome: ApiOutcome<*>): String = when (outcome) {
     ApiOutcome.Offline -> Strings.inboxOffline

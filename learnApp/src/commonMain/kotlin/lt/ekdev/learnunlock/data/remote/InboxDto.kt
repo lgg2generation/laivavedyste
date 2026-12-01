@@ -35,6 +35,7 @@ fun isCanonicalUuid(id: String): Boolean = CANONICAL_UUID.matches(id)
 fun InboxEntryDto.toInboxEntry(): InboxEntry {
     require(isCanonicalUuid(lesson.id)) { "lesson id is not a canonical UUID" }
     for (card in cards) require(isCanonicalUuid(card.id)) { "card id is not a canonical UUID" }
+    require(cards.map { it.id }.toSet().size == cards.size) { "duplicate card id" }
     val created = try {
         Instant.parse(lesson.createdAt)
     } catch (e: Exception) {
@@ -52,4 +53,15 @@ fun InboxEntryDto.toInboxEntry(): InboxEntry {
         cards = cards.map { InboxCard(it.id, it.type, it.prompt, it.answer, it.explanation, it.options) },
         ingest = ingest?.let { InboxIngest(it.url, it.relevance, it.reason) },
     )
+}
+
+/**
+ * The whole `GET /inbox` answer. Besides [toInboxEntry]'s checks, a lesson id listed twice
+ * throws [IllegalArgumentException] (the list's keys must be unique), so the answer becomes
+ * [ApiOutcome.BadResponse].
+ */
+fun List<InboxEntryDto>.toInboxEntries(): List<InboxEntry> {
+    val entries = map { it.toInboxEntry() }
+    require(entries.map { it.id }.toSet().size == entries.size) { "duplicate lesson id" }
+    return entries
 }

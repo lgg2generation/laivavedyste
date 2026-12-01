@@ -4,6 +4,7 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import lt.ekdev.learnunlock.domain.markdown.visibleTarget
+import lt.ekdev.learnunlock.domain.markdown.webHost
 import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.domain.session.SessionSnapshot
 import lt.ekdev.learnunlock.text.Strings
@@ -53,39 +54,41 @@ fun inboxActions(entry: InboxEntry): List<InboxAction> =
     if (isWeeklyDigest(entry)) listOf(InboxAction.ARCHIVE) else listOf(InboxAction.APPROVE, InboxAction.ARCHIVE)
 
 /**
- * A list row's lines, in order: title, source, relevance (when known), reason (when not
- * blank) and the local date of `created_at` in [zone]. All plain text (SEC-01).
+ * A list row's lines (FR-22): [title], [source], [relevance] (when known and within
+ * 0..10), [reason] (when not blank) and the local [date] of `created_at`. All plain text
+ * (SEC-01). [all] is the lines in the order they are shown.
  */
-fun inboxRowLines(entry: InboxEntry, zone: TimeZone): List<String> = buildList {
-    add(safePlainText(entry.title))
+data class InboxRowLines(
+    val title: String,
+    val source: String,
+    val relevance: String?,
+    val reason: String?,
+    val date: String,
+) {
+    val all: List<String> get() = listOfNotNull(title, source, relevance, reason, date)
+}
+
+fun inboxRowLines(entry: InboxEntry, zone: TimeZone): InboxRowLines {
     val ingest = entry.ingest
-    add(
-        when {
+    return InboxRowLines(
+        title = safePlainText(entry.title),
+        source = when {
             ingest != null -> inboxSource(ingest.url)
             isWeeklyDigest(entry) -> Strings.inboxDigest
             else -> Strings.inboxAddedByHand
         },
+        relevance = ingest?.relevance?.takeIf { it in 0..10 }?.let { "${Strings.inboxRelevance} $it/10" },
+        reason = ingest?.reason?.takeIf { it.isNotBlank() }?.let { safePlainText(it) },
+        date = entry.createdAt.toLocalDateTime(zone).date.toString(),
     )
-    ingest?.relevance?.let { add("${Strings.inboxRelevance} $it/10") }
-    ingest?.reason?.takeIf { it.isNotBlank() }?.let { add(safePlainText(it)) }
-    add(entry.createdAt.toLocalDateTime(zone).date.toString())
 }
 
-/** The lowercased host of an `http(s)` URL with a host, else the URL itself, both via `visibleTarget`. */
-internal fun inboxSource(url: String): String {
-    val rest = when {
-        url.startsWith("https://", ignoreCase = true) -> url.substring(8)
-        url.startsWith("http://", ignoreCase = true) -> url.substring(7)
-        else -> return visibleTarget(url)
-    }
-    val authority = rest.takeWhile { it != '/' && it != '?' && it != '#' }.substringAfterLast('@')
-    val host = if (authority.startsWith("[")) {
-        authority.substringBefore(']') + "]".takeIf { ']' in authority }.orEmpty()
-    } else {
-        authority.substringBefore(':')
-    }
-    return if (host.isEmpty() || host == "[]") visibleTarget(url) else visibleTarget(host.lowercase())
-}
+/**
+ * The host of [url] when it is a link that opens ([webHost], the same rule as
+ * `isOpenableLink`), else the URL itself through `visibleTarget`, so a shown host is never
+ * one the link would not open (user info, backslashes and non-ASCII hosts show the URL).
+ */
+internal fun inboxSource(url: String): String = webHost(url) ?: visibleTarget(url)
 
 /** Lessons waiting in the local store's inbox (as of the last full sync), for the home card. */
 fun inboxCount(snapshot: SessionSnapshot): Int = snapshot.lessons.count { it.status == LessonStatus.INBOX }

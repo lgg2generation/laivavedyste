@@ -58,6 +58,9 @@ class InboxBackend {
 
     var holdPosts: CompletableDeferred<Unit>? = null
 
+    /** A gate per POST path (null: answer at once), so a test can release one action at a time. */
+    var holdPostFor: (path: String) -> CompletableDeferred<Unit>? = { null }
+
     /** The answer to a POST to [path]; null throws a network error. */
     var postAnswer: (path: String) -> Pair<HttpStatusCode, String>? = { path ->
         HttpStatusCode.OK to StandardInbox.lesson(path.split('/')[2], "Approved", "2026-12-01T10:00:00Z", status = "active")
@@ -68,6 +71,7 @@ class InboxBackend {
         val json = headersOf(HttpHeaders.ContentType, "application/json")
         if (request.method == HttpMethod.Post) {
             holdPosts?.await()
+            holdPostFor(request.url.encodedPath)?.await()
             val (status, body) = postAnswer(request.url.encodedPath) ?: throw RuntimeException("network down: ${request.url}")
             return@MockEngine respond(body, status, json)
         }
@@ -268,14 +272,21 @@ class InboxControllerTest {
     fun fr22_oneSyncAfterSeveralTaps() = runTest {
         val s = setup()
         s.load()
-        val gate = CompletableDeferred<Unit>()
-        s.backend.holdPosts = gate
+        val gateP = CompletableDeferred<Unit>()
+        val gateM = CompletableDeferred<Unit>()
+        s.backend.holdPostFor = { path -> if (P in path) gateP else gateM }
         s.controller.send(InboxEvent.Act(P, InboxAction.APPROVE))
         s.controller.send(InboxEvent.Act(M, InboxAction.ARCHIVE))
         s.backend.seen.first { list -> list.count { it.request.method == HttpMethod.Post } == 2 }
         assertEquals(0, s.syncs)
 
-        gate.complete(Unit)
+        // The first answer arrives while the second action is still in flight: no sync yet.
+        gateP.complete(Unit)
+        s.until { P !in it.pending }
+        assertEquals(setOf(M), s.state.value.pending.keys)
+        assertEquals(0, s.syncs)
+
+        gateM.complete(Unit)
         s.drained()
 
         assertEquals(1, s.syncs)
@@ -413,7 +424,7 @@ class InboxControllerTest {
                 val phase = state.phase
                 if (phase is InboxPhase.Failed) assertFalse(token in phase.message)
                 if (phase is InboxPhase.Loaded) {
-                    phase.entries.forEach { e -> inboxRowLines(e, StandardInbox.vilnius).forEach { assertFalse(token in it) } }
+                    phase.entries.forEach { e -> inboxRowLines(e, StandardInbox.vilnius).all.forEach { assertFalse(token in it) } }
                 }
             }
         }
