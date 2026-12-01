@@ -62,6 +62,13 @@ New IDs added to the register as Planned: SEC-03 (this change), FR-20 and FR-21 
 
 ## Changes during implementation
 
-- NFR-01 "Every call is logged": an invalid draft always gets its one repair call (FR-13), so the scenario now has three calls and three rows (score, draft, repair) instead of two.
+- NFR-01 "Every call is logged": an invalid draft always gets its one repair call (FR-13), so the scenario now has three calls and three rows (score, draft, repair) instead of two. The test drives the real `ClaudeProvider` over an `httpx.MockTransport`, so the key is really sent and checked absent from rows and logs.
+- Design-level only (no spec text changed):
+  - `Provider` gained `model_for(role)`, so the run can log the model of a call that failed.
+  - `run_once(..., lock_connection=None)` takes the run lock itself when given a connection (the "Runs do not overlap" scenario); the worker passes a dedicated AUTOCOMMIT connection. The lock helpers live in `pipeline/lock.py` and are re-exported from `worker`.
+  - `content_quality.draft_errors(draft)` takes no topic list (the score schema's enum already limits topics).
+  - `llm_calls.item_id` is `ON DELETE SET NULL`, so the token log outlives a deleted item.
+  - The worker knows its schema head as `worker.SCHEMA_HEAD` (a unit test checks it against `alembic/versions`); CLI usage errors exit 2.
+  - An invalid score or draft reply that fails its schema is logged with our validator's messages (field paths, no values) in `llm_calls.error`.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
