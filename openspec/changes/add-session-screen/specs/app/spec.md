@@ -123,7 +123,7 @@ The scenarios use `SessionController` on the in-memory `LocalStore`, a test cloc
 
 #### Scenario: Parsing stays linear
 - **WHEN** `MarkdownParser.parse` is given 100 000 `*` characters, 100 000 `[` characters, 100 000 backticks, and 20 000 repetitions of `**a*_b_[c](`
-- **THEN** each call returns within 2 seconds on the CI JVM and the result's text holds every input character
+- **THEN** each call returns within 2 seconds on the CI JVM and the result's text holds every input character except the markers of matched emphasis (for the first three inputs, exactly the input)
 
 #### Scenario: No remote media code in the shared UI
 - **WHEN** `scripts/check_no_remote_media.py` runs in the `Learn app APK` job on `learnApp/src/commonMain/`, and its tests run it on fixture folders containing `AsyncImage(`, `import coil3.compose.AsyncImage`, `WebView(` and on a missing folder
