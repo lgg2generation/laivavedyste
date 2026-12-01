@@ -7,8 +7,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
-import kotlin.time.ExperimentalTime
-import kotlin.time.TestTimeSource
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -31,15 +29,18 @@ class GateControllerTest {
     private val clock = TestClock(Instant.parse("2026-12-01T06:00:00Z"))
     private fun t(iso: String) = Instant.parse(iso)
 
-    @OptIn(ExperimentalTime::class)
-    private val monotonic = TestTimeSource()
+    /** Boot clock the test moves; [bootId] changes on a "reboot". */
+    private class FakeBootClock(var elapsed: Long = 1_000_000L, override var bootId: String = "boot-7") : BootClock {
+        override fun elapsedMs(): Long = elapsed
+    }
+
+    private val boot = FakeBootClock()
 
     private inner class Harness(val scope: TestScope, val store: LocalStore) {
         val daily = SessionDriver(scope, store, clock)
         var gate = newGate()
 
-        @OptIn(ExperimentalTime::class)
-        fun newGate() = GateController(store, daily.controller, clock, { StandardStore.vilnius }, scope, monotonic)
+        fun newGate() = GateController(store, daily.controller, clock, { StandardStore.vilnius }, scope, boot)
 
         suspend fun refresh(): GateStatus {
             gate.refresh()
@@ -283,16 +284,38 @@ class GateControllerTest {
         assertOpen(h.refresh(), 1_185_000)
     }
 
-    @OptIn(ExperimentalTime::class)
     @Test
     fun fr08_anEmergencyEndsByTheMonotonicClockWhenTheWallClockIsMovedBack() = runTest {
         val h = harness()
         assertTrue(h.gate.startEmergency("Instagram"))
 
         // Five real minutes pass, but the wall clock was set back and shows 06:01.
-        monotonic += 5.minutes
+        boot.elapsed += 5.minutes.inWholeMilliseconds
         clock.now = t("2026-12-01T06:01:00Z")
 
         assertEquals(GateState.LOCKED_SESSION, h.gate.statusAt(clock.now).state)
+    }
+
+    @Test
+    fun fr08_restartingAfterMovingTheClockBackDoesNotRestoreAnEmergency() = runTest {
+        val h = harness()
+        assertTrue(h.gate.startEmergency("Instagram"))
+        clock.now = t("2026-12-01T06:01:00Z") // the wall clock shows 06:01 from here on
+
+        // Restart on the same boot, one real minute later: the unlock still runs.
+        boot.elapsed += 1.minutes.inWholeMilliseconds
+        h.gate = h.newGate()
+        assertEquals(GateState.EMERGENCY, h.refresh().state)
+
+        // Restart on the same boot, five real minutes after the start: it has ended.
+        boot.elapsed += 4.minutes.inWholeMilliseconds
+        h.gate = h.newGate()
+        assertEquals(GateState.LOCKED_SESSION, h.refresh().state)
+
+        // Restart after a reboot (time since boot starts again): it has ended.
+        boot.bootId = "boot-8"
+        boot.elapsed = 10_000L
+        h.gate = h.newGate()
+        assertEquals(GateState.LOCKED_SESSION, h.refresh().state)
     }
 }

@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import lt.ekdev.learnunlock.blocker.AndroidBootClock
 import lt.ekdev.learnunlock.blocker.AndroidFocusGate
 import lt.ekdev.learnunlock.data.local.DriverFactory
 import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
@@ -34,6 +35,7 @@ internal object AppGraph {
             dbDispatcher = Dispatchers.IO,
             scope = scope,
             focusGate = AndroidFocusGate(app),
+            bootClock = AndroidBootClock(app),
         ).also { deps = it }
     }
 }

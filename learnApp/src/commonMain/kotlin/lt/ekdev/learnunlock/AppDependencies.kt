@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
+import lt.ekdev.learnunlock.blocker.BootClock
 import lt.ekdev.learnunlock.blocker.FocusGate
 import lt.ekdev.learnunlock.blocker.GateController
 import lt.ekdev.learnunlock.data.local.LocalStore
@@ -34,7 +35,7 @@ class AppDependencies(
          * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler) and
          * must run on the main thread: the [GateController] and the session controllers keep
          * plain fields and are called from the UI and the Android blocker on that thread.
-         * [dbDispatcher] runs the store's SQL; [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
+         * [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
          * the first gate refresh (FR-05).
          */
         fun create(
@@ -44,6 +45,7 @@ class AppDependencies(
             dbDispatcher: CoroutineDispatcher,
             scope: CoroutineScope,
             focusGate: FocusGate,
+            bootClock: BootClock,
             clock: Clock = Clock.System,
             zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
         ): AppDependencies {
@@ -84,6 +86,7 @@ class AppDependencies(
                 clock = clock,
                 zoneOf = zoneOf,
                 scope = scope,
+                bootClock = bootClock,
             )
             val gateController = gate
             scope.launch { gateController.refresh() }

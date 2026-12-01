@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.Instant
 import lt.ekdev.learnunlock.blocker.FocusGate
+import lt.ekdev.learnunlock.blocker.ProcessBootClock
 import lt.ekdev.learnunlock.data.local.inMemoryDriver
 import lt.ekdev.learnunlock.domain.blocker.GateState
 import lt.ekdev.learnunlock.sync.FakeCredentialStore
@@ -45,6 +46,7 @@ class AppDependenciesTest {
         dbDispatcher = StandardTestDispatcher(testScheduler),
         scope = scope,
         focusGate = NoBlocker,
+        bootClock = ProcessBootClock(),
         clock = clock,
         zoneOf = { StandardStore.vilnius },
     )

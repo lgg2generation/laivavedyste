@@ -1,8 +1,13 @@
 package lt.ekdev.learnunlock.blocker
 
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,8 +43,10 @@ import lt.ekdev.learnunlock.session.SessionController
  * in-memory usage and the emergency deadline are plain fields, not synchronised. The store
  * itself switches to its own dispatcher for SQL.
  *
- * A running emergency unlock also gets a deadline on [timeSource] (monotonic, immune to
- * clock changes): it ends when either the wall clock or that deadline passes its end.
+ * A running emergency unlock also gets a deadline on [bootClock] (time since boot, immune to
+ * clock changes and counting deep sleep), stored in meta `emergency_deadline` with the boot
+ * id: it ends when either the wall clock or that deadline passes its end, and at once after
+ * a reboot (another boot id), so neither a moved clock nor a restart can stretch it.
  */
 class GateController(
     private val store: LocalStore,
@@ -47,7 +54,7 @@ class GateController(
     private val clock: Clock,
     private val zoneOf: () -> TimeZone,
     private val scope: CoroutineScope,
-    private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val bootClock: BootClock,
 ) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow(GateStatus.Initial)
@@ -65,9 +72,9 @@ class GateController(
     // Use reported since the last write of `gate_usage`.
     private var unsavedMs = 0L
 
-    // The emergency unlock started by this process and its monotonic end.
-    private var emergencyId: String? = null
-    private var emergencyDeadline: TimeMark? = null
+    // The last emergency unlock's end on the boot clock; read from the store once, like usage.
+    private var deadline: EmergencyDeadline? = null
+    private var deadlineLoaded = false
 
     /** Re-reads the gate's inputs from the store and evaluates them at the clock's time. */
     suspend fun refresh() {
@@ -78,10 +85,12 @@ class GateController(
     fun statusAt(now: Instant): GateStatus {
         val cached = input ?: return _status.value
         var status = GateRules.evaluate(cached.copy(usage = usage), now, zoneOf())
-        val deadline = emergencyDeadline
-        if (status.state == GateState.EMERGENCY && deadline != null && deadline.hasPassedNow()) {
-            // The wall clock was moved back during the unlock: end it by the monotonic clock.
-            val ended = cached.emergencies.map { if (it.id == emergencyId && it.endsAt > now) it.copy(endsAt = now) else it }
+        val d = deadline
+        if (status.state == GateState.EMERGENCY && d != null &&
+            (d.bootId != bootClock.bootId || bootClock.elapsedMs() >= d.elapsedMs)
+        ) {
+            // The wall clock was moved back, or the phone rebooted: end it by the boot clock.
+            val ended = cached.emergencies.map { if (it.id == d.id && it.endsAt > now) it.copy(endsAt = now) else it }
             status = GateRules.evaluate(cached.copy(usage = usage, emergencies = ended), now, zoneOf())
         }
         _status.value = status
@@ -128,8 +137,11 @@ class GateController(
         val current = statusAt(now)
         if (!GateRules.canStartEmergency(current)) return@withLock false
         val safeLabel = if (label in KNOWN_LABELS) label else UNKNOWN_LABEL
-        emergencyId = store.recordEmergencyUnlock(now, now + EMERGENCY_DURATION, safeLabel)
-        emergencyDeadline = timeSource.markNow() + EMERGENCY_DURATION
+        val id = store.recordEmergencyUnlock(now, now + EMERGENCY_DURATION, safeLabel)
+        val d = EmergencyDeadline(id, bootClock.elapsedMs() + EMERGENCY_DURATION.inWholeMilliseconds, bootClock.bootId)
+        store.putMeta(EmergencyDeadline.META_KEY, d.encode())
+        deadline = d
+        deadlineLoaded = true
         refreshLocked()
         true
     }
@@ -158,6 +170,10 @@ class GateController(
                 cardIds = it.cardIds,
             )
         }
+        if (!deadlineLoaded) {
+            deadline = EmergencyDeadline.decode(store.metaValue(EmergencyDeadline.META_KEY))
+            deadlineLoaded = true
+        }
         if (!usageLoaded) {
             usage = DailyUsage.decode(store.metaValue(DailyUsage.META_KEY))
             usageLoaded = true
@@ -180,5 +196,33 @@ class GateController(
         const val UNKNOWN_LABEL = "Blocked app"
 
         private val KNOWN_LABELS: Set<String> = BlockList.BLOCKED_APPS.values.toSet() + BlockList.BLOCKED_SITES.values
+    }
+}
+
+/** An emergency unlock's end on the [BootClock] of boot [bootId] (meta `emergency_deadline`). */
+internal data class EmergencyDeadline(val id: String, val elapsedMs: Long, val bootId: String) {
+    fun encode(): String = buildJsonObject {
+        put("id", id)
+        put("elapsedMs", elapsedMs)
+        put("bootId", bootId)
+    }.toString()
+
+    companion object {
+        const val META_KEY = "emergency_deadline"
+
+        fun decode(text: String?): EmergencyDeadline? {
+            if (text == null) return null
+            return try {
+                val obj = Json.parseToJsonElement(text) as? JsonObject ?: return null
+                val id = (obj["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                val elapsed = (obj["elapsedMs"] as? JsonPrimitive)?.takeIf { !it.isString }?.longOrNull ?: return null
+                val boot = (obj["bootId"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+                EmergencyDeadline(id, elapsed, boot)
+            } catch (e: SerializationException) {
+                null
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+        }
     }
 }

@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -125,8 +126,26 @@ class BlockerService : AccessibilityService() {
     }
 
     /** Packages of the windows on screen (needs flagRetrieveInteractiveWindows); no content. */
-    private fun visiblePackages(): List<String> =
-        runCatching { windows.mapNotNull { it.root?.packageName?.toString() } }.getOrDefault(emptyList())
+    private fun visiblePackages(): List<String> = withWindowRoots { roots -> roots.mapNotNull { it.packageName?.toString() } }
+
+    /**
+     * Runs [block] on the root node of each window on screen, each read once, and recycles
+     * the nodes and windows afterwards (needed before API 33, a no-op since).
+     */
+    private fun <T> withWindowRoots(block: (List<AccessibilityNodeInfo>) -> List<T>): List<T> {
+        val windowList = runCatching { windows }.getOrNull() ?: return emptyList()
+        val roots = windowList.mapNotNull { runCatching { it.root }.getOrNull() }
+        return try {
+            block(roots)
+        } finally {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                @Suppress("DEPRECATION")
+                roots.forEach { it.recycle() }
+                @Suppress("DEPRECATION")
+                windowList.forEach { it.recycle() }
+            }
+        }
+    }
 
     override fun onInterrupt() {}
 
@@ -232,9 +251,9 @@ class BlockerService : AccessibilityService() {
     }
 
     private fun dismissWindowOf(pkg: String) {
-        runCatching {
-            windows.firstOrNull { it.root?.packageName?.toString() == pkg }
-                ?.root?.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
+        withWindowRoots { roots ->
+            roots.filter { it.packageName?.toString() == pkg }
+                .map { runCatching { it.performAction(AccessibilityNodeInfo.ACTION_DISMISS) } }
         }
     }
 
