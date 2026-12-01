@@ -11,6 +11,7 @@ captures/
 # Secrets (SEC-02): never commit env files; the example is tracked
 .env
 **/.env
+.env.*
 !.env.example
 
 # Python

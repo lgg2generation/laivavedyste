@@ -61,6 +61,19 @@ class ScanTest(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("learnApp/src/Api.kt:3", out)
 
+    def test_provider_key_name_variants_in_the_app_fail_the_check(self):
+        names = (
+            "CLAUDE" + "_API_KEY",
+            "OPENAI" + "_KEY",
+            "MY_ANTHROPIC" + "_API_KEY",
+            "X-Api-" + "Key",
+        )
+        for name in names:
+            with self.subTest(name=name):
+                code, out = self.check({"learnApp/src/Cfg.kt": f'val h = "{name}"\n'})
+                self.assertEqual(code, 1)
+                self.assertIn("learnApp/src/Cfg.kt:1", out)
+
     def test_provider_host_outside_the_app_is_allowed(self):
         code, _ = self.check({"backend/src/llm.py": f'URL = "{HOST}"\nNAME = "{KEY_NAME}"\n'})
         self.assertEqual(code, 0)

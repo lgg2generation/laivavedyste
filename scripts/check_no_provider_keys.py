@@ -25,7 +25,10 @@ KEY_PATTERNS = (
 )
 APP_PATTERNS = (
     ("provider API host in the app", re.compile(r"api\.anthropic\.com|api\.openai\.com")),
-    ("provider key name in the app", re.compile(r"\b(?:ANTHROPIC|OPENAI)_API_KEY\b")),
+    (
+        "provider key name in the app",
+        re.compile(r"\b\w*(?:ANTHROPIC|OPENAI|CLAUDE)\w*_?(?:API_)?KEY\b|(?i:x-api-key)"),
+    ),
 )
 KEY_EXEMPT_PREFIX = "scripts/tests/fixtures/"
 APP_PREFIX = "learnApp/"

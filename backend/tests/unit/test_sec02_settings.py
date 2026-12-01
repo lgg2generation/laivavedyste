@@ -71,4 +71,6 @@ def _check_ignore(path: str) -> int:
 def test_sec02_env_is_ignored() -> None:
     assert _check_ignore("backend/.env") == 0
     assert _check_ignore(".env") == 0
+    assert _check_ignore("backend/.env.local") == 0
+    assert _check_ignore(".env.production") == 0
     assert _check_ignore("backend/.env.example") == 1
