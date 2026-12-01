@@ -42,3 +42,5 @@ Backlog #9 `add-news-pipeline` (queue, safe fetcher, worker, `news` topic, inbox
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
