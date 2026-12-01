@@ -1,0 +1,11 @@
+{
+  "set": "phase1",
+  "topics": [
+    {
+      "slug": "phase-1",
+      "name": "Phase 1: LLM fundamentals and API engineering",
+      "kind": "phase",
+      "position": 1
+    }
+  ]
+}

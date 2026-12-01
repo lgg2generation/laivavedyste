@@ -192,7 +192,7 @@ jobs:
 
       - name: Seed content
         # Stdlib only, so content errors show up even when dependencies fail (FR-17).
-        run: PYTHONPATH=src python3 -m learn_backend.seeding check tests/unit/fixtures/seed/valid --format github
+        run: PYTHONPATH=src python3 -m learn_backend.seeding check seed/phase1 --format github
 
       - name: uv sync
         run: ../scripts/annotated.sh "uv sync" uv sync
@@ -233,7 +233,7 @@ jobs:
           fi
           if [ "$rc" -eq 0 ]; then
             ../scripts/annotated.sh "The image carries the seed (FR-17)" \
-              docker run --rm learn-backend test -d /app/seed || rc=$?
+              docker run --rm learn-backend test -f /app/seed/phase1/seed.json || rc=$?
           fi
           rm -f .env
           exit "$rc"
