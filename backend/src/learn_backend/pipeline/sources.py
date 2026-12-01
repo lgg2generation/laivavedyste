@@ -116,7 +116,7 @@ def _queue(session: Session, source_id: object, entries: Sequence[FeedEntry]) ->
             canonical = canonical_url(entry.url)
         except ValueError:
             continue
-        result = session.execute(
+        inserted = session.scalar(
             insert(IngestItem)
             .values(
                 origin=IngestOrigin.source,
@@ -128,8 +128,11 @@ def _queue(session: Session, source_id: object, entries: Sequence[FeedEntry]) ->
                 status=IngestStatus.new,
             )
             .on_conflict_do_nothing(index_elements=["canonical_url"])
+            .returning(IngestItem.id)
         )
-        queued += result.rowcount or 0
+        # RETURNING yields a row only when the insert happened (rowcount is not
+        # reliable for ORM-enabled inserts).
+        queued += inserted is not None
     return queued
 
 
