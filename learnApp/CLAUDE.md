@@ -6,7 +6,9 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
 
 - Package and `applicationId`: `lt.ekdev.learnunlock`.
 - `src/commonMain/kotlin/lt/ekdev/learnunlock/`
-  - `App.kt` — shared entry point (`MainActivity` on Android, `MainViewController` on iOS).
+  - `App.kt` — shared entry point `App(deps)` (`MainActivity` on Android, `MainViewController` on iOS build `AppDependencies` once per process); screen switching is a remembered enum, no navigation library.
+  - `data/local/` — SQLDelight `LocalStore` (FR-10). `data/remote/` — Ktor `LearnApi` and DTOs (FR-19). `data/settings/` — `CredentialStore` (`PlatformCredentialStore`: Android Keystore AES-GCM; iOS in memory).
+  - `sync/SyncEngine.kt` — push the queue, pull content, status `StateFlow` (FR-19).
   - `domain/` — plain Kotlin decisions, no Compose or Android imports, tested in `commonTest`.
   - `text/Strings.kt` — every UI string (plain Kotlin, so `domain/` can use it without importing `ui/`); list each new string in `Strings.all` too.
   - `ui/` — Compose screens; `ui/theme/` the Material 3 light/dark theme.
@@ -20,6 +22,7 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
 - Dates and times use `kotlinx-datetime` with the device time zone (`TimeZone.currentSystemDefault()`).
 - Decisions live in `domain/` and get `commonTest` tests; Android classes stay thin.
 - Touch targets ≥ 48 dp; every screen must work in dark mode.
+- **Never log the device token** or show it: no Ktor `Logging` plugin, no exception text in sync status or stored errors, `Credentials.toString()` stays redacted. Cleartext HTTP only to `*.ts.net` (`res/xml/network_security_config.xml`, checked by `scripts/check_network_config.py`).
 - Versions come from the shared `gradle/libs.versions.toml`; add entries, never change Laivavedys's.
 - Don't touch `composeApp/` or `iosApp/` (Laivavedys) from a learnApp change.
 

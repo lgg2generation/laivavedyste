@@ -19,6 +19,32 @@ object Strings {
     const val settingsTokenInvalid = "The token is 20 to 512 letters, digits, - or _."
     const val settingsTokenMissing = "Enter the device token."
 
+    const val syncTitle = "Sync"
+    const val syncNotConfigured = "Not set up. Open Settings to enter the backend address and token."
+    const val syncNever = "Not synced yet."
+    const val syncLastSync = "Last sync:"
+    const val syncRunning = "Syncing..."
+    const val syncQueued = "Waiting to sync:"
+    const val syncRejected = "Not accepted by the server:"
+    const val syncErrorOffline = "Last sync failed: the backend could not be reached."
+    const val syncErrorUnauthorized = "Last sync failed: the device token was not accepted. Check Settings."
+    const val syncErrorServer = "Last sync failed: the server had an error."
+    const val syncErrorCursorStuck = "Last sync stopped: too many reviews share one time on the server."
+    const val syncErrorBadResponse = "Last sync failed: the backend sent an answer the app cannot read."
+    const val syncOnPhone = "Reviews due on this phone:"
+    const val syncNewLesson = "New lesson:"
+    const val syncNoNewLesson = "none"
+    const val syncServer = "Reviews due on the server:"
+    const val syncNow = "Sync now"
+    const val settingsOpen = "Settings"
+    const val settingsTitle = "Backend settings"
+    const val settingsUrl = "Backend URL"
+    const val settingsUrlHint = "https://... or http://<machine>.<tailnet>.ts.net:8000"
+    const val settingsToken = "Device token"
+    const val settingsTokenKeep = "Leave empty to keep the stored token."
+    const val settingsSave = "Save"
+    const val settingsBack = "Back"
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -29,5 +55,30 @@ object Strings {
         settingsUrlInvalid,
         settingsTokenInvalid,
         settingsTokenMissing,
+        syncTitle,
+        syncNotConfigured,
+        syncNever,
+        syncLastSync,
+        syncRunning,
+        syncQueued,
+        syncRejected,
+        syncErrorOffline,
+        syncErrorUnauthorized,
+        syncErrorServer,
+        syncErrorCursorStuck,
+        syncErrorBadResponse,
+        syncOnPhone,
+        syncNewLesson,
+        syncNoNewLesson,
+        syncServer,
+        syncNow,
+        settingsOpen,
+        settingsTitle,
+        settingsUrl,
+        settingsUrlHint,
+        settingsToken,
+        settingsTokenKeep,
+        settingsSave,
+        settingsBack,
     )
 }

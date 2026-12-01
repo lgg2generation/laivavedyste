@@ -43,6 +43,7 @@ import lt.ekdev.learnunlock.domain.session.SyncState
 import lt.ekdev.learnunlock.domain.settings.Credentials
 import lt.ekdev.learnunlock.domain.settings.SettingsField
 import lt.ekdev.learnunlock.domain.sync.SyncErrorKind
+import lt.ekdev.learnunlock.domain.sync.syncStatusLines
 import lt.ekdev.learnunlock.text.Strings
 
 /** Fake platform store; [failDecrypt] behaves like Android after a failed decryption. */
@@ -341,6 +342,7 @@ class SyncEngineTest {
         assertEquals(1, s.backend.requests.size)
         assertEquals(before, s.store.queued())
         assertEquals(SyncErrorKind.UNAUTHORIZED, s.engine.status.value.lastError)
+        assertTrue(Strings.syncErrorUnauthorized in syncStatusLines(s.engine.status.value, vilnius))
 
         val empty = setup()
         empty.backend.statusFor["/topics"] = HttpStatusCode.Unauthorized to """{"detail":"unauthorized"}"""
@@ -500,6 +502,7 @@ class SyncEngineTest {
 
         assertEquals(emptyList(), s.backend.requests)
         assertFalse(s.engine.status.value.configured)
+        assertEquals(Strings.syncNotConfigured, syncStatusLines(s.engine.status.value, vilnius).first())
     }
 
     @Test
@@ -580,6 +583,7 @@ class SyncEngineTest {
 
             assertFalse(token in result.toString())
             assertFalse(token in s.engine.status.value.toString())
+            syncStatusLines(s.engine.status.value, vilnius).forEach { assertFalse(token in it) }
             assertFalse(token in (s.store.metaValue(SyncEngine.LAST_SYNC_ERROR_KEY) ?: ""))
             s.store.snapshot().reviews.forEach { assertFalse(token in (s.store.review(it.id)?.rejectReason ?: "")) }
         }

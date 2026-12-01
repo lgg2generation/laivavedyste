@@ -1,16 +1,38 @@
 package lt.ekdev.learnunlock
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import lt.ekdev.learnunlock.data.local.DriverFactory
+import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        val deps = AppGraph.get(applicationContext)
         setContent {
-            App()
+            App(deps)
         }
     }
+}
+
+/** One set of dependencies per process, so an Activity re-creation never starts a second sync engine. */
+private object AppGraph {
+    private var deps: AppDependencies? = null
+
+    @Synchronized
+    fun get(context: Context): AppDependencies = deps ?: AppDependencies.create(
+        driver = DriverFactory(context).create(),
+        credentials = PlatformCredentialStore(context),
+        httpEngine = OkHttp.create(),
+        dbDispatcher = Dispatchers.IO,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+    ).also { deps = it }
 }
