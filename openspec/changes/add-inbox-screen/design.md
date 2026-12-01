@@ -2,6 +2,16 @@
 
 Builds on `add-app-sync` (#5b: `LearnApi`, `ApiOutcome`, `CredentialStore`, `SyncEngine.requestSync`, `AppDependencies`), `add-session-screen` (#6: `MarkdownParser`, `markdownItems`, `LinkTargetButton`, `visibleTarget`, `isOpenableLink`) and the backend inbox of `add-news-pipeline` (#9, FR-11) with the digest of `add-news-sources` (#9b, FR-21). No backend change, no new dependency, no schema change.
 
+## 0. Decisions (orchestrator, 2026-12-01; Edgar may revert)
+
+- **Online-only inbox, no queued actions** (§2).
+- **A weekly digest offers Archive only**: approving one would add a card-less active lesson, which FR-01 skips.
+- **Digest detection in the app** (no `ingest`, no cards, title exactly `Skipped in YYYY-Www`); no backend `digest_week` field.
+- **No confirmation and no undo**: the tap is the approval (FR-11); a mistaken archive is fixed through the API.
+- **Home badge from the local store** (inbox lessons as of the last full sync), not from the live list.
+- **Plain text keeps emoji**: titles, reasons and card text go through a new `safePlainText` that escapes only control, format (incl. bidi) and Hangul filler characters and unpaired surrogates; URLs keep FR-18's stricter `visibleTarget` (§7).
+- **`AppDependencies` / `App` conflicts with #8** are reconciled at landing (task 8).
+
 ## 1. Module layout (added)
 
 ```
@@ -9,8 +19,9 @@ learnApp/src/commonMain/kotlin/lt/ekdev/learnunlock/
   data/remote/InboxDto.kt          InboxEntryDto, InboxIngestDto, toInboxEntry() (UUID + time checks)
   data/remote/LearnApi.kt          + inbox(), approveInbox(), archiveInbox()   (three small methods)
   domain/inbox/InboxEntry.kt       InboxEntry, InboxCard, InboxIngest, InboxAction,
-                                   isWeeklyDigest, inboxActions, inboxRowLines, inboxDisplayText,
+                                   isWeeklyDigest, inboxActions, inboxRowLines,
                                    inboxCount(snapshot), inboxButtonLabel(count)
+  domain/inbox/SafePlainText.kt    safePlainText(text) for model-written plain text (§7)
   domain/inbox/InboxMachine.kt     InboxState, InboxEvent, InboxEffect, reduce (pure)
   inbox/InboxController.kt         runs the machine on LearnApi + CredentialStore, StateFlow
   ui/inbox/InboxScreen.kt          list, rows, reading view, offline/error states
@@ -136,7 +147,7 @@ They reuse `call()`, so 401/408/429/5xx/redirect handling, timeouts and "no exce
 
 Every visible string of a draft is written by the model or comes from a fetched page:
 - **Body:** FR-18's parser and `markdownItems` unchanged — no image loading (images show as "not loaded" + alt + target), raw HTML as text, every link with its real target, only `isOpenableLink` targets open. `check_no_remote_media.py` already covers `ui/inbox/`.
-- **Title, reason, card prompt/answer/options/explanation:** plain `Text` through `inboxDisplayText` = `visibleTarget` (hidden, control and bidi characters as `\uXXXX`), never parsed as Markdown, never clickable.
+- **Title, reason, card prompt/answer/options/explanation:** plain `Text` through `safePlainText`, never parsed as Markdown, never clickable. `safePlainText` walks the text by code point and writes as `\uXXXX` (one escape per UTF-16 unit): every control (Cc) and format (Cf) character — this covers the bidi controls U+200E/F, U+202A–U+202E, U+2066–U+2069, U+061C, the zero-width U+200B–U+200D, U+2060 and U+FEFF; in the supplementary planes it treats U+110BD, U+110CD, U+13430–U+1343F, U+1BCA0–U+1BCA3, U+1D173–U+1D17A and U+E0000–U+E007F (tags) as format characters, because Kotlin common's `CharCategory` sees only single UTF-16 units — the Hangul fillers U+115F, U+1160, U+3164, U+FFA0, and every unpaired surrogate. A valid surrogate pair that is not one of those format code points (emoji, CJK extension, maths letters) is kept as it is, and so is every other visible character (Lithuanian letters, variation selector U+FE0F). Side effect accepted: ZWJ emoji sequences (U+200D) show as their parts with `\u200D` between, and tag-sequence flags lose their tags. `visibleTarget` (FR-18) stays as it is and stays the helper for URLs shown as text (source fallback, link labels), where any non-BMP character is suspicious.
 - **Source:** the row shows only the host (lowercased) of an `http(s)` URL, else the escaped URL; the reading view shows the full URL as a `LinkTargetButton`.
 - **Length:** list rows cap the title at 2 lines and the reason at 3 lines with ellipsis (UI only); the reading view shows everything in one `LazyColumn`, so a huge digest body scrolls without measuring it all.
 
