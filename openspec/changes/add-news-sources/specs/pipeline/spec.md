@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: FR-20 News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items
-The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` for RSS 2.0/Atom including GitHub `releases.atom` and YouTube channel feeds, `hn`, `arxiv`) and the worker SHALL sync that file into the `sources` table at the start of every run, creating or updating rows by `slug` and disabling rows no longer in the file without deleting them. In every run, before processing items, the worker SHALL poll each enabled source whose `poll_interval_hours` (default 6) has passed since `last_polled_at`, through the safe fetcher (SEC-03), and queue its new entries as `ingest_items` with origin `source`, the source's id, the entry title and feed summary: only entries matching one of the source's keywords when it has keywords (required for `hn` and `arxiv`), only entries from the last 7 days on a source's first poll, at most 10 per source per poll, newest first, and never a second row for a canonical URL already queued. XML containing a document type or entity declaration MUST be rejected before any element is built (detected by the expat parser's doctype and entity-declaration handlers, so it holds for every encoding). A failing source SHALL record `last_error` and increment `consecutive_failures` without stopping the run. An invalid `sources.json` SHALL leave the `sources` table unchanged, be logged with its errors, and not stop the run. The Docker image SHALL contain `/app/sources.json`. (The feed-summary fallback for short pages is part of FR-13, MODIFIED below.)
+The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` for RSS 2.0/Atom including GitHub `releases.atom` and YouTube channel feeds, `hn`, `arxiv`) and the worker SHALL sync that file into the `sources` table at the start of every run, creating or updating rows by `slug` and disabling rows no longer in the file without deleting them. In every run, before processing items, the worker SHALL poll each enabled source whose `poll_interval_hours` (default 6) has passed since `last_polled_at`, through the safe fetcher (SEC-03), and queue its new entries as `ingest_items` with origin `source`, the source's id, the entry title and feed summary: only entries matching one of the source's keywords when it has keywords (required for `hn` and `arxiv`), only entries from the last 7 days on a source's first poll (undated entries left out), on later polls no entry published more than one day before the previous poll, at most 10 per source per poll, newest first, and never a second row for a canonical URL already queued. XML containing a document type or entity declaration MUST be rejected before any element is built (detected by the expat parser's doctype and entity-declaration handlers, so it holds for every encoding). A failing source SHALL record `last_error` and increment `consecutive_failures` without stopping the run. An invalid `sources.json` SHALL leave the `sources` table unchanged, be logged with its errors, and not stop the run. The Docker image SHALL contain `/app/sources.json`. (The feed-summary fallback for short pages is part of FR-13, MODIFIED below.)
 
 #### Scenario: RSS and Atom entries are parsed
 - **WHEN** `parse_feed` is called on fixture `rss2.xml` (3 items) and `atom.xml` (2 entries, one with `link rel="alternate"` and one `rel="self"` link)
@@ -17,7 +17,11 @@ The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` 
 
 #### Scenario: First poll takes only recent entries, at most 10
 - **WHEN** a feed source that was never polled returns 30 entries at the clock time 2026-12-01T12:00Z, 15 of them published after 2026-11-24T12:00Z
-- **THEN** 10 rows are created, the 10 newest of those 15, and `last_polled_at` is 2026-12-01T12:00Z
+- **THEN** 10 rows are created, the 10 newest of those 15, and `last_polled_at` is 2026-12-01T12:00Z; in a second case a never-polled source returning 4 entries from the last 7 days, 26 older ones and 1 undated one gets exactly the 4 recent rows
+
+#### Scenario: Second poll queues no entry older than the first poll's window
+- **WHEN** a source was first polled at 2026-12-01T12:00Z and, six hours later, its feed also carries entries published 10 days, 25 hours and 23 hours before the first poll, one published after it and one undated
+- **THEN** the second poll queues only the 23-hour-old, the newer and the undated entries; the 10-day-old and 25-hour-old ones get no row
 
 #### Scenario: Already queued URLs are not queued again
 - **WHEN** an item with canonical URL `https://example.com/post` came from `POST /ingest`, and a feed returns an entry linking `https://example.com/post/?utm_source=rss`
@@ -48,7 +52,7 @@ The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` 
 - **THEN** `docker run --rm learn-backend test -f /app/sources.json` exits 0
 
 ### Requirement: FR-21 Weekly digest of skipped items in the inbox
-On the first worker run of each ISO week (in `Europe/Vilnius`), the worker SHALL create one `inbox` `text` lesson in topic `news`, titled `Skipped in <YYYY-Www>` for the previous ISO week, whose body lists that week's `skipped` items other than duplicates and "already a lesson", ordered by relevance descending, each as a Markdown link with its score and reason, with Markdown control characters in titles and reasons escaped and `(`, `)` and spaces in link URLs percent-encoded, at most 100 entries, without cards and without any model call. It MUST NOT create a second digest for the same week, and SHALL create none for a week without such items.
+On the first worker run of each ISO week (in `Europe/Vilnius`), the worker SHALL create one `inbox` `text` lesson in topic `news`, titled `Skipped in <YYYY-Www>` for the previous ISO week, whose body lists that week's `skipped` items other than duplicates and "already a lesson", ordered by relevance descending, each as a Markdown link with its score and reason, with Markdown control characters in titles and reasons escaped, bare URLs in them broken so they are not turned into links (`://` and `www.` escaped), and `(`, `)` and spaces in link URLs percent-encoded, at most 100 entries, without cards and without any model call. It MUST NOT create a second digest for the same week, and SHALL create none for a week without such items.
 
 #### Scenario: Monday's run writes last week's digest
 - **WHEN** the clock is 2026-12-07T06:00Z (Monday of 2026-W50), three items were skipped during 2026-W49 with relevance 5, 2 and 4 and one as `duplicate of …`, and the worker runs twice that day
@@ -60,7 +64,7 @@ On the first worker run of each ISO week (in `Europe/Vilnius`), the worker SHALL
 
 #### Scenario: Feed titles cannot inject Markdown
 - **WHEN** `digest_markdown` is given an item titled `[click](http://evil.example)` with URL `https://example.com/a`, and an item with URL `https://example.com/wiki/A_(b) c`
-- **THEN** the first line's only link target is `https://example.com/a` and the title appears with its brackets and parentheses escaped; the second line's link target is `https://example.com/wiki/A_%28b%29%20c`
+- **THEN** the first line's only link target is `https://example.com/a` and the title appears with its brackets, parentheses and `://` escaped; the second line's link target is `https://example.com/wiki/A_%28b%29%20c`
 
 ## MODIFIED Requirements
 

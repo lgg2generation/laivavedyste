@@ -14,7 +14,7 @@ Enum `source_kind`: `feed` (RSS 2.0 or Atom; also GitHub `releases.atom` and You
 | `url` | text not null | http(s), ≤ 2048 |
 | `enabled` | bool not null default true | false when removed from the file |
 | `keywords` | jsonb not null default `[]` | case-insensitive; empty = take every entry; required non-empty for `hn` and `arxiv` |
-| `topic_hint` | text null | topic slug passed to the scorer as data |
+| `topic_hint` | text null | topic slug; stored only for now (passing it to the scorer is left for a later change, see proposal) |
 | `poll_interval_hours` | int not null default 6 | 1–168 |
 | `last_polled_at` | timestamptz null | |
 | `last_error` | text null | ≤ 500 |
@@ -28,7 +28,6 @@ Enum `source_kind`: `feed` (RSS 2.0 or Atom; also GitHub `releases.atom` and You
 
 ```json
 {"sources": [
-  {"slug": "anthropic-news", "kind": "feed", "url": "https://www.anthropic.com/news/rss.xml"},
   {"slug": "simon-willison", "kind": "feed", "url": "https://simonwillison.net/atom/everything/"},
   {"slug": "hn-front", "kind": "hn", "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=50",
    "keywords": ["llm", "claude", "anthropic", "openai", "gpt", "mcp", "rag", "agent", "embedding", "fine-tun", "inference"]},
@@ -39,7 +38,7 @@ Enum `source_kind`: `feed` (RSS 2.0 or Atom; also GitHub `releases.atom` and You
 ]}
 ```
 
-The implementer checks each feed URL exists as of the implementation date (OpenAI, Hugging Face, Google DeepMind, LangGraph and py-fsrs releases too) and lists only working ones; Edgar adds YouTube channels by editing the file. The file is validated by `load_sources` (stdlib; slug format and uniqueness, kind, https URL, keywords rule, interval range); errors stop the sync with `path: message` and the run continues with the table as it was. It ships in the image (`COPY sources.json ./`).
+The implementer checks each feed URL exists as of the implementation date (OpenAI, Hugging Face, Google DeepMind, LangGraph and py-fsrs releases too) and lists only working ones; Edgar adds YouTube channels by editing the file. As built, `anthropic-news` is left out (no official feed) and the URLs could not be checked live from the sandbox (see proposal). The file is validated by `load_sources` (stdlib; slug format and uniqueness, kind, https URL, keywords rule, interval range); errors stop the sync with `path: message` and the run continues with the table as it was. It ships in the image (`COPY sources.json ./`).
 
 ## 3. Polling
 

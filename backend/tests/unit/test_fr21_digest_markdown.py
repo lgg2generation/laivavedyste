@@ -29,7 +29,7 @@ def test_fr21_feed_titles_cannot_inject_markdown() -> None:
     lines = [line for line in body.splitlines() if line.startswith("- ")]
 
     assert LINK_TARGET_RE.findall(lines[0]) == ["https://example.com/a"]
-    assert r"\[click\]\(http://evil.example\)" in lines[0]
+    assert r"\[click\]\(http\://evil.example\)" in lines[0]
     assert LINK_TARGET_RE.findall(lines[1]) == ["https://example.com/wiki/A_%28b%29%20c"]
 
 
@@ -40,6 +40,28 @@ def test_fr21_a_digest_line_has_title_link_score_and_reason() -> None:
 
     assert r"- [Post \*one\*](https://example.com/1) — 5/10: marketing \<b\>post\</b\>" in body
     assert "2026-W49" in body
+
+
+def test_fr21_bare_urls_in_titles_and_reasons_are_not_autolinked() -> None:
+    body = digest_markdown(
+        [
+            _item(
+                "See https://evil.example and WWW.evil.example",
+                "https://example.com/1",
+                reason="mirror at http://x.example/y or www.x.example ~~struck~~",
+            )
+        ],
+        "2026-W49",
+    )
+    [line] = [line for line in body.splitlines() if line.startswith("- ")]
+    outside = LINK_TARGET_RE.sub("]()", line)
+
+    assert LINK_TARGET_RE.findall(line) == ["https://example.com/1"]
+    assert re.search(r"(?<!\\)://", outside) is None  # only escaped `\://` is left
+    assert "www." not in outside.lower()
+    assert "~~" not in outside
+    assert r"https\://evil.example" in line
+    assert r"\~\~struck\~\~" in line
 
 
 def test_fr21_reasons_and_titles_stay_on_one_line() -> None:
@@ -56,7 +78,7 @@ def test_fr21_reasons_and_titles_stay_on_one_line() -> None:
 def test_fr21_an_item_without_a_title_shows_its_url() -> None:
     body = digest_markdown([_item(None, "https://example.com/x_y")], "2026-W49")
 
-    assert r"- [https://example.com/x\_y](https://example.com/x_y)" in body
+    assert r"- [https\://example.com/x\_y](https://example.com/x_y)" in body
 
 
 def test_fr21_at_most_100_entries() -> None:

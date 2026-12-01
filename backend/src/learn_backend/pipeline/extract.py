@@ -26,7 +26,7 @@ BLOCK_TAGS = frozenset(
     }
 )  # fmt: skip
 _BREAK = "\x00"
-_WHITESPACE_RE = re.compile(r"\s+")
+WHITESPACE_RE = re.compile(r"\s+")
 _CHARSET_RE = re.compile(r"charset\s*=\s*[\"']?([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 _META_CHARSET_RE = re.compile(rb"<meta[^>]+charset\s*=\s*[\"']?([A-Za-z0-9_.:-]+)", re.IGNORECASE)
 
@@ -101,14 +101,14 @@ class _Parser(HTMLParser):
 
 
 def _paragraphs(parts: list[str]) -> str:
-    paragraphs = (_WHITESPACE_RE.sub(" ", chunk).strip() for chunk in "".join(parts).split(_BREAK))
+    paragraphs = (WHITESPACE_RE.sub(" ", chunk).strip() for chunk in "".join(parts).split(_BREAK))
     return "\n\n".join(p for p in paragraphs if p)
 
 
 def _clean_title(title: str | None) -> str | None:
     if title is None:
         return None
-    cleaned = _WHITESPACE_RE.sub(" ", title).strip()[:MAX_TITLE_CHARS].strip()
+    cleaned = WHITESPACE_RE.sub(" ", title).strip()[:MAX_TITLE_CHARS].strip()
     return cleaned or None
 
 

@@ -37,9 +37,7 @@ def test_fr21_mondays_run_writes_last_weeks_digest(db_session: Session) -> None:
     _skipped(db_session, 2, 2, "off-topic", in_w49)
     _skipped(db_session, 3, 4, "minor release", in_w49)
     _skipped(db_session, 4, None, "duplicate of 00000000-0000-0000-0000-000000000001", in_w49)
-    _skipped(
-        db_session, 5, 3, "already a lesson elsewhere", datetime(2026, 11, 29, 21, 0, tzinfo=UTC)
-    )
+    _skipped(db_session, 5, 3, "skipped in week 48", datetime(2026, 11, 29, 21, 0, tzinfo=UTC))
     _skipped(db_session, 6, 3, "this week", datetime(2026, 12, 7, 5, 0, tzinfo=UTC))
     fake = provider()
 

@@ -207,7 +207,7 @@ class _Run:
 
     def _apply_staged(self, item: IngestItem) -> None:
         if self.staged is not None:
-            item.title = self.staged.title
+            item.title = self.staged.title or item.title
             item.text_chars = self.staged.chars
             if self.staged.content_hash is not None:
                 item.content_hash = self.staged.content_hash
@@ -537,7 +537,17 @@ def _prepare(
     if sources_path is not None:
         steps.append(("sync sources", lambda: sync_sources(session, sources_path)))
     if feed_fetch is not None:
-        steps.append(("poll sources", lambda: poll_due_sources(session, feed_fetch, now)))
+
+        def poll() -> None:
+            polled = poll_due_sources(session, feed_fetch, now)
+            log.info(
+                "sources: polled=%d failed=%d queued=%d",
+                polled.polled,
+                polled.failed,
+                polled.queued,
+            )
+
+        steps.append(("poll sources", poll))
     steps.append(("weekly digest", lambda: maybe_write_digest(session, now)))
     for name, step in steps:
         try:

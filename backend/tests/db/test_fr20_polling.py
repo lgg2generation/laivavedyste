@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -65,39 +65,75 @@ def test_fr20_hacker_news_keyword_filter(db_session: Session) -> None:
     assert db_session.scalar(select(func.count()).select_from(IngestItem)) == 2
 
 
+CLOCK = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)  # the scenarios' clock
+
+
+def _posts(ages_h: list[float | None], prefix: str = "p") -> list[tuple[str, str, datetime | None]]:
+    return [
+        (
+            f"https://blog.example.com/{prefix}{n}",
+            f"Post {prefix}{n}",
+            None if age is None else CLOCK - timedelta(hours=age),
+        )
+        for n, age in enumerate(ages_h)
+    ]
+
+
+def _urls(session: Session, source: Source) -> list[str]:
+    return sorted(item.canonical_url for item in _items(session, source))
+
+
 def test_fr20_first_poll_takes_only_recent_entries_at_most_10(db_session: Session) -> None:
     source = add_source(db_session, "blog")
-    # 30 entries, 11 hours apart back from NOW: the newest 15 are within 7 days.
-    entries = [
-        (f"https://blog.example.com/{n}", f"Post {n}", NOW - timedelta(hours=11 * n + 4))
-        for n in range(30)
-    ]
-    assert sum(published > NOW - timedelta(days=7) for _, _, published in entries) == 15
+    # 30 entries, 11 hours apart: the newest 15 are after 2026-11-24T12:00Z.
+    entries = _posts([11 * n + 4 for n in range(30)])
+    assert sum(published > CLOCK - timedelta(days=7) for _, _, published in entries) == 15
     fetch = FakeFeedFetch({source.url: feed(rss_feed(entries[::-1], summary="Short summary"))})
 
-    poll_due_sources(db_session, fetch, NOW)
+    poll_due_sources(db_session, fetch, CLOCK)
 
+    assert _urls(db_session, source) == sorted(f"https://blog.example.com/p{n}" for n in range(10))
     items = _items(db_session, source)
-    assert sorted(item.canonical_url for item in items) == sorted(
-        f"https://blog.example.com/{n}" for n in range(10)
-    )
-    assert {item.title for item in items} == {f"Post {n}" for n in range(10)}
+    assert {item.title for item in items} == {f"Post p{n}" for n in range(10)}
     assert {item.feed_summary for item in items} == {"Short summary"}
     db_session.refresh(source)
-    assert source.last_polled_at == NOW
+    assert source.last_polled_at == CLOCK
     assert (source.last_error, source.consecutive_failures) == (None, 0)
 
 
-def test_fr20_later_polls_take_older_entries_too(db_session: Session) -> None:
-    source = add_source(db_session, "blog", last_polled_at=NOW - timedelta(days=1))
-    old = [("https://blog.example.com/old", "Old post", NOW - timedelta(days=30))]
-    fetch = FakeFeedFetch({source.url: feed(rss_feed(old))})
+def test_fr20_first_poll_leaves_out_old_and_undated_entries(db_session: Session) -> None:
+    source = add_source(db_session, "blog")
+    entries = _posts([1, 20, 100, 160] + [170 + 24 * n for n in range(26)] + [None])
 
-    poll_due_sources(db_session, fetch, NOW)
+    poll_due_sources(db_session, FakeFeedFetch({source.url: feed(rss_feed(entries))}), CLOCK)
 
-    assert [item.canonical_url for item in _items(db_session, source)] == [
-        "https://blog.example.com/old"
+    assert _urls(db_session, source) == sorted(f"https://blog.example.com/p{n}" for n in range(4))
+
+
+def test_fr20_second_poll_queues_no_entry_older_than_the_first_polls_window(
+    db_session: Session,
+) -> None:
+    source = add_source(db_session, "blog")
+    first = _posts([2, 50], "a")
+    fetch = FakeFeedFetch({source.url: feed(rss_feed(first))})
+    poll_due_sources(db_session, fetch, CLOCK)
+    # Six hours later the feed also carries an entry first published 10 days ago (never
+    # seen: it was outside the first poll's window), one just inside the 1-day grace,
+    # one just outside it, a new one and an undated one.
+    later = CLOCK + timedelta(hours=6)
+    second = [
+        *first,
+        *_posts([24 * 10, 23, 25, -4, None], "b"),
     ]
+    fetch.feeds[source.url] = feed(rss_feed(second))
+
+    poll_due_sources(db_session, fetch, later)
+
+    assert _urls(db_session, source) == sorted(
+        f"https://blog.example.com/{slug}" for slug in ("a0", "a1", "b1", "b3", "b4")
+    )
+    db_session.refresh(source)
+    assert source.last_polled_at == later
 
 
 def test_fr20_already_queued_urls_are_not_queued_again(db_session: Session) -> None:
@@ -196,6 +232,31 @@ def test_fr20_the_sources_file_is_synced(db_session: Session, tmp_path: Path) ->
     assert rows["b"].enabled is False
     db_session.refresh(b_item)
     assert b_item.source_id == b.id
+
+
+def test_fr20_a_new_url_or_kind_resets_the_polling_state(
+    db_session: Session, tmp_path: Path
+) -> None:
+    polled = {"last_polled_at": NOW, "last_error": "http 404", "consecutive_failures": 3}
+    add_source(db_session, "moved", url="https://a.example/old.xml", **polled)
+    add_source(db_session, "rekind", url="https://b.example/q", **polled)
+    add_source(db_session, "same", url="https://c.example/feed.xml", **polled)
+    path = _write(
+        tmp_path / "sources.json",
+        [
+            {"slug": "moved", "kind": "feed", "url": "https://a.example/new.xml"},
+            {"slug": "rekind", "kind": "arxiv", "url": "https://b.example/q", "keywords": ["x"]},
+            {"slug": "same", "kind": "feed", "url": "https://c.example/feed.xml"},
+        ],
+    )
+
+    sync_sources(db_session, path)
+
+    rows = {s.slug: s for s in db_session.scalars(select(Source))}
+    for slug in ("moved", "rekind"):
+        assert (rows[slug].last_polled_at, rows[slug].last_error) == (None, None)
+        assert rows[slug].consecutive_failures == 0
+    assert (rows["same"].last_polled_at, rows["same"].consecutive_failures) == (NOW, 3)
 
 
 def test_fr20_a_source_back_in_the_file_is_enabled_again(

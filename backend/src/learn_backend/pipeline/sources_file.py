@@ -12,11 +12,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from learn_backend.content_rules import MAX_URL_LENGTH
+
 KINDS = ("feed", "hn", "arxiv")
 KEYWORD_KINDS = frozenset({"hn", "arxiv"})
 DEFAULT_INTERVAL_HOURS = 6
 MIN_INTERVAL_HOURS, MAX_INTERVAL_HOURS = 1, 168
-MAX_URL = 2048
 MAX_SLUG = 64
 MAX_KEYWORD = 100
 MAX_KEYWORDS = 50
@@ -38,8 +39,8 @@ class SourceSpec:
 def _url_error(url: object) -> str | None:
     if not isinstance(url, str) or not url:
         return "must be a non-empty string"
-    if len(url) > MAX_URL:
-        return f"must be at most {MAX_URL} characters"
+    if len(url) > MAX_URL_LENGTH:
+        return f"must be at most {MAX_URL_LENGTH} characters"
     try:
         parts = urlsplit(url)
         parts.port  # noqa: B018 - raises ValueError for a bad port

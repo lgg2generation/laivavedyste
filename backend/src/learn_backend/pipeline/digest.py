@@ -23,6 +23,8 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
+from learn_backend.pipeline.extract import WHITESPACE_RE
+
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
@@ -32,8 +34,10 @@ log = logging.getLogger("learn_backend.pipeline.digest")
 
 ZONE = ZoneInfo("Europe/Vilnius")
 MAX_ENTRIES = 100
-_MARKDOWN_SPECIAL_RE = re.compile(r"([\\`*_\[\]()<>!#|])")
-_WHITESPACE_RE = re.compile(r"\s+")
+_MARKDOWN_SPECIAL_RE = re.compile(r"([\\`*_\[\]()<>!#|~])")
+# GFM turns bare `http://…`, `https://…` and `www.…` into links: break them.
+_SCHEME_SEPARATOR_RE = re.compile(r":(?=//)")
+_WWW_DOT_RE = re.compile(r"(?i)(?<![a-z0-9])(www)\.")
 _URL_ESCAPES = {"(": "%28", ")": "%29", " ": "%20", "<": "%3C", ">": "%3E", "\\": "%5C"}
 
 
@@ -46,14 +50,17 @@ class DigestItem:
 
 
 def escape_markdown(text: str) -> str:
-    """One line of literal text: whitespace collapsed, control characters escaped."""
-    return _MARKDOWN_SPECIAL_RE.sub(r"\\\1", _WHITESPACE_RE.sub(" ", text).strip())
+    """One line of literal text: whitespace collapsed, control characters escaped, and
+    bare URLs broken so the renderer cannot autolink them."""
+    escaped = _MARKDOWN_SPECIAL_RE.sub(r"\\\1", WHITESPACE_RE.sub(" ", text).strip())
+    escaped = _SCHEME_SEPARATOR_RE.sub(r"\\:", escaped)
+    return _WWW_DOT_RE.sub(r"\1\\.", escaped)
 
 
 def encode_link(url: str) -> str:
     """A URL safe inside `(...)`: parentheses, whitespace and angle brackets encoded."""
     encoded = "".join(_URL_ESCAPES.get(char, char) for char in url)
-    return _WHITESPACE_RE.sub("%20", encoded)
+    return WHITESPACE_RE.sub("%20", encoded)
 
 
 def digest_title(week: str) -> str:
@@ -80,8 +87,7 @@ def previous_week(now: datetime) -> tuple[str, datetime, datetime]:
 def digest_markdown(items: Sequence[DigestItem], week: str) -> str:
     """The digest body: an intro line and one list entry per item (at most 100)."""
     lines = [
-        f"Items the news pipeline skipped in {week}, highest score first. "
-        "Send one to `POST /ingest` to have it drafted anyway.",
+        f"Items the news pipeline skipped in {week}, highest score first.",
         "",
     ]
     for item in items[:MAX_ENTRIES]:

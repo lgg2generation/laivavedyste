@@ -23,14 +23,18 @@ from typing import NoReturn
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
-from learn_backend.pipeline.extract import BLOCK_TAGS, MAX_TITLE_CHARS, html_to_text
+from learn_backend.pipeline.extract import (
+    BLOCK_TAGS,
+    MAX_TITLE_CHARS,
+    WHITESPACE_RE,
+    html_to_text,
+)
 
 MAX_SUMMARY_CHARS = 5_000
 HN_ITEM_URL = "https://news.ycombinator.com/item?id={}"
 
 _ATOM = "{http://www.w3.org/2005/Atom}"
 _MEDIA = "{http://search.yahoo.com/mrss/}"
-_WHITESPACE_RE = re.compile(r"\s+")
 _HN_ID_RE = re.compile(r"[0-9]{1,12}")
 
 
@@ -66,7 +70,7 @@ def _refuse_declarations(body: bytes) -> None:
 
 
 def _plain(text: str | None, limit: int) -> str:
-    return _WHITESPACE_RE.sub(" ", text or "").strip()[:limit].strip()
+    return WHITESPACE_RE.sub(" ", text or "").strip()[:limit].strip()
 
 
 def _strip_tags(html: str | None, limit: int) -> str:

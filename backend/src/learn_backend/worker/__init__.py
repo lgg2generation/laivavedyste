@@ -4,7 +4,8 @@ Same package and image as the API, separate compose service and process. Only
 the worker holds the provider key (NFR-02). `loop` waits until the database
 schema is at this code's head (the `api` container runs the migrations), runs
 once at start, then every `PIPELINE_INTERVAL_HOURS`. Each run syncs
-`sources.json`, polls the due news sources (FR-20), then processes queued items.
+`sources.json`, polls the due news sources (FR-20), writes last week's digest of
+skipped items when due (FR-21), then processes queued items.
 
 Exit codes: 0 run finished, 1 bad configuration, bad provider key or schema not
 at head, 2 usage, 3 another run holds the lock.
