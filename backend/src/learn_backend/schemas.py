@@ -334,3 +334,20 @@ class IngestItemOut(ResponseModel):
 class IngestResult(BaseModel):
     item: IngestItemOut
     created: bool
+
+
+# Inbox (FR-11)
+
+
+class InboxIngestOut(BaseModel):
+    item_id: uuid.UUID
+    url: str
+    relevance: int | None
+    reason: str | None
+
+
+class InboxEntryOut(BaseModel):
+    lesson: LessonOut
+    cards: list[CardOut]
+    # The news item the lesson was drafted from; null for lessons created by hand.
+    ingest: InboxIngestOut | None
