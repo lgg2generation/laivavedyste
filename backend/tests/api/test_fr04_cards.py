@@ -144,7 +144,55 @@ def test_fr04_recall_card_shape_errors(
     assert field in _error_fields(response)
 
 
-@pytest.mark.parametrize("card_type", ["explain_back", "code", "image_occlusion"])
+EXPLAIN_PROMPT = (
+    "Explain why a Lithuanian paragraph costs more tokens than its English translation."
+)
+EXPLAIN_ANSWER = (
+    "Tokenizers are trained mostly on English; less common languages split into more, "
+    "shorter tokens; price is per token."
+)
+
+
+def _explain(lesson_id: str, **fields: object) -> dict:
+    body = {
+        "lesson_id": lesson_id,
+        "type": "explain_back",
+        "prompt": EXPLAIN_PROMPT,
+        "answer": EXPLAIN_ANSWER,
+    }
+    body.update(fields)
+    return body
+
+
+def test_fr04_create_an_explain_back_card(client: TestClient, lesson_id: str) -> None:
+    response = client.post("/cards", json=_explain(lesson_id))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert (body["type"], body["options"], body["state"]) == ("explain_back", None, "new")
+    listed = client.get("/cards", params={"lesson_id": lesson_id}).json()
+    assert body["id"] in {card["id"] for card in listed}
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"answer": ""}, "answer"),
+        ({"prompt": "   "}, "prompt"),
+        ({"options": ["a", "b"]}, "options"),
+    ],
+)
+def test_fr04_explain_back_card_shape_errors(
+    client: TestClient, lesson_id: str, db_session: Session, change: dict, field: str
+) -> None:
+    response = client.post("/cards", json=_explain(lesson_id, **change))
+
+    assert response.status_code == 422
+    assert field in _error_fields(response)
+    assert _card_count(db_session) == 0
+
+
+@pytest.mark.parametrize("card_type", ["code", "image_occlusion"])
 def test_fr04_later_card_types_are_not_accepted_yet(
     client: TestClient, lesson_id: str, db_session: Session, card_type: str
 ) -> None:
