@@ -4,7 +4,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 
 | ID | Requirement | Capability | Change | Status |
 |---|---|---|---|---|
-| FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-daily-session, add-app-store | Proposed |
+| FR-01 | Build today's session: due reviews (max 20, configurable), then 1 new lesson and its cards | sessions | add-daily-session, add-app-store | Spec |
 | FR-02 | Schedule cards with FSRS (Again/Hard/Good/Easy) | scheduling | add-fsrs-scheduling | Spec |
 | FR-03 | Lessons (text/image/YouTube clip/link) grouped by topic; topic + lesson CRUD | content | add-backend-core | Spec |
 | FR-04 | Cards (recall, MCQ; schema ready for later types) with read-only FSRS state; reviews table | content | add-backend-core | Spec |
@@ -13,7 +13,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-07 | Anti-gaming: answers under 3 s don't count; multiple choice counts half | blocker | add-daily-gate-blocker | Planned |
 | FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Planned |
 | FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Planned |
-| FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Proposed |
+| FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
 | FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Planned |
 | FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-rich-media | Planned |
 | FR-13 | News pipeline: poll sources every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Planned |

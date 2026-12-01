@@ -8,6 +8,7 @@
 - **Today** is the local calendar date of the server's current time in `tz`; the response SHALL give `date` and the day's start and end as UTC instants (`day_start`, `day_end`), so a day can be 23 or 25 hours long. A missing or unknown `tz` MUST be rejected with 422.
 - **New lesson:** an `active` lesson with at least one card is *new on a day* when at least one of its cards has no review with `reviewed_at` before that day's `day_start`. The session SHALL pick the first new lesson ordered by topic `position`, lesson `position`, lesson `created_at`, lesson `id`, or `null` when none is new. Because the rule looks only at reviews before `day_start`, finishing the lesson during the day MUST NOT bring a second new lesson that day. `new_lesson.cards` SHALL hold the lesson's cards that have no review yet or are due before `day_end`, ordered by `created_at` then `id`.
 - **Due reviews** are cards not in state `new`, whose lesson is `active` and is not today's new lesson, with `due` before `day_end`, ordered by `due` then card `id`. `reviews_due_total` SHALL give their count. `reviews_done_today` (in the response) is the number of distinct cards, outside today's new lesson, with a review whose `reviewed_at` is within [`day_start`, `day_end`), whatever the status of the card's lesson (the limit measures answers given today). Due cards already reviewed today (for example rated Again and due again in 10 minutes) SHALL always be returned and take no new slot; of the due cards not yet reviewed today, at most `SESSION_MAX_REVIEWS` − `reviews_done_today` (never fewer than 0) SHALL be returned. `reviews` holds both groups together, ordered by `due` then card `id`. `SESSION_MAX_REVIEWS` comes from the environment (default 20, 1–200); any other value MUST stop the backend from starting with `ConfigError` naming the variable.
+- **On the phone:** the app SHALL compute the same session — `date`, `day_start`, `day_end`, `reviews` (same cards, same order), `reviews_due_total`, `reviews_done_today` and `new_lesson` (same lesson, same cards) — from its local store with `SessionBuilder.build(snapshot, now, zone, maxReviews)`, using the device time zone, the device clock and the review limit held by the local store (`LocalStore.sessionMaxReviews()`: the value the last sync stored — delivered by FR-19's `max_reviews` — 20 until one is stored). It SHALL count every review row it holds that the backend has accepted or that is still queued, and MUST NOT count reviews the backend rejected. Ties in an `id` order SHALL follow the backend's UUID order, i.e. unsigned byte order, which the app gets by comparing the lowercase canonical id strings (never a signed UUID compare). It applies the backend's 500-row guards to the again-today group and to `new_lesson.cards`.
 
 #### Scenario: Due reviews up to the end of the local day
 - **WHEN** the clock is 2026-12-01T08:00:00Z, active cards in state `review` are due 2026-11-30T09:00Z, 2026-12-01T20:00Z and 2026-12-02T09:00Z, and `GET /session/today?tz=Europe/Vilnius` is called
@@ -76,3 +77,35 @@
 #### Scenario: Session needs a token
 - **WHEN** `GET /session/today?tz=UTC` is sent without a token
 - **THEN** the response is 401
+
+#### Scenario: App builds the session offline
+- **WHEN** `SessionBuilder.build` gets a snapshot with the cards of "Due reviews up to the end of the local day", `now` 2026-12-01T08:00:00Z, zone `Europe/Vilnius` and `maxReviews` 20
+- **THEN** the session has date 2026-12-01, day start 2026-11-30T22:00:00Z, day end 2026-12-01T22:00:00Z, `reviews` the first two cards in that order, `reviewsDueTotal` 2 and `reviewsDoneToday` 0
+
+#### Scenario: App day boundary and daylight saving
+- **WHEN** `SessionBuilder.build` runs with the data and times of "Day boundary follows the device time zone" (zones `Europe/Vilnius` and `UTC`) and of "Daylight-saving day"
+- **THEN** it gives the same `date`, `reviews`, `day_start` and `day_end` as those scenarios state for the backend
+
+#### Scenario: App applies the per-day limit
+- **WHEN** `SessionBuilder.build` runs with `maxReviews` 20 on the data of "At most 20 reviews by default", "The limit is per local day", "Cards rated Again today come back after the cap" and "Reviewing the same card twice counts once", the reviews of today being review rows in the snapshot
+- **THEN** each result's `reviews`, `reviewsDueTotal` and `reviewsDoneToday` equal those scenarios' expected values (20 / 25; empty / 20 / 25 and 15 cards; only the Again card / 20 / 26; 1 and 19 cards)
+
+#### Scenario: App limit comes from the local store
+- **WHEN** 8 review cards are due and no review limit has been stored, and again after `replaceContent` stored a limit of 5
+- **THEN** `LocalStore.sessionMaxReviews()` is 20 and the session built with it has 8 reviews the first time; it is 5 and the session has 5 reviews the second time
+
+#### Scenario: Queued reviews count, rejected ones don't
+- **WHEN** 25 review cards are due, 3 other cards were reviewed today with Easy through `recordReview` (so due in days) and are still queued, and 2 more cards have Easy reviews today that were marked rejected with `markRejected` (their cards due in days)
+- **THEN** `reviewsDoneToday` is 3 and `reviews` holds 17 cards
+
+#### Scenario: App picks the same new lesson
+- **WHEN** `SessionBuilder.build` runs on the data of "New lesson pick order", "Lesson stays new until every card has a review", "One new lesson per day", "Lessons without cards are skipped", "Today's lesson cards don't use review slots", "Only active lessons count" and "Nothing to learn"
+- **THEN** `newLesson`, its cards, `reviews` and the counts equal what those scenarios state for the backend (A1 then A2 after archiving; A1 with its two unreviewed cards; A1 with no cards today and A2 tomorrow; the second lesson; the learning card in the lesson and not in `reviews`; null, empty and `reviewsDoneToday` 1; null and empty with zero counts)
+
+#### Scenario: App breaks id ties like the backend
+- **WHEN** two due cards have the same `due` and two candidate lessons tie on topic position, position and `created_at`, with ids `80000000-0000-4000-8000-000000000000` and `7fffffff-ffff-4fff-bfff-ffffffffffff`
+- **THEN** `SessionBuilder.build` lists the `7fffffff-…` card first and picks the `7fffffff-…` lesson, as Postgres orders `uuid` by unsigned bytes
+
+#### Scenario: App counts reviews in inactive lessons
+- **WHEN** two cards of a lesson that was then archived were reviewed today with Easy, and 25 other review cards are due
+- **THEN** `reviewsDoneToday` is 2, `reviewsDueTotal` is 25 and `reviews` holds the 18 earliest-due cards
