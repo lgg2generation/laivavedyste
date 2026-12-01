@@ -18,6 +18,11 @@ import lt.ekdev.learnunlock.domain.session.SessionEvent.Recorded
 import lt.ekdev.learnunlock.domain.session.SessionEvent.Reveal
 import lt.ekdev.learnunlock.domain.session.SessionEvent.ShowLesson
 import lt.ekdev.learnunlock.domain.session.SessionEvent.Type
+import lt.ekdev.learnunlock.domain.media.LessonMedia
+import lt.ekdev.learnunlock.domain.media.PlayerSample
+import lt.ekdev.learnunlock.domain.media.UnavailableReason
+import lt.ekdev.learnunlock.domain.media.VideoWatch
+import lt.ekdev.learnunlock.domain.media.YouTubeClip
 import lt.ekdev.learnunlock.text.Strings
 
 /** FR-18: the session's pure state machine, driven with explicit times. */
@@ -169,5 +174,60 @@ class SessionMachineTest {
         val retried = failed.on(Rate(3, t0 + 8.seconds))
         assertEquals(null, (retried.first as SessionState.Card).error)
         assertEquals(1, retried.second.size)
+    }
+
+    private val clip = YouTubeClip("zjkBMFhNj_g", 60, 300)
+    private val video = LessonInfo("L", "Lesson L", "youtube", null, "https://youtu.be/zjkBMFhNj_g", LessonMedia.Video(VideoWatch(clip)))
+
+    private fun playing(second: Int) = SessionEvent.VideoSample(PlayerSample(second * 1000L, 600_000, 1, null, null))
+
+    @Test
+    fun fr16_videoNewLessonIsReadOnlyWhenWatched() {
+        var lesson: SessionState = SessionState.Lesson(video, LessonPurpose.NewLesson)
+        assertEquals(lesson to emptyList(), lesson.on(LessonRead(t0)))
+        for (s in 60..251) lesson = lesson.on(playing(s)).first
+        assertEquals(lesson to emptyList(), lesson.on(LessonRead(t0)))
+        val (watched, effects) = lesson.on(playing(252))
+        val progress = assertIs<LessonMedia.Video>(assertIs<SessionState.Lesson>(watched).media).watch.progress
+        assertEquals(listOf<SessionEffect>(SessionEffect.SaveWatch("L", progress)), effects)
+        assertEquals(emptyList<SessionEffect>(), watched.on(playing(253)).second)
+        val read = watched.on(LessonRead(t0)).second
+        assertEquals(SessionEffect.SaveWatch("L", progress), read.first())
+        assertEquals(SessionEffect.MarkLessonRead("L", t0), read[1])
+    }
+
+    @Test
+    fun fr16_unavailableVideoCanBeSkipped() {
+        val lesson = SessionState.Lesson(video, LessonPurpose.NewLesson)
+        val failed = assertIs<SessionState.Lesson>(lesson.on(SessionEvent.VideoUnavailable(UnavailableReason.TIMEOUT)).first)
+        assertEquals(UnavailableReason.TIMEOUT, assertIs<LessonMedia.Video>(failed.media).watch.unavailable)
+        val again = assertIs<SessionState.Lesson>(failed.on(SessionEvent.VideoUnavailable(UnavailableReason.OFFLINE)).first)
+        assertEquals(UnavailableReason.TIMEOUT, assertIs<LessonMedia.Video>(again.media).watch.unavailable)
+        assertEquals(SessionEffect.RequestNext, failed.on(LessonRead(t0)).second.last())
+    }
+
+    @Test
+    fun fr16_leaveScreenSavesAndOtherStatesIgnoreVideoEvents() {
+        val lesson = SessionState.Lesson(video, LessonPurpose.NewLesson).on(playing(60)).first.on(playing(61)).first
+        val (same, effects) = lesson.on(SessionEvent.LeaveScreen)
+        assertEquals(lesson, same)
+        assertEquals(1, effects.filterIsInstance<SessionEffect.SaveWatch>().single().progress.watchedMs() / 1000)
+        val card = shown(recall)
+        assertEquals(card to emptyList(), card.on(playing(5)))
+        assertEquals(card to emptyList(), card.on(SessionEvent.LeaveScreen))
+        val text = SessionState.Lesson(lessonX, LessonPurpose.NewLesson)
+        assertEquals(text to emptyList(), text.on(playing(5)))
+        assertEquals(text to emptyList(), text.on(SessionEvent.LeaveScreen))
+    }
+
+    @Test
+    fun fr16_videoBehindACardClosesAtOnce() {
+        val back = shown(recall)
+        val opened = SessionState.Lesson(video, LessonPurpose.FromCard(back))
+        val (closed, effects) = opened.on(CloseLesson(t0))
+        assertEquals(back, closed)
+        assertIs<SessionEffect.SaveWatch>(effects.single())
+        val after = SessionState.Lesson(video, LessonPurpose.AfterCard("x1"))
+        assertEquals(SessionEffect.RequestNext, after.on(CloseLesson(t0)).second.last())
     }
 }

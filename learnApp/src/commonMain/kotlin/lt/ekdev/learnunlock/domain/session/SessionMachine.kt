@@ -1,6 +1,10 @@
 package lt.ekdev.learnunlock.domain.session
 
 import kotlinx.datetime.Instant
+import lt.ekdev.learnunlock.domain.media.LessonMedia
+import lt.ekdev.learnunlock.domain.media.PlayerSample
+import lt.ekdev.learnunlock.domain.media.UnavailableReason
+import lt.ekdev.learnunlock.domain.media.WatchProgress
 import lt.ekdev.learnunlock.text.Strings
 
 /** How a card is answered. [Choice.options] are in display order ([optionOrder]). */
@@ -19,13 +23,14 @@ data class CardInfo(
     val kind: CardKind,
 )
 
-/** A lesson as the session shows it. */
+/** A lesson as the session shows it; [media] as resolved by the controller (stored watch progress included). */
 data class LessonInfo(
     val id: String,
     val title: String,
     val type: String,
     val bodyMd: String?,
     val mediaUrl: String?,
+    val media: LessonMedia = LessonMedia.None,
 )
 
 sealed interface CardStep {
@@ -59,7 +64,12 @@ data class PendingAnswer(val rating: Int, val picked: String? = null)
 sealed interface SessionState {
     data object Loading : SessionState
 
-    data class Lesson(val lesson: LessonInfo, val purpose: LessonPurpose) : SessionState
+    /** [media] starts as the lesson's and follows the player (FR-16). */
+    data class Lesson(
+        val lesson: LessonInfo,
+        val purpose: LessonPurpose,
+        val media: LessonMedia = lesson.media,
+    ) : SessionState
 
     data class Card(
         val card: CardInfo,
@@ -97,6 +107,15 @@ sealed interface SessionEvent {
     data class CloseLesson(val at: Instant) : SessionEvent
     data class LessonRead(val at: Instant) : SessionEvent
 
+    /** A parsed player sample of the video lesson on screen (FR-16). */
+    data class VideoSample(val sample: PlayerSample) : SessionEvent
+
+    /** The video lesson on screen cannot play. */
+    data class VideoUnavailable(val reason: UnavailableReason) : SessionEvent
+
+    /** The session screen goes away (Home, or the activity stops): watched parts are stored. */
+    data object LeaveScreen : SessionEvent
+
     /** The pending answer was stored; [detour] is the card's lesson, or null if missing. */
     data class Recorded(val detour: LessonInfo?, val at: Instant) : SessionEvent
     data object RecordFailed : SessionEvent
@@ -116,6 +135,9 @@ sealed interface SessionEffect {
     ) : SessionEffect
 
     data class MarkLessonRead(val lessonId: String, val at: Instant) : SessionEffect
+
+    /** Store a video lesson's watched spans under meta `video_watch:<lessonId>` (FR-16). */
+    data class SaveWatch(val lessonId: String, val progress: WatchProgress) : SessionEffect
 
     /** Re-read progress from the store and send [SessionEvent.Next]. */
     data object RequestNext : SessionEffect
@@ -244,21 +266,43 @@ object SessionMachine {
                 }
             }
 
-            is SessionEvent.CloseLesson, is SessionEvent.LessonRead, is SessionEvent.Next -> unchanged
+            is SessionEvent.CloseLesson, is SessionEvent.LessonRead, is SessionEvent.Next,
+            is SessionEvent.VideoSample, is SessionEvent.VideoUnavailable, SessionEvent.LeaveScreen,
+            -> unchanged
         }
     }
 
-    private fun onLesson(state: SessionState.Lesson, event: SessionEvent): Pair<SessionState, List<SessionEffect>> =
-        when (val purpose = state.purpose) {
+    private fun onLesson(state: SessionState.Lesson, event: SessionEvent): Pair<SessionState, List<SessionEffect>> {
+        val video = state.media as? LessonMedia.Video
+        // Watched spans are stored whenever the lesson is left or marked read (FR-16).
+        val save: List<SessionEffect> = video?.let { listOf(SessionEffect.SaveWatch(state.lesson.id, it.watch.progress)) }.orEmpty()
+        when (event) {
+            is SessionEvent.VideoSample -> {
+                video ?: return state to emptyList()
+                val watch = video.watch.onSample(event.sample)
+                val next = state.copy(media = LessonMedia.Video(watch))
+                val flipped = watch.isDone && !video.watch.isDone
+                return next to if (flipped) listOf(SessionEffect.SaveWatch(state.lesson.id, watch.progress)) else emptyList()
+            }
+            is SessionEvent.VideoUnavailable -> {
+                if (video == null || video.watch.unavailable != null) return state to emptyList()
+                return state.copy(media = LessonMedia.Video(video.watch.copy(unavailable = event.reason))) to emptyList()
+            }
+            SessionEvent.LeaveScreen -> return state to save
+            else -> Unit
+        }
+        return when (val purpose = state.purpose) {
             LessonPurpose.NewLesson ->
-                if (event is SessionEvent.LessonRead) {
-                    state to listOf(SessionEffect.MarkLessonRead(state.lesson.id, event.at), SessionEffect.RequestNext)
+                // A youtube new lesson is read only once watched or when it cannot play (FR-16).
+                if (event is SessionEvent.LessonRead && (video == null || video.mayMarkRead)) {
+                    state to save + listOf(SessionEffect.MarkLessonRead(state.lesson.id, event.at), SessionEffect.RequestNext)
                 } else {
                     state to emptyList()
                 }
             is LessonPurpose.AfterCard ->
-                if (event is SessionEvent.CloseLesson) state to listOf(SessionEffect.RequestNext) else state to emptyList()
+                if (event is SessionEvent.CloseLesson) state to save + SessionEffect.RequestNext else state to emptyList()
             is LessonPurpose.FromCard ->
-                if (event is SessionEvent.CloseLesson) purpose.back to emptyList() else state to emptyList()
+                if (event is SessionEvent.CloseLesson) purpose.back to save else state to emptyList()
         }
+    }
 }
