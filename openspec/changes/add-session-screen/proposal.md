@@ -1,0 +1,43 @@
+# Change: add-session-screen
+
+## Why
+
+After #5 `add-app-store` and #5b `add-app-sync` the phone holds lessons, cards and their FSRS state, builds today's session offline (FR-01) and sends answers to the backend (FR-19), but nothing lets Edgar actually learn: the home screen still shows a placeholder. The daily gate (#7) needs a session that can be done and a precise, persisted meaning of "done". This change adds the session screen: due reviews first (interleaved, recall by default, multiple choice as warm-up), then the new lesson rendered from Markdown, then its cards; each answer is recorded with `LocalStore.recordReview` and pushed with a push-only sync; a wrong answer opens the lesson behind the card; progress is shown; and "session complete" is defined as a pure function #7 can gate on.
+
+## What changes
+
+- **Session plan and progress (`domain/session/`, pure):** `SessionPlan` — the day's card list taken from `SessionBuilder.build` the first time the session is opened on a local date, stored as JSON in the store's `meta` table (key `session_plan`), extended (never shrunk) by later builds the same day, with the time the new lesson was read. `SessionProgress.of(plan, cards, answers)` — which cards are settled, what comes next (display order: multiple choice first, reviews interleaved by lesson, Again requeued at the end of its phase, at most 3 answers per card), counts, and `isComplete` (`design.md` §2–§3).
+- **Session state machine (`domain/session/SessionMachine.kt`, pure):** per-card steps — recall: type → reveal → self-rate Again/Hard/Good/Easy; multiple choice: pick → auto-grade (wrong → Again, right → Good) → continue; "Show lesson" after the answer is revealed; a wrong answer opens the card's lesson; the new lesson must be marked read before its cards. Events carry the time; the machine emits effects (`RecordReview`, `MarkLessonRead`) and never does I/O (`design.md` §4).
+- **`session/SessionController.kt`:** runs the machine against `LocalStore` (records each answer with `duration_ms`, `answer_mode`, `answer_text`), calls `SyncEngine.requestSync(pull = false)` after each recorded review, stores the plan, rebuilds progress from the store after each answer, and exposes `StateFlow`s for the session screen and the home card; `progressToday()` is the seam #7 gates on (`design.md` §5).
+- **Markdown (`domain/markdown/` pure parser + `ui/markdown/` thin renderer):** an own minimal parser for the subset the seed and the news pipeline produce (headings, paragraphs, emphasis, inline code, fenced code, lists, pipe tables, block quotes, rules, links, autolinks). No remote image is ever loaded, raw HTML is shown as text, every link shows its real target, and only `http`/`https` links open (in the browser). No new dependency (`design.md` §6).
+- **Store additions:** `SnapshotReview.rating` (the progress needs to know whether the last answer was Again) and `LocalStore.lesson(id)`; no schema change.
+- **UI:** `ui/session/` session screen (card views, lesson view, complete view, progress bar), the home "Today's session" card shows the plan's state with Start / Continue, `Screen.SESSION` in `App`. New strings in `Strings.kt`; touch targets ≥ 48 dp; dark mode.
+
+## Dependencies
+
+Backlog #5b `add-app-sync` (Done) and through it #5 `add-app-store` (`LocalStore.recordReview`, `SessionBuilder`, `meta`), #4 (seed Markdown the renderer must handle) and #9 (pipeline drafts: `https` links only, no images; its design §7 leaves Markdown sanitising to the app, "#6"). Backlog #7 `add-daily-gate-blocker`, #8 and #9c build on this change.
+
+## Requirement IDs
+
+- FR-18 Session screen: lessons render, cards are answered and rated, progress is shown — `specs/app/spec.md` (ADDED).
+- NFR-04 App UI in English — unchanged text; the new strings follow it (checked by the existing `StringsTest` and `check_ui_literals.py`).
+
+FR-01, FR-10 and FR-19 are used as they are: adding `rating` to `SnapshotReview` and a `lesson(id)` reader changes no specified behaviour.
+
+## Test seams
+
+- **Pure Kotlin functions** (`commonTest`, JVM via `./gradlew :learnApp:testDebugUnitTest`): `MarkdownParser.parse(md)` and `MdBlock.links()`; `SessionPlan.from(session, now)`, `SessionPlan.extendedWith(session)`, `SessionPlan.encode()`/`decode()`; `SessionProgress.of(plan, cards, answers)`; `SessionMachine.reduce(state, event)`; `sanitizeAnswerText`; `optionOrder(cardId, options, date)`; `sessionSummaryLines(summary)`.
+- **Controller over a repository:** `SessionController` on #5's in-memory `LocalStore` (`inMemoryDriver()`), an injected `Clock` (a mutable test clock), zone `Europe/Vilnius`, and a counting `onReviewRecorded` lambda in place of `SyncEngine.requestSync(pull = false)`. Observed: `state` values, the store's `queued()` rows and `card()` FSRS state, the stored `session_plan` meta value, the lambda's call count.
+- **By hand on the CI APK** (`Learn app APK` artifact): the Compose wiring — Start/Continue on the home card, typing and the soft keyboard, the four rating buttons and option buttons (≥ 48 dp), Markdown look of seed lesson 09 (table) and 02 (code block), link buttons opening the browser, dark mode, leaving and resuming a session, the push-only sync after an answer (home "Waiting to sync" drops back to 0 when online). Listed in task 7's commit message.
+
+## Out of scope
+
+- The gate, what counts toward it (too-fast answers, multiple choice at half, the 70 % Easy warning), top-ups and emergency unlocks (#7). This change records `too_fast` (as #5 already does) and defines `isComplete`; it gates nothing.
+- YouTube player, image viewer, share intent (#8): non-text lessons show their title and their URL as a link button. Syntax highlighting and Mermaid in code blocks. Spoken answers and explain-it-back (#10); `answer_mode` here is `typed` or `choice`.
+- Inbox screen (#9c), stats and streaks. Background sync or reminders.
+- Editing cards or lessons from the app; undoing a rating.
+- Laivavedys untouched.
+
+## Changes during implementation
+
+None yet.
