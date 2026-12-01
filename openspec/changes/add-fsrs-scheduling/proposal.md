@@ -42,3 +42,5 @@ No new IDs. The anti-gaming rule itself is FR-07 (#7); this change only stores `
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
