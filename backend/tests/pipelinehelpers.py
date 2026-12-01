@@ -8,12 +8,13 @@ import itertools
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from drafthelpers import words
 from learn_backend.llm import Provider, Usage
 from learn_backend.llm.fake import FakeProvider, FakeReply, Script
-from learn_backend.models import IngestItem, IngestOrigin, Topic, TopicKind
+from learn_backend.models import IngestItem, IngestOrigin, Source, SourceKind, Topic, TopicKind
 from learn_backend.pipeline.fetch import Fetched, FetchError
 from learn_backend.pipeline.process import PipelineSettings, RunReport, run_once
 from learn_backend.pipeline.urls import canonical_url
@@ -80,6 +81,24 @@ def add_topic(session: Session, slug: str = "phase-1", kind: TopicKind = TopicKi
     return topic
 
 
+def add_source(
+    session: Session,
+    slug: str = "test-feed",
+    *,
+    kind: SourceKind = SourceKind.feed,
+    url: str | None = None,
+    **fields: Any,
+) -> Source:
+    """The source with `slug`, created (and committed) when it does not exist yet."""
+    existing = session.scalar(select(Source).where(Source.slug == slug))
+    if existing is not None:
+        return existing
+    source = Source(slug=slug, kind=kind, url=url or f"https://{slug}.example.com/feed", **fields)
+    session.add(source)
+    session.commit()
+    return source
+
+
 def add_item(
     session: Session,
     url: str = "https://example.com/mcp",
@@ -88,7 +107,10 @@ def add_item(
     created_at: datetime | None = None,
     **fields: Any,
 ) -> IngestItem:
-    """An item with a distinct, increasing created_at unless one is given."""
+    """An item with a distinct, increasing created_at unless one is given. An item with
+    origin `source` and no `source_id` gets the `test-feed` source (FR-20's check)."""
+    if origin == IngestOrigin.source and "source_id" not in fields:
+        fields["source_id"] = add_source(session).id
     if created_at is None:
         created_at = datetime(2026, 12, 1, 8, tzinfo=UTC) + timedelta(minutes=next(_clock))
     item = IngestItem(

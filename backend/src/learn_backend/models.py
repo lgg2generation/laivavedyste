@@ -1,6 +1,6 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revisions 0001-0006; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0007; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
@@ -123,6 +123,7 @@ class Lesson(Base):
         CheckConstraint("video_start_s >= 0", name="video_start_nonnegative"),
         CheckConstraint("video_end_s > COALESCE(video_start_s, 0)", name="video_end_after_start"),
         CheckConstraint("position >= 0", name="position_nonnegative"),
+        CheckConstraint(r"digest_week ~ '^[0-9]{4}-W[0-9]{2}$'", name="digest_week_format"),
         Index("ix_lessons_status_topic_id", "status", "topic_id"),
     )
 
@@ -144,6 +145,8 @@ class Lesson(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     # Stable key of a seeded lesson, `<set>/<lesson-key>`; never exposed by the API (FR-17).
     seed_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    # ISO week of a weekly digest of skipped items, e.g. `2026-W49`; one per week (FR-21).
+    digest_week: Mapped[str | None] = mapped_column(Text, unique=True)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = _updated_at()
 
@@ -235,6 +238,50 @@ class IngestOrigin(enum.StrEnum):
     source = "source"
 
 
+class SourceKind(enum.StrEnum):
+    feed = "feed"  # RSS 2.0 or Atom (GitHub releases.atom, YouTube channel feeds)
+    hn = "hn"  # Hacker News front page, Algolia JSON
+    arxiv = "arxiv"  # arXiv Atom API
+
+
+class Source(Base):
+    """A news source from backend/sources.json, synced by slug (FR-20). Never deleted:
+    a source removed from the file is disabled, and its items keep `source_id`."""
+
+    __tablename__ = "sources"
+    __table_args__ = (
+        CheckConstraint(r"slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'", name="slug_format"),
+        CheckConstraint("char_length(url) BETWEEN 1 AND 2048", name="url_length"),
+        CheckConstraint("poll_interval_hours BETWEEN 1 AND 168", name="poll_interval_range"),
+        CheckConstraint("consecutive_failures >= 0", name="failures_nonnegative"),
+        CheckConstraint("char_length(last_error) <= 500", name="last_error_length"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    kind: Mapped[SourceKind] = mapped_column(_pg_enum(SourceKind, "source_kind"), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # Case-insensitive substrings; empty = every entry (FR-20).
+    keywords: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    topic_hint: Mapped[str | None] = mapped_column(Text)
+    poll_interval_hours: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("6")
+    )
+    last_polled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    consecutive_failures: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
+    )
+    # Stored for a later conditional GET; not sent yet.
+    etag: Mapped[str | None] = mapped_column(Text)
+    last_modified: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _updated_at()
+
+
 class IngestItem(Base):
     """One queued article, identified by its canonical URL (FR-14)."""
 
@@ -247,7 +294,12 @@ class IngestItem(Base):
         ),
         CheckConstraint("char_length(url) BETWEEN 1 AND 2048", name="url_length"),
         CheckConstraint("char_length(note) <= 500", name="note_length"),
+        CheckConstraint("char_length(feed_summary) <= 5000", name="feed_summary_length"),
+        CheckConstraint(
+            "(origin = 'source') = (source_id IS NOT NULL)", name="origin_matches_source"
+        ),
         Index("ix_ingest_items_status_created_at", "status", "created_at"),
+        Index("ix_ingest_items_source_id", "source_id"),
         Index("ix_ingest_items_content_hash", "content_hash"),
         Index("ix_ingest_items_lesson_id", "lesson_id"),
     )
@@ -273,6 +325,12 @@ class IngestItem(Base):
     lesson_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("lessons.id", ondelete="RESTRICT")
     )
+    # The source that queued it (origin `source` only) and the entry's summary, tags
+    # stripped: the article text when the page yields too little (FR-13, FR-20).
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("sources.id", ondelete="RESTRICT")
+    )
+    feed_summary: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     last_error: Mapped[str | None] = mapped_column(Text)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
