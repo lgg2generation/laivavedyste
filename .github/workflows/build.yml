@@ -190,6 +190,10 @@ jobs:
           ../annotated.sh "Script tests" python3 -m unittest -v
           test_junit_annotations test_check_compose_binding test_check_no_provider_keys
 
+      - name: Seed content
+        # Stdlib only, so content errors show up even when dependencies fail (FR-17).
+        run: PYTHONPATH=src python3 -m learn_backend.seeding check tests/unit/fixtures/seed/valid --format github
+
       - name: uv sync
         run: ../scripts/annotated.sh "uv sync" uv sync
 
