@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher label only; every Compose UI string lives in ui/Strings.kt (NFR-04). -->
+    <!-- Shown by Android itself (launcher, accessibility settings); every Compose UI string
+         lives in text/Strings.kt (NFR-04). -->
     <string name="app_name">Learn to Unlock</string>
+    <string name="blocker_service_label">Learn to Unlock: app blocker</string>
+    <string name="blocker_service_description">Keeps Instagram, Facebook, LinkedIn, YouTube, TikTok, X and Reddit closed until today\'s learning session is done. It sees only which app is in front and the address bar of Chrome and Samsung Internet, and stores and sends nothing. Phone, messages, maps and banking apps are never blocked.</string>
 </resources>

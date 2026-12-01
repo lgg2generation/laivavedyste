@@ -125,11 +125,17 @@ object BlockList {
     fun decide(pkg: String, addressBarText: String?, status: GateStatus): Decision {
         if (pkg in NEVER_BLOCK) return Decision.Allow
         val label = BLOCKED_APPS[pkg] ?: if (pkg in BROWSERS) siteOf(addressBarText) else null
-        return when {
-            label == null -> Decision.Allow
-            status.state == GateState.EMERGENCY -> Decision.Free(label)
-            status.state == GateState.OPEN -> Decision.Count(label)
-            else -> Decision.Block(label)
-        }
+        return if (label == null) Decision.Allow else decideTarget(label, status)
+    }
+
+    /**
+     * The decision for a target already found by [decide] (the service re-decides it on
+     * every tick, without reading the window again): `Free` during an emergency, `Count`
+     * while open, else `Block`.
+     */
+    fun decideTarget(label: String, status: GateStatus): Decision = when (status.state) {
+        GateState.EMERGENCY -> Decision.Free(label)
+        GateState.OPEN -> Decision.Count(label)
+        else -> Decision.Block(label)
     }
 }
