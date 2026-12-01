@@ -42,3 +42,5 @@ Backlog #6 `add-session-screen` (Markdown parser and `markdownItems`, `LinkTarge
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
