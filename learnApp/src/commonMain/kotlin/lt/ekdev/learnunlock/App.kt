@@ -1,15 +1,20 @@
 package lt.ekdev.learnunlock
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.remember
+import kotlinx.datetime.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import lt.ekdev.learnunlock.domain.greetingFor
+import lt.ekdev.learnunlock.ui.HomeScreen
+import lt.ekdev.learnunlock.ui.theme.LearnTheme
 
 /** Shared entry point for Android and iOS. */
 @Composable
 fun App() {
-    MaterialTheme {
-        Box(Modifier.fillMaxSize())
+    // Hour in the device time zone, read once per composition entry.
+    val hour = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).hour }
+    LearnTheme {
+        HomeScreen(greeting = greetingFor(hour))
     }
 }
