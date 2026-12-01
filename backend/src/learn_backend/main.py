@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from learn_backend.api import cards, lessons, topics
 from learn_backend.config import load_settings
 from learn_backend.db import make_engine, make_session_factory
+from learn_backend.guard import RequestGuard
 
 
 def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
@@ -38,4 +39,6 @@ def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
     app.include_router(topics.router)
     app.include_router(lessons.router)
     app.include_router(cards.router)
+    # Outermost check: 401 / 413 before any body byte is read (NFR-03).
+    app.add_middleware(RequestGuard, tokens=settings.api_tokens)
     return app

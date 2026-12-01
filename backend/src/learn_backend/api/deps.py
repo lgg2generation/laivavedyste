@@ -14,7 +14,10 @@ _UNAUTHORIZED = HTTPException(
 def require_device(request: Request) -> str:
     """Return the device name for a valid `Authorization: Bearer <token>`, else 401.
 
-    The presented token never appears in the response or in logs.
+    `guard.RequestGuard` already rejects bad tokens before the body is read;
+    this router-level check stays as a second line of defence in case a router
+    is ever mounted without the middleware. The token never appears in
+    responses or logs.
     """
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() != "bearer":

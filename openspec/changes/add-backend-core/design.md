@@ -129,7 +129,7 @@ FastAPI's `/docs`, `/redoc` and `/openapi.json` are disabled (`docs_url=None` et
 - One token per device. `API_TOKENS` env = comma-separated `device:sha256hex` pairs, e.g. `pixel8:9f86d0…`. Only hashes live on the server, so a leaked `.env` does not leak usable tokens.
 - `python3 -m learn_backend.tokens new pixel8` prints a fresh `secrets.token_urlsafe(32)` token (for the phone) and the `pixel8:<hash>` line (for `.env`).
 - `verify_token(presented, tokens)` hashes the presented token and compares it with `hmac.compare_digest` against every configured hash without stopping early; returns the device name or `None`.
-- A router-level dependency on every router except `/health` reads `Authorization: Bearer <token>`. Missing, wrong scheme or unknown token → 401 with `WWW-Authenticate: Bearer` and body `{"detail": "unauthorized"}`. The token never appears in logs or error bodies.
+- A pure-ASGI middleware, `learn_backend.guard.RequestGuard`, checks the token for every request except `GET /health` before any body byte is read (unknown paths, `/docs` etc. are 401 without a token), and answers 413 for a declared `Content-Length` over 1 MiB or a streamed body that passes 1 MiB (400 for a malformed length). In addition, a router-level dependency on every router except `/health` reads `Authorization: Bearer <token>`. Missing, wrong scheme or unknown token → 401 with `WWW-Authenticate: Bearer` and body `{"detail": "unauthorized"}`. The token never appears in logs or error bodies.
 - `load_settings(env)` raises `ConfigError` naming the variable when `DATABASE_URL` or `API_TOKENS` is missing, empty or malformed; `create_app()` calls it, so the container fails at start instead of running open.
 
 ## Binding (NFR-03) and secrets (SEC-02)

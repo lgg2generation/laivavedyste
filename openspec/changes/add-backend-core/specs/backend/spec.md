@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: NFR-03 Tailscale-only binding and per-device bearer token
-The backend SHALL publish its HTTP port on the host only at the address in `TAILSCALE_IP`, and Postgres MUST NOT be published on the host at all. Every request except `GET /health` MUST carry `Authorization: Bearer <token>` for a token whose SHA-256 hash is listed in `API_TOKENS`; the comparison MUST be constant-time, and the backend MUST refuse to start when `API_TOKENS` or `DATABASE_URL` is missing or malformed.
+The backend SHALL publish its HTTP port on the host only at the address in `TAILSCALE_IP`, and Postgres MUST NOT be published on the host at all. Every request except `GET /health` MUST carry `Authorization: Bearer <token>` for a token whose SHA-256 hash is listed in `API_TOKENS`, checked before any of the request body is read; the comparison MUST be constant-time; request bodies over 1 MiB MUST be rejected with 413, and the backend MUST refuse to start when `API_TOKENS` or `DATABASE_URL` is missing or malformed.
 
 #### Scenario: Request without a token
 - **WHEN** `GET /topics` is sent with no `Authorization` header
@@ -24,8 +24,16 @@ The backend SHALL publish its HTTP port on the host only at the address in `TAIL
 - **THEN** the response is 200 with body `{"status": "ok"}`
 
 #### Scenario: API docs are not served
-- **WHEN** `GET /docs`, `GET /redoc` or `GET /openapi.json` is sent, with or without a token
-- **THEN** the response is 404
+- **WHEN** `GET /docs`, `GET /redoc` or `GET /openapi.json` is sent with a valid token, or without one
+- **THEN** the response is 404 with the token and 401 without it (every path but `GET /health` needs a token, so nothing about the routes is revealed)
+
+#### Scenario: Token is checked before the body is read
+- **WHEN** `POST /topics` is sent without a token, with `Content-Type: application/json` and the malformed body `{`
+- **THEN** the response is 401, not a body-parsing error
+
+#### Scenario: Oversized request body
+- **WHEN** an authenticated `POST /topics` declares a `Content-Length` over 1 MiB, or streams more than 1 MiB without a length
+- **THEN** the response is 413 and no row is created
 
 #### Scenario: Token verification returns the device
 - **WHEN** `verify_token(T, parse_tokens("pixel8:<sha256 of T>,laptop:<sha256 of U>"))` and `verify_token("x", …)` are called

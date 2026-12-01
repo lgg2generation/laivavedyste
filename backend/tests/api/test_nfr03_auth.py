@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from apihelpers import TEST_TOKEN, app_env
 from learn_backend.config import ConfigError
 from learn_backend.db import get_session
+from learn_backend.guard import MAX_BODY_BYTES
 from learn_backend.main import create_app
 
 
@@ -63,7 +64,8 @@ def test_nfr03_api_docs_are_not_served(
 ) -> None:
     headers = {"Authorization": f"Bearer {TEST_TOKEN}"} if with_token else {}
 
-    assert anon_client.get(path, headers=headers).status_code == 404
+    # Without a token every path but /health is a 401, so nothing reveals what exists.
+    assert anon_client.get(path, headers=headers).status_code == (404 if with_token else 401)
 
 
 @pytest.mark.parametrize("missing", ["API_TOKENS", "DATABASE_URL"])
@@ -75,8 +77,41 @@ def test_nfr03_create_app_refuses_missing_configuration(missing: str) -> None:
         create_app(env)
 
 
-def test_nfr03_unknown_route_does_not_reveal_auth(anon_client: TestClient) -> None:
-    assert anon_client.get(f"/nothing/{uuid.uuid4()}").status_code == 404
+def test_nfr03_unknown_route_needs_a_token_too(anon_client: TestClient) -> None:
+    path = f"/nothing/{uuid.uuid4()}"
+
+    _assert_unauthorized(anon_client.get(path))
+    assert (
+        anon_client.get(path, headers={"Authorization": f"Bearer {TEST_TOKEN}"}).status_code == 404
+    )
+
+
+def test_nfr03_malformed_body_without_a_token_is_401(
+    anon_client: TestClient, db_session: Session
+) -> None:
+    response = anon_client.post(
+        "/topics", content=b"{", headers={"Content-Type": "application/json"}
+    )
+
+    _assert_unauthorized(response)
+
+
+def test_nfr03_oversized_body_is_413(client: TestClient) -> None:
+    declared = client.post(
+        "/topics",
+        content=b"x" * (MAX_BODY_BYTES + 1),
+        headers={"Content-Type": "application/json"},
+    )
+    streamed = client.post(
+        "/topics",
+        content=iter([b"x" * (MAX_BODY_BYTES // 2 + 1), b"x" * (MAX_BODY_BYTES // 2 + 1)]),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert declared.status_code == 413
+    assert streamed.status_code == 413
+    assert streamed.json() == {"detail": "request body too large"}
+    assert client.get("/topics").json() == []
 
 
 ROUTES = [
