@@ -32,7 +32,8 @@ def test_sec03_the_api_process_never_loads_the_fetcher_or_the_worker() -> None:
         "create_app({'DATABASE_URL': 'postgresql+psycopg://u@localhost/x', "
         f"'API_TOKENS': {app_env()['API_TOKENS']!r}}})\n"
         "loaded = [m for m in ('learn_backend.pipeline.fetch', 'learn_backend.pipeline.process',"
-        " 'learn_backend.worker', 'learn_backend.llm.claude') if m in sys.modules]\n"
+        " 'learn_backend.worker', 'learn_backend.llm.claude', 'learn_backend.grading.run')"
+        " if m in sys.modules]\n"
         "print(','.join(loaded))\n"
     )
     result = subprocess.run(

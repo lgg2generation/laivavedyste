@@ -93,3 +93,7 @@ Q: What does the "lost in the middle" finding describe?
 - [ ] Tokens lost when a stream is interrupted halfway
 - [ ] Cache misses for content between two cache breakpoints
 Why: Liu et al. (2023); long context does not mean even attention to all of it.
+
+### explain why-window-fills
+Q: Explain, as to a colleague, why a long chat gets slower and more expensive with every turn.
+A: The API is stateless, so every turn resends the whole history; the window must hold system prompt, history, tools, documents and the answer; total input grows roughly quadratically with turns; trimming, summarizing or retrieving is your job, the API rejects overflow.

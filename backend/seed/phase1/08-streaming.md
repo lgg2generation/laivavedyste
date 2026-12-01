@@ -128,3 +128,7 @@ Why: SDKs raise an exception; their automatic retries cover the initial request,
 Q: How do you get token usage from an OpenAI Chat Completions stream?
 A: Set stream_options include_usage to true
 Why: Without it the stream carries no usage chunk.
+
+### explain why-streaming
+Q: Explain, as to a colleague, what streaming improves and what it does not.
+A: Streaming cuts time to first token, not total generation time; it keeps long requests from idling out; events arrive as server-sent events ending with usage and stop reason; an error can arrive after a 200, so treat partial output as incomplete.

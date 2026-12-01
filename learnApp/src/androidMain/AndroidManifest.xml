@@ -37,6 +37,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Share a link to the inbox (FR-12): no screen, closes once the share is stored;
+             taskAffinity "" returns to the sharing app, not to Learn to Unlock's task. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.LearnUnlock.Share">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".blocker.BlockActivity"
             android:exported="false"

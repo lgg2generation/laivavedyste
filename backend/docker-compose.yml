@@ -1,7 +1,7 @@
 # Learn to Unlock backend on the mini PC. Copy .env.example to .env, then:
 #   docker compose up -d --build
-# The API is published only on the Tailscale address; Postgres and the worker are not
-# published (NFR-03).
+# The API is published only on the Tailscale address; Postgres, the worker and the
+# grader are not published (NFR-03).
 # Every secret comes from backend/.env (SEC-02).
 name: learn-backend
 
@@ -48,6 +48,25 @@ services:
       PIPELINE_MAX_ITEMS_PER_RUN: ${PIPELINE_MAX_ITEMS_PER_RUN:-20}
       PIPELINE_MAX_TOKENS_PER_RUN: ${PIPELINE_MAX_TOKENS_PER_RUN:-300000}
       PIPELINE_MAX_TOKENS_PER_DAY: ${PIPELINE_MAX_TOKENS_PER_DAY:-1000000}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+  # Explain-it-back grader (FR-24): same image, no published ports, same restart policy
+  # as the worker. It and the worker are the only services with the provider key
+  # (NFR-01); the API only queues grades and never calls a model.
+  grader:
+    image: learn-backend
+    command: ["python", "-m", "learn_backend.worker", "grade-loop"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://learn:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}@db:5432/learn
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in backend/.env}
+      LLM_PROVIDER: ${LLM_PROVIDER:-claude}
+      LLM_MODEL_GRADE: ${LLM_MODEL_GRADE:?set LLM_MODEL_GRADE in backend/.env}
+      GRADE_MAX_TOKENS_PER_DAY: ${GRADE_MAX_TOKENS_PER_DAY:-200000}
+      GRADE_POLL_SECONDS: ${GRADE_POLL_SECONDS:-1}
     depends_on:
       db:
         condition: service_healthy

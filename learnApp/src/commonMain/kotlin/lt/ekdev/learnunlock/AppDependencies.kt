@@ -16,8 +16,12 @@ import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.settings.CredentialStore
 import lt.ekdev.learnunlock.domain.inbox.inboxCount
 import lt.ekdev.learnunlock.inbox.InboxController
+import lt.ekdev.learnunlock.media.DefaultLessonImageLoader
+import lt.ekdev.learnunlock.media.ImageFetcher
+import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
+import lt.ekdev.learnunlock.share.ShareOutbox
 import lt.ekdev.learnunlock.sync.SyncEngine
 
 /** What [App] (and on Android the blocker) needs, built once per process by the platform entry point. */
@@ -31,6 +35,10 @@ class AppDependencies(
     val redo: SessionController,
     val gate: GateController,
     val focusGate: FocusGate,
+    /** Image lessons' pictures (FR-23), on their own HTTP engine. */
+    val imageLoader: LessonImageLoader,
+    /** Links shared to the app, on their way to `POST /ingest` (FR-12). */
+    val shares: ShareOutbox,
     /** The backend inbox: review drafts, approve or archive (FR-22). */
     val inbox: InboxController,
 ) {
@@ -39,13 +47,15 @@ class AppDependencies(
          * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler) and
          * must run on the main thread: the [GateController] and the session controllers keep
          * plain fields and are called from the UI and the Android blocker on that thread.
-         * [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
-         * the first gate refresh (FR-05).
+         * [imageEngine] is a separate engine instance from [httpEngine]: image hosts never share
+         * the backend client (FR-23). [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
+         * the first gate refresh (FR-05), and the first send of shared links (FR-12).
          */
         fun create(
             driver: SqlDriver,
             credentials: CredentialStore,
             httpEngine: HttpClientEngine,
+            imageEngine: HttpClientEngine,
             dbDispatcher: CoroutineDispatcher,
             scope: CoroutineScope,
             focusGate: FocusGate,
@@ -99,6 +109,7 @@ class AppDependencies(
             scope.launch {
                 engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
+            // The same LearnApi as SyncEngine and ShareOutbox: one backend client.
             val inbox = InboxController(
                 api = api,
                 credentials = credentials,
@@ -106,7 +117,12 @@ class AppDependencies(
                 requestSync = { engine.requestSync(pull = true) },
                 countInbox = { inboxCount(store.snapshot()) },
             )
-            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, inbox)
+            val imageLoader = DefaultLessonImageLoader(ImageFetcher(imageEngine))
+            // Shared links (FR-12): sent once at start and after every successful sync.
+            val shares = ShareOutbox(store, api, credentials, clock, scope, zoneOf)
+            shares.followSyncs(engine.status)
+            scope.launch { shares.flushQuietly() }
+            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader, shares, inbox)
         }
     }
 }

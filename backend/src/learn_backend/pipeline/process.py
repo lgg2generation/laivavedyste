@@ -37,7 +37,7 @@ from learn_backend.llm import (
     ProviderFatal,
     Usage,
 )
-from learn_backend.llm.calls import record_call
+from learn_backend.llm.calls import estimate, record_call
 from learn_backend.models import (
     Card,
     CardType,
@@ -96,13 +96,6 @@ class _BudgetExhausted(Exception):
 
 def _short(text: str) -> str:
     return text[:MAX_REASON]
-
-
-def _estimate(system: str, blocks: Sequence[DataBlock], max_tokens: int) -> Usage:
-    """Upper-bound guess for a call whose reply never arrived: ~3 characters per input
-    token, and every output token it was allowed."""
-    characters = len(system) + sum(len(block.text) + len(block.name) + 64 for block in blocks)
-    return Usage(characters // 3, max_tokens)
 
 
 def content_hash(text: str) -> str:
@@ -312,7 +305,7 @@ class _Run:
             # Attempts that ended in a transport error or timeout may have reached the
             # model: count a conservative estimate for each against both budgets.
             if unconfirmed > 0:
-                guess = _estimate(system, blocks, max_tokens)
+                guess = estimate(system, blocks, max_tokens)
                 usage = Usage(
                     usage.input_tokens + guess.input_tokens * unconfirmed,
                     usage.output_tokens + guess.output_tokens * unconfirmed,
@@ -356,6 +349,11 @@ class _Run:
             if exc.retryable:
                 self._transient(item, message)
             self._finish(item, IngestStatus.failed, message)
+        except Exception as exc:
+            # Any other failure inside the provider still gets its row (NFR-01): by type
+            # only, and with an estimate, since the request may have reached the model.
+            record(Usage(0, 0), "error", type(exc).__name__, 1)
+            raise
         record(result.usage, "ok", None, result.unconfirmed_attempts)
         return result
 

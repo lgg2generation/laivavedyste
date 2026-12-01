@@ -325,3 +325,18 @@ def test_nfr01_each_timed_out_attempt_counts_an_estimate(db_session: Session) ->
     blocked = provider(score(), valid_draft())
     run(db_session, blocked, max_tokens_per_day=3 * single)
     assert blocked.calls == []
+
+
+def test_nfr01_an_unexpected_provider_failure_is_still_logged(db_session: Session) -> None:
+    item = add_item(db_session)
+
+    def boom(call: FakeCall) -> Any:
+        raise RuntimeError("boom")
+
+    run(db_session, provider(boom))
+
+    [row] = db_session.scalars(select(LlmCall).where(LlmCall.item_id == item.id))
+    assert (row.purpose, row.outcome, row.error) == ("score", "error", "RuntimeError")
+    assert row.output_tokens > 0  # an estimate: the request may have reached the model
+    db_session.refresh(item)
+    assert (item.status, item.attempts) == (IngestStatus.new, 1)

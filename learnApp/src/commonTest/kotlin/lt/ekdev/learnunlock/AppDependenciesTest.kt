@@ -62,6 +62,7 @@ class AppDependenciesTest {
         driver = inMemoryDriver(),
         credentials = credentials,
         httpEngine = httpEngine,
+        imageEngine = MockEngine { respond("", HttpStatusCode.NotFound) },
         dbDispatcher = StandardTestDispatcher(testScheduler),
         scope = scope,
         focusGate = NoBlocker,

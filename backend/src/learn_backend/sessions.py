@@ -28,22 +28,26 @@ class TodaySession:
     new_lesson_cards: list[Card]
 
 
-def _new_lesson(session: Session, window: DayWindow) -> Lesson | None:
-    """First active lesson with a card that had no review before the day started."""
+def _learned(lesson_id: ColumnElement[uuid.UUID], window: DayWindow) -> ColumnElement[bool]:
+    """True when a card of the lesson has a review before the day started (FR-01):
+    the lesson is learned, its text is not shown again."""
     card = aliased(Card)
     review = aliased(Review)
-    reviewed_before_today = (
+    return (
         select(review.id)
-        .where(review.card_id == card.id, review.reviewed_at < window.start)
+        .join(card, card.id == review.card_id)
+        .where(card.lesson_id == lesson_id, review.reviewed_at < window.start)
         .exists()
     )
-    has_unseen_card = (
-        select(card.id).where(card.lesson_id == Lesson.id, ~reviewed_before_today).exists()
-    )
+
+
+def _new_lesson(session: Session, window: DayWindow) -> Lesson | None:
+    """First active lesson with a card and no review of any of its cards before the day."""
+    has_card = select(Card.id).where(Card.lesson_id == Lesson.id).exists()
     return session.scalar(
         select(Lesson)
         .join(Topic, Topic.id == Lesson.topic_id)
-        .where(Lesson.status == LessonStatus.active, has_unseen_card)
+        .where(Lesson.status == LessonStatus.active, has_card, ~_learned(Lesson.id, window))
         .order_by(Topic.position, Lesson.position, Lesson.created_at, Lesson.id)
         .limit(1)
     )
@@ -74,7 +78,9 @@ def _due(window: DayWindow, excluded: uuid.UUID | None) -> Select[tuple[Card]]:
         .join(Lesson, Lesson.id == Card.lesson_id)
         .where(
             Lesson.status == LessonStatus.active,
-            Card.state != CardState.new,
+            # A new card of a learned lesson (say an explain card added by a seed
+            # re-import) is introduced here, without showing the lesson again.
+            (Card.state != CardState.new) | _learned(Card.lesson_id, window),
             Card.due < window.end,
             *_not_in_lesson(Card.lesson_id, excluded),
         )

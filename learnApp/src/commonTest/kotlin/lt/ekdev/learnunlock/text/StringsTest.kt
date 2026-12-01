@@ -20,6 +20,20 @@ class StringsTest {
     }
 
     @Test
+    fun nfr04_mediaStringsAreEnglish() {
+        assertEquals("I've watched it - start the cards", Strings.videoMarkWatched)
+        assertEquals("Continue without watching", Strings.videoContinueWithout)
+        assertEquals("Image not loaded:", Strings.imageNotLoaded)
+    }
+
+    @Test
+    fun nfr04_shareStringsAreEnglish() {
+        assertEquals("Sent - it will be drafted into your inbox", Strings.shareSent)
+        assertEquals("No web link found in what was shared", Strings.shareNoLink)
+        assertEquals("Shared links waiting to send:", Strings.sharePending)
+    }
+
+    @Test
     fun nfr04_everyStringIsNonBlankPrintableAscii() {
         assertTrue(Strings.all.isNotEmpty())
         for (s in Strings.all) {
@@ -159,6 +173,43 @@ class StringsTest {
             Strings.inboxAlreadyHandled,
             Strings.inboxDismiss,
             Strings.inboxReadDraft,
+            Strings.videoWatchedPercent,
+            Strings.videoWatchedDone,
+            Strings.videoMarkWatched,
+            Strings.videoUnavailable,
+            Strings.videoUnavailableReasonBadUrl,
+            Strings.videoUnavailableReasonBadClip,
+            Strings.videoUnavailableReasonTimeout,
+            Strings.videoUnavailableReasonOffline,
+            Strings.videoUnavailableReasonBadRequest,
+            Strings.videoUnavailableReasonPlayerError,
+            Strings.videoUnavailableReasonNotFound,
+            Strings.videoUnavailableReasonEmbedBlocked,
+            Strings.videoUnavailableReasonNotSupported,
+            Strings.videoContinueWithout,
+            Strings.videoTooSmall,
+            Strings.imageNotLoaded,
+            Strings.imageUnavailableOffline,
+            Strings.imageFailedBlocked,
+            Strings.imageFailedStatus,
+            Strings.imageFailedNotImage,
+            Strings.imageFailedTooLarge,
+            Strings.imageFailedRedirects,
+            Strings.imageLoading,
+            Strings.imageOpenViewer,
+            Strings.imageCloseViewer,
+            Strings.imageZoomHint,
+            Strings.shareSent,
+            Strings.shareAlreadyQueued,
+            Strings.shareSavedOffline,
+            Strings.shareSavedNoSettings,
+            Strings.shareSavedUnauthorized,
+            Strings.shareRejected,
+            Strings.shareNoLink,
+            Strings.shareQueueFull,
+            Strings.sharePending,
+            Strings.shareRejectedCount,
+            Strings.shareDailyLimit,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

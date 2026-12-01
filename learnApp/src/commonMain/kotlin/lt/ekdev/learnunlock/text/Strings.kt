@@ -142,6 +142,44 @@ object Strings {
     const val inboxAlreadyHandled = "That draft was already handled."
     const val inboxDismiss = "OK"
     const val inboxReadDraft = "Read draft"
+    const val videoWatchedPercent = "Watched of the clip (80% needed):"
+    const val videoWatchedDone = "Watched. The cards are next."
+    const val videoMarkWatched = "I've watched it - start the cards"
+    const val videoUnavailable = "This video can't play here."
+    const val videoUnavailableReasonBadUrl = "The lesson's link is not a YouTube video."
+    const val videoUnavailableReasonBadClip = "The lesson's clip times do not fit the video."
+    const val videoUnavailableReasonTimeout = "The player did not load within 30 seconds."
+    const val videoUnavailableReasonOffline = "The video could not load. Check the connection."
+    const val videoUnavailableReasonBadRequest = "YouTube did not accept the request."
+    const val videoUnavailableReasonPlayerError = "The player stopped with an error."
+    const val videoUnavailableReasonNotFound = "The video was removed or is private."
+    const val videoUnavailableReasonEmbedBlocked = "The video's owner does not allow playing it in other apps."
+    const val videoUnavailableReasonNotSupported = "Videos play only in the Android app for now."
+    const val videoContinueWithout = "Continue without watching"
+    const val videoTooSmall = "The screen is too small for the player."
+    const val imageNotLoaded = "Image not loaded:"
+    const val imageUnavailableOffline = "Image unavailable offline."
+    const val imageFailedBlocked = "The image address is not allowed."
+    const val imageFailedStatus = "The image host answered with an error."
+    const val imageFailedNotImage = "The file is not a supported image."
+    const val imageFailedTooLarge = "The image is larger than 10 MB."
+    const val imageFailedRedirects = "The image address redirects too often."
+    const val imageLoading = "Loading image..."
+    const val imageOpenViewer = "Open the image full screen"
+    const val imageCloseViewer = "Close"
+    const val imageZoomHint = "Pinch or double-tap to zoom."
+
+    const val shareSent = "Sent - it will be drafted into your inbox"
+    const val shareAlreadyQueued = "Already sent earlier"
+    const val shareSavedOffline = "Saved - will send on the next sync"
+    const val shareSavedNoSettings = "Saved - set up the backend in Settings to send it"
+    const val shareSavedUnauthorized = "Saved - the backend did not accept the token"
+    const val shareRejected = "The backend refused this link"
+    const val shareNoLink = "No web link found in what was shared"
+    const val shareQueueFull = "Too many links waiting - sync first"
+    const val sharePending = "Shared links waiting to send:"
+    const val shareRejectedCount = "Shared links refused:"
+    const val shareDailyLimit = "30 links shared today - try again tomorrow"
 
     val all: List<String> = listOf(
         appTitle,
@@ -272,5 +310,42 @@ object Strings {
         inboxAlreadyHandled,
         inboxDismiss,
         inboxReadDraft,
+        videoWatchedPercent,
+        videoWatchedDone,
+        videoMarkWatched,
+        videoUnavailable,
+        videoUnavailableReasonBadUrl,
+        videoUnavailableReasonBadClip,
+        videoUnavailableReasonTimeout,
+        videoUnavailableReasonOffline,
+        videoUnavailableReasonBadRequest,
+        videoUnavailableReasonPlayerError,
+        videoUnavailableReasonNotFound,
+        videoUnavailableReasonEmbedBlocked,
+        videoUnavailableReasonNotSupported,
+        videoContinueWithout,
+        videoTooSmall,
+        imageNotLoaded,
+        imageUnavailableOffline,
+        imageFailedBlocked,
+        imageFailedStatus,
+        imageFailedNotImage,
+        imageFailedTooLarge,
+        imageFailedRedirects,
+        imageLoading,
+        imageOpenViewer,
+        imageCloseViewer,
+        imageZoomHint,
+        shareSent,
+        shareAlreadyQueued,
+        shareSavedOffline,
+        shareSavedNoSettings,
+        shareSavedUnauthorized,
+        shareRejected,
+        shareNoLink,
+        shareQueueFull,
+        sharePending,
+        shareRejectedCount,
+        shareDailyLimit,
     )
 }

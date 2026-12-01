@@ -26,7 +26,10 @@ data class Session(
 
 /**
  * Builds today's session on the phone by the backend's rule (FR-01, change
- * `add-daily-session` `design.md` §2–§3), from the local store's [SessionSnapshot].
+ * `add-daily-session` `design.md` §2–§3, change `add-explain-grading` `design.md` §11),
+ * from the local store's [SessionSnapshot]. A lesson is new only while none of its cards
+ * has a review before the day starts; once one has, the lesson is learned and its cards
+ * still in state new (an explain card added later) join the due reviews.
  * Rejected review rows never reached the backend and are not counted; reviews of
  * cards the snapshot does not hold are ignored. Id ties follow lowercase UUID string
  * order, which equals Postgres `uuid` order.
@@ -41,15 +44,17 @@ object SessionBuilder {
         val cardsById = snapshot.cards.associateBy { it.id }
         val counted = snapshot.reviews.filter { it.syncState != SyncState.REJECTED && it.cardId in cardsById }
         val everReviewed = counted.mapTo(HashSet()) { it.cardId }
-        val reviewedBeforeStart = counted.filter { it.reviewedAt < dayStart }.mapTo(HashSet()) { it.cardId }
+        val learnedLessons = counted
+            .filter { it.reviewedAt < dayStart }
+            .mapTo(HashSet()) { cardsById.getValue(it.cardId).lessonId }
         val cardsByLesson = snapshot.cards.groupBy { it.lessonId }
         val topicPosition = snapshot.topics.associate { it.id to it.position }
         val activeLessonIds = snapshot.lessons.filter { it.status == LessonStatus.ACTIVE }.mapTo(HashSet()) { it.id }
 
-        // First active lesson with a card that had no review before the day started.
+        // First active lesson with cards, none of them reviewed before the day started.
         val lesson = snapshot.lessons
             .filter { it.status == LessonStatus.ACTIVE && it.topicId in topicPosition }
-            .filter { l -> cardsByLesson[l.id].orEmpty().any { it.id !in reviewedBeforeStart } }
+            .filter { l -> l.id !in learnedLessons && cardsByLesson[l.id].orEmpty().isNotEmpty() }
             .minWithOrNull(
                 compareBy<SnapshotLesson>({ topicPosition.getValue(it.topicId) }, { it.position })
                     .thenBy { it.createdAt }
@@ -76,7 +81,7 @@ object SessionBuilder {
             .filter {
                 it.lessonId in activeLessonIds &&
                     it.lessonId != excludedLesson &&
-                    it.state != CardState.NEW &&
+                    (it.state != CardState.NEW || it.lessonId in learnedLessons) &&
                     it.due < dayEnd
             }
             .sortedWith(dueOrder)

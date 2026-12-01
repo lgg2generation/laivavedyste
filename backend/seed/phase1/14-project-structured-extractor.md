@@ -124,3 +124,7 @@ Why: Indirect prompt injection; the output must still match the real invoice.
 Q: How many times does the project run each eval item per model, and why?
 A: 3 times, because outputs vary between runs
 Why: Repeats show whether a difference between models is real or noise.
+
+### explain why-extractor-design
+Q: Explain, as to a colleague, how the structured extractor project avoids invented data and how it picks a model.
+A: Required-but-nullable fields and an is_invoice flag let the model say not found instead of inventing; only synthetic invoices go to providers; at least three models run on the same eval set, compared on valid rate, field accuracy, latency and cost per correct item.

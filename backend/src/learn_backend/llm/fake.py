@@ -39,7 +39,11 @@ Script = Scripted | Callable[[FakeCall], Scripted]
 class FakeProvider:
     replies: list[Script] = field(default_factory=list)
     models: Mapping[str, str] = field(
-        default_factory=lambda: {"score": "fake-score-model", "draft": "fake-draft-model"}
+        default_factory=lambda: {
+            "score": "fake-score-model",
+            "draft": "fake-draft-model",
+            "grade": "fake-grade-model",
+        }
     )
     name: str = "fake"
     calls: list[FakeCall] = field(default_factory=list)

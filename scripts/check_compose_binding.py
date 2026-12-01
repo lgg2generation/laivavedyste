@@ -8,9 +8,12 @@ Fails (exit 1, one line per problem, naming the service) unless every
 published port of every service is bound to $TAILSCALE_IP, `api` publishes
 only 8000, `db` publishes nothing, and no service uses the host network.
 When a `worker` service is present (FR-13) it must run the `learn-backend`
-image as `python -m learn_backend.worker loop` and publish nothing, and the
-provider key `ANTHROPIC_API_KEY` may appear only in the worker's environment
-(NFR-02).
+image as `python -m learn_backend.worker loop` and publish nothing; when a
+`grader` service is present (FR-24) it must run the same image as
+`python -m learn_backend.worker grade-loop` and publish nothing; neither may set
+an `entrypoint`. The provider
+key `ANTHROPIC_API_KEY` may appear only in the worker's and the grader's
+environments (NFR-01, NFR-02).
 """
 
 import argparse
@@ -22,7 +25,11 @@ from typing import TextIO
 
 KEY_VARIABLE = "ANTHROPIC_API_KEY"
 WORKER_IMAGE = "learn-backend"
-WORKER_COMMAND = ["python", "-m", "learn_backend.worker", "loop"]
+# The services that may hold the provider key, each with its fixed command.
+KEY_HOLDERS = {
+    "worker": ["python", "-m", "learn_backend.worker", "loop"],
+    "grader": ["python", "-m", "learn_backend.worker", "grade-loop"],
+}
 
 
 def _environment_names(service: dict) -> set[str]:
@@ -70,17 +77,22 @@ def problems(config: dict, tailscale_ip: str) -> list[str]:
         if published != {"8000"}:
             found.append(f"api: must publish exactly port 8000, publishes {sorted(published)}")
 
-    if "worker" in services:
-        worker = services["worker"]
-        if worker.get("ports"):
-            found.append("worker: must not publish any port")
-        if worker.get("image") != WORKER_IMAGE:
-            found.append(f"worker: must use image {WORKER_IMAGE}")
-        if worker.get("command") != WORKER_COMMAND:
-            found.append(f"worker: command must be {' '.join(WORKER_COMMAND)}")
+    for name, command in KEY_HOLDERS.items():
+        if name not in services:
+            continue
+        service = services[name]
+        if service.get("ports"):
+            found.append(f"{name}: must not publish any port")
+        if service.get("image") != WORKER_IMAGE:
+            found.append(f"{name}: must use image {WORKER_IMAGE}")
+        if service.get("command") != command:
+            found.append(f"{name}: command must be {' '.join(command)}")
+        if service.get("entrypoint"):
+            # An entrypoint would wrap or replace the fixed command.
+            found.append(f"{name}: must not set an entrypoint")
     for name, service in sorted(services.items()):
-        if name != "worker" and KEY_VARIABLE in _environment_names(service):
-            found.append(f"{name}: {KEY_VARIABLE} may be given only to the worker")
+        if name not in KEY_HOLDERS and KEY_VARIABLE in _environment_names(service):
+            found.append(f"{name}: {KEY_VARIABLE} may be given only to the worker and the grader")
     return found
 
 
@@ -108,7 +120,10 @@ def main(
     for problem in found:
         print(problem)
     if not found:
-        print(f"ok: only api:8000 is published, on {tailscale_ip}; the key is only in worker")
+        print(
+            f"ok: only api:8000 is published, on {tailscale_ip}; "
+            "the key is only in worker and grader"
+        )
     return 1 if found else 0
 
 

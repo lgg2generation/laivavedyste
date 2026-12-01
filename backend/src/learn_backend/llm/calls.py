@@ -6,15 +6,24 @@ never prompt text, never the key.
 
 import logging
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from learn_backend.llm import Usage
+from learn_backend.llm import DataBlock, Usage
 from learn_backend.models import LlmCall
 
 log = logging.getLogger("learn_backend.llm")
 MAX_ERROR = 500
+
+
+def estimate(system: str, blocks: Sequence[DataBlock], max_tokens: int) -> Usage:
+    """Upper-bound guess for a call whose reply never arrived: ~3 characters per input
+    token, and every output token it was allowed. Counted against the token budgets for
+    each attempt that ended in a transport error or timeout (NFR-01)."""
+    characters = len(system) + sum(len(block.text) + len(block.name) + 64 for block in blocks)
+    return Usage(characters // 3, max_tokens)
 
 
 def record_call(
