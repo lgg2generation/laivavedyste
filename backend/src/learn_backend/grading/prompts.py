@@ -12,6 +12,9 @@ from learn_backend.llm import DataBlock
 from learn_backend.llm.schema import check_schema
 
 GRADE_MAX_TOKENS = 800
+# A graded answer is at most this many Unicode code points (Python len, Postgres
+# char_length); a late grade keeps the first ones (FR-23).
+MAX_ANSWER_TEXT = 4_000
 MAX_LESSON_CHARS = 24_000
 MAX_MISSING_POINTS = 5
 MAX_MISSING_POINT = 200

@@ -28,10 +28,12 @@ from learn_backend.content_rules import (
     MAX_TITLE,
     MAX_URL_LENGTH,
 )
+from learn_backend.grading.prompts import MAX_ANSWER_TEXT, suggested_rating
 from learn_backend.models import (
     AnswerMode,
     CardState,
     CardType,
+    Grade,
     IngestOrigin,
     IngestStatus,
     LessonStatus,
@@ -253,6 +255,59 @@ class ReviewOut(ResponseModel):
 class ReviewResult(BaseModel):
     review: ReviewOut
     card: CardOut
+
+
+# Explain-it-back grades (FR-23)
+
+
+def _not_blank(value: str) -> str:
+    if not value.strip():
+        raise ValueError("must not be blank")
+    return value
+
+
+GradeAnswer = Annotated[
+    str,
+    StringConstraints(min_length=1, max_length=MAX_ANSWER_TEXT),
+    AfterValidator(_no_nul),
+    AfterValidator(_not_blank),
+]
+
+
+class GradeCreate(RequestModel):
+    """`review_id` is the client-generated id the answer's review will have."""
+
+    review_id: uuid.UUID
+    card_id: uuid.UUID
+    answer_text: GradeAnswer
+    answer_mode: Literal["typed", "spoken"]
+
+
+class GradeOut(BaseModel):
+    """Exactly these fields; the score only suggests a rating, Edgar's tap sets it."""
+
+    review_id: uuid.UUID
+    card_id: uuid.UUID
+    status: Literal["pending", "grading", "done", "failed"]
+    score: int | None
+    suggested_rating: int | None
+    missing_points: list[str] | None
+    feedback: str | None
+    error: Literal["invalid_output", "provider_error", "budget"] | None
+
+    @classmethod
+    def of(cls, grade: Grade) -> "GradeOut":
+        done = grade.status == "done"
+        return cls(
+            review_id=grade.review_id,
+            card_id=grade.card_id,
+            status=grade.status,
+            score=grade.score if done else None,
+            suggested_rating=suggested_rating(grade.score) if done else None,
+            missing_points=list(grade.missing_points) if done else None,
+            feedback=grade.feedback if done else None,
+            error=grade.error if grade.status == "failed" else None,
+        )
 
 
 # Today's session (FR-01)
