@@ -1,0 +1,52 @@
+## ADDED Requirements
+
+### Requirement: FR-12 Share a URL to the app → draft lesson in the inbox
+The Android app SHALL accept `ACTION_SEND` shares of type `text/plain` in an activity without its own screen, take the first valid `http`/`https` URL from the shared text (`EXTRA_TEXT`) and send it to the backend's `POST /ingest` (FR-14) with the bearer token of the stored settings, so the news pipeline fetches, scores and drafts it into the inbox (FR-13; hand-sent items skip the relevance threshold). A URL is taken from the first `http://` or `https://` (case-insensitive) that starts the text or follows a character that is not a letter or digit, up to the first whitespace, control character, `<`, `>` or `"`, after trimming trailing `. , ; : ! ? ' *` and trailing `)` or `]` that have no matching opening bracket in the URL; it is valid when it has a non-empty host, no user info, at most 2048 characters and no bidirectional control character, else the scan continues. The share's `EXTRA_SUBJECT` SHALL be sent as `note` after control characters become spaces, whitespace runs collapse and the text is trimmed and cut to 500 characters, and omitted when blank or equal to the URL. A share without a valid URL SHALL store and send nothing.
+
+Shares SHALL wait in an outbox in the local store (meta key `share_outbox`), in share order, at most 50, an identical URL string kept once. The outbox SHALL be sent in order when a share arrives, when the app starts and after every successful sync (FR-19's sync status reporting a new last-sync time): a 201 or 200 response removes the item; a 409, 422 or other 4xx except 401, 408 and 429 removes it and counts it as refused; a 401, 408, 429, 5xx, unreadable response or network error stops the sending and keeps that item and every later one; without stored settings nothing is sent. Sends MUST NOT run concurrently. The request body SHALL hold only `url` and, when present, `note`. After each share the app SHALL show a short message saying whether the link was sent, was already known to the backend, was saved for later (offline, no settings, or token not accepted), was refused, found no link, or did not fit the outbox; the home screen's sync card SHALL show the number of links waiting and refused when not zero. Neither the token nor exception text MAY appear in any message. These Android pieces (the share sheet entry, the message, the sync-card lines on screen, the sends at start and after a sync in the running app) are checked by hand on the CI APK; the scenarios cover the logic behind them.
+
+The scenarios use `ShareOutbox` on #5's in-memory `LocalStore`, a fake `CredentialStore` holding URL `http://minipc.tail1234.ts.net:8000` and token T, a test clock and `LearnApi` over a Ktor `MockEngine`.
+
+#### Scenario: The first web link is taken from shared text
+- **WHEN** `extractSharedUrl` is given `Read this: https://example.org/a.`, `(see https://en.wikipedia.org/wiki/Foo_(bar))`, `ftp://x.org/f https://a.example/c`, `https://user:pw@x.org/ then https://ok.example/`, `no link here`, `Title\nhttps://youtu.be/zjkBMFhNj_g?si=abc`, `HTTPS://Example.org/A`, `xhttps://evil.example`, `https://`, `https://example.org/‮exe`, an https URL of 2049 characters, and 100 000 repetitions of `https:`
+- **THEN** it returns `https://example.org/a`, `https://en.wikipedia.org/wiki/Foo_(bar)`, `https://a.example/c`, `https://ok.example/`, null, `https://youtu.be/zjkBMFhNj_g?si=abc`, `HTTPS://Example.org/A`, null, null, null, null and null, the last within 2 seconds on the CI JVM
+
+#### Scenario: The subject becomes a clean note
+- **WHEN** `shareNote` is given the subjects `  Some   title\n`, `a\u0000b`, 600 `a` characters, `   `, and the URL itself, each with URL `https://example.org/a`
+- **THEN** it returns `Some title`, `a b`, 500 `a` characters, null and null
+
+#### Scenario: A share is sent to the ingest webhook
+- **WHEN** `submit("MCP update https://www.anthropic.com/news/mcp", "MCP spec change")` is called and the engine answers `POST /ingest` with 201 `{"created": true, "item": {…}}`
+- **THEN** the engine received exactly one request, `POST http://minipc.tail1234.ts.net:8000/ingest` with `Authorization: Bearer T` and the JSON body `{"url":"https://www.anthropic.com/news/mcp","note":"MCP spec change"}` (no other field); the result is `Sent`; the outbox is empty
+
+#### Scenario: A link the backend already has
+- **WHEN** `submit("https://example.org/a", null)` is answered with 200 `{"created": false, "item": {…}}`
+- **THEN** the request body is `{"url":"https://example.org/a"}`, the result is `AlreadyQueued` and the outbox is empty
+
+#### Scenario: Offline shares wait and go out after the next sync
+- **WHEN** `submit` is called for `https://a.example/1` and then `https://a.example/2` while the engine throws a network error, then the sync status flow followed by `followSyncs` emits a status with a new `lastSyncAt` while the engine answers 201
+- **THEN** both submits return `Saved(OFFLINE)`, each made one request, and the outbox held both in share order; after the emission the engine received `/1` then `/2` and the outbox is empty
+
+#### Scenario: Refused links are dropped and counted, transient errors keep the order
+- **WHEN** the outbox holds `/1`, `/2`, `/3` and a flush gets 422 for `/1`, 503 for `/2`; then a second flush gets 201 for `/2` and 401 for `/3`
+- **THEN** the first flush sends `/1` and `/2` only and leaves `/2`, `/3` with the refused count 1; the second sends `/2` and `/3` and leaves only `/3`, and the result says the token was not accepted
+
+#### Scenario: Nothing to send without settings or a link
+- **WHEN** the credential store holds nothing and `submit("https://example.org/a", null)` is called; and with credentials, `submit("just text", "Title")` is called
+- **THEN** the first returns `Saved(NOT_CONFIGURED)` with no request made and one item waiting; the second returns `NoLink`, makes no request and leaves the outbox as it was
+
+#### Scenario: The outbox is bounded and deduplicated
+- **WHEN** while offline 50 different URLs are shared, then a 51st, then the first one again
+- **THEN** the 51st returns `Full` and is not stored; sharing the first URL again leaves 50 items with that URL once
+
+#### Scenario: One send at a time
+- **WHEN** one item waits and two `flush()` calls start concurrently against an engine that suspends before answering 201
+- **THEN** the engine receives exactly one `POST /ingest` for that URL
+
+#### Scenario: A damaged outbox is not fatal
+- **WHEN** the meta value `share_outbox` is `garbage` and `submit("https://example.org/a", null)` is called while offline
+- **THEN** the result is `Saved(OFFLINE)` and the stored outbox decodes to exactly that one item
+
+#### Scenario: Share messages and status lines
+- **WHEN** `shareToast` is given each `ShareResult`, and `shareStatusLines` is given (2 waiting, 1 refused) and (0, 0)
+- **THEN** each result maps to its own `Strings` constant (`shareSent`, `shareAlreadyQueued`, `shareSavedOffline`, `shareSavedNoSettings`, `shareSavedUnauthorized`, `shareRejected`, `shareNoLink`, `shareQueueFull`), none containing T; the first lines are `Strings.sharePending` with 2 and `Strings.shareRejectedCount` with 1, the second is empty

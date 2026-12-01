@@ -15,7 +15,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Spec |
 | FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
 | FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Spec |
-| FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-rich-media | Planned |
+| FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-share-intent | Planned |
 | FR-13 | News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Spec |
 | FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Spec |
 | FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | content | add-explain-it-back | Planned |
@@ -26,6 +26,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-20 | News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items | pipeline | add-news-sources | Spec |
 | FR-21 | Weekly digest of skipped items in the inbox | pipeline | add-news-sources | Spec |
 | FR-22 | Inbox screen in the app: review a draft, approve or archive in one tap | app | add-inbox-screen | Planned |
+| FR-23 | Image lessons show their image in the app, with zoom | content | add-rich-media | Planned |
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Spec |
 | NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Spec |
 | NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Spec |
