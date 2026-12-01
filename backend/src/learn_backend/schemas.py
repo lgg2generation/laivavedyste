@@ -9,7 +9,14 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from learn_backend.content_rules import (
     MAX_BODY_MD,
@@ -18,7 +25,14 @@ from learn_backend.content_rules import (
     MAX_TITLE,
     MAX_URL_LENGTH,
 )
-from learn_backend.models import CardState, CardType, LessonStatus, LessonType, TopicKind
+from learn_backend.models import (
+    AnswerMode,
+    CardState,
+    CardType,
+    LessonStatus,
+    LessonType,
+    TopicKind,
+)
 
 SLUG_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 INT32_MAX = 2**31 - 1
@@ -177,3 +191,40 @@ class CardOut(ResponseModel):
     last_review: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+# Reviews
+
+Rating = Annotated[int, Field(ge=1, le=4)]
+DurationMs = Annotated[int, Field(ge=0, le=86_400_000)]
+
+
+class ReviewCreate(RequestModel):
+    """One answer. `id` is client-generated (idempotency key for offline sync);
+    `reviewed_at` is the client's time of the answer and drives the schedule."""
+
+    id: uuid.UUID
+    card_id: uuid.UUID
+    rating: Rating
+    reviewed_at: AwareDatetime
+    duration_ms: DurationMs
+    answer_mode: AnswerMode | None = None
+    answer_text: CardText | None = None
+
+
+class ReviewOut(ResponseModel):
+    id: uuid.UUID
+    card_id: uuid.UUID
+    rating: int
+    reviewed_at: datetime
+    duration_ms: int
+    answer_mode: AnswerMode | None
+    answer_text: str | None
+    too_fast: bool
+    applied: bool
+    created_at: datetime
+
+
+class ReviewResult(BaseModel):
+    review: ReviewOut
+    card: CardOut
