@@ -1,0 +1,90 @@
+-- Local copy of the backend's content and FSRS state (FR-10). Times the app compares
+-- (due, last_review) are epoch milliseconds; created_at/updated_at are the server's ISO text.
+
+CREATE TABLE topic (
+    id TEXT NOT NULL PRIMARY KEY,
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE lesson (
+    id TEXT NOT NULL PRIMARY KEY,
+    topic_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body_md TEXT,
+    media_url TEXT,
+    video_start_s INTEGER,
+    video_end_s INTEGER,
+    source_url TEXT,
+    status TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE card (
+    id TEXT NOT NULL PRIMARY KEY,
+    lesson_id TEXT NOT NULL,
+    type TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    answer TEXT,
+    explanation TEXT,
+    options_json TEXT,
+    stability REAL,
+    difficulty REAL,
+    due INTEGER NOT NULL,
+    state TEXT NOT NULL,
+    step INTEGER,
+    reps INTEGER NOT NULL,
+    lapses INTEGER NOT NULL,
+    last_review INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX card_due ON card(due);
+
+insertTopic:
+INSERT INTO topic (id, slug, name, kind, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertLesson:
+INSERT INTO lesson (id, topic_id, type, title, body_md, media_url, video_start_s, video_end_s,
+    source_url, status, position, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+upsertCard:
+INSERT OR REPLACE INTO card (id, lesson_id, type, prompt, answer, explanation, options_json,
+    stability, difficulty, due, state, step, reps, lapses, last_review, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateCardFsrs:
+UPDATE card
+SET stability = ?, difficulty = ?, due = ?, state = ?, step = ?, reps = ?, lapses = ?, last_review = ?
+WHERE id = ?;
+
+deleteTopics:
+DELETE FROM topic;
+
+deleteLessons:
+DELETE FROM lesson;
+
+deleteCards:
+DELETE FROM card;
+
+allTopics:
+SELECT * FROM topic;
+
+allLessons:
+SELECT * FROM lesson;
+
+allCards:
+SELECT * FROM card;
+
+cardById:
+SELECT * FROM card WHERE id = ?;

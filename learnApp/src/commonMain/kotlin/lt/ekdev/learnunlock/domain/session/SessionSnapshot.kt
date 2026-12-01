@@ -1,0 +1,57 @@
+package lt.ekdev.learnunlock.domain.session
+
+import kotlinx.datetime.Instant
+import lt.ekdev.learnunlock.domain.fsrs.CardState
+
+/** Where a review row stands with the backend. */
+enum class SyncState(val wire: String) {
+    /** Recorded on this device, not yet accepted by the backend. */
+    QUEUED("queued"),
+
+    /** The backend holds it (sent from here or pulled). */
+    SYNCED("synced"),
+
+    /** The backend refused it; it is never sent again. */
+    REJECTED("rejected");
+
+    companion object {
+        /** @throws IllegalArgumentException for a name that is not a sync state. */
+        fun fromWire(name: String): SyncState =
+            entries.firstOrNull { it.wire == name }
+                ?: throw IllegalArgumentException("unknown sync state '$name'")
+    }
+}
+
+/** Everything today's session depends on, read from the local store (FR-01). */
+data class SessionSnapshot(
+    val topics: List<SnapshotTopic>,
+    val lessons: List<SnapshotLesson>,
+    val cards: List<SnapshotCard>,
+    val reviews: List<SnapshotReview>,
+)
+
+data class SnapshotTopic(val id: String, val position: Long)
+
+data class SnapshotLesson(
+    val id: String,
+    val topicId: String,
+    /** `inbox` | `active` | `archived`. */
+    val status: String,
+    val position: Long,
+    val createdAt: Instant,
+)
+
+data class SnapshotCard(
+    val id: String,
+    val lessonId: String,
+    val state: CardState,
+    val due: Instant,
+    val createdAt: Instant,
+)
+
+data class SnapshotReview(
+    val id: String,
+    val cardId: String,
+    val reviewedAt: Instant,
+    val syncState: SyncState,
+)

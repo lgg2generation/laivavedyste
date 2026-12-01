@@ -1,0 +1,63 @@
+-- Review rows (FR-10): answers recorded on this device (queued until a sync sends them)
+-- and rows pulled from the backend (synced). No foreign key to card: a queued review
+-- may outlive its card.
+
+CREATE TABLE review (
+    id TEXT NOT NULL PRIMARY KEY,
+    card_id TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    reviewed_at INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    answer_mode TEXT,
+    answer_text TEXT,
+    applied INTEGER NOT NULL,
+    too_fast INTEGER NOT NULL,
+    created_at TEXT,
+    sync_state TEXT NOT NULL,
+    local_seq INTEGER,
+    reject_reason TEXT
+);
+
+CREATE INDEX review_sync_state ON review(sync_state, local_seq);
+CREATE INDEX review_card_time ON review(card_id, reviewed_at);
+
+insertQueued:
+INSERT INTO review (id, card_id, rating, reviewed_at, duration_ms, answer_mode, answer_text,
+    applied, too_fast, created_at, sync_state, local_seq, reject_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'queued', ?, NULL);
+
+upsertPulled:
+INSERT OR REPLACE INTO review (id, card_id, rating, reviewed_at, duration_ms, answer_mode,
+    answer_text, applied, too_fast, created_at, sync_state, local_seq, reject_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', NULL, NULL);
+
+nextLocalSeq:
+SELECT COALESCE(MAX(local_seq), 0) + 1 AS seq FROM review;
+
+queued:
+SELECT * FROM review WHERE sync_state = 'queued' ORDER BY local_seq;
+
+queuedCardIds:
+SELECT DISTINCT card_id FROM review WHERE sync_state = 'queued';
+
+queuedForCard:
+SELECT * FROM review WHERE sync_state = 'queued' AND card_id = ? ORDER BY local_seq;
+
+reviewById:
+SELECT * FROM review WHERE id = ?;
+
+allReviews:
+SELECT * FROM review;
+
+setApplied:
+UPDATE review SET applied = ? WHERE id = ?;
+
+markSynced:
+UPDATE review SET sync_state = 'synced', applied = ?, too_fast = ?, created_at = ?, reject_reason = NULL
+WHERE id = ?;
+
+markRejected:
+UPDATE review SET sync_state = 'rejected', reject_reason = ? WHERE id = ? AND sync_state = 'queued';
+
+countBySyncState:
+SELECT COUNT(*) FROM review WHERE sync_state = ?;
