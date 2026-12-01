@@ -25,6 +25,32 @@
       "environment": {
         "POSTGRES_PASSWORD": "x"
       }
+    },
+    "worker": {
+      "image": "learn-backend",
+      "command": [
+        "python",
+        "-m",
+        "learn_backend.worker",
+        "loop"
+      ],
+      "environment": {
+        "ANTHROPIC_API_KEY": "x",
+        "DATABASE_URL": "postgresql+psycopg://learn:x@db:5432/learn",
+        "LLM_MODEL_DRAFT": "m",
+        "LLM_MODEL_SCORE": "m",
+        "LLM_PROVIDER": "claude"
+      },
+      "depends_on": {
+        "api": {
+          "condition": "service_started",
+          "required": true
+        },
+        "db": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      }
     }
   },
   "volumes": {

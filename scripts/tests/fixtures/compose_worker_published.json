@@ -1,0 +1,70 @@
+{
+  "name": "backend",
+  "services": {
+    "api": {
+      "build": {
+        "context": "/x/backend"
+      },
+      "image": "learn-backend",
+      "environment": {
+        "API_TOKENS": "ci:abc",
+        "DATABASE_URL": "postgresql+psycopg://learn:x@db:5432/learn"
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "100.100.100.100",
+          "target": 8000,
+          "published": "8000",
+          "protocol": "tcp"
+        }
+      ]
+    },
+    "db": {
+      "image": "postgres:16",
+      "environment": {
+        "POSTGRES_PASSWORD": "x"
+      }
+    },
+    "worker": {
+      "image": "learn-backend",
+      "command": [
+        "python",
+        "-m",
+        "learn_backend.worker",
+        "loop"
+      ],
+      "environment": {
+        "ANTHROPIC_API_KEY": "x",
+        "DATABASE_URL": "postgresql+psycopg://learn:x@db:5432/learn",
+        "LLM_MODEL_DRAFT": "m",
+        "LLM_MODEL_SCORE": "m",
+        "LLM_PROVIDER": "claude"
+      },
+      "depends_on": {
+        "api": {
+          "condition": "service_started",
+          "required": true
+        },
+        "db": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "100.100.100.100",
+          "target": 9000,
+          "published": "9000",
+          "protocol": "tcp"
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "pgdata": {
+      "name": "backend_pgdata"
+    }
+  }
+}

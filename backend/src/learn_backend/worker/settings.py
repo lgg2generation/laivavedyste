@@ -6,9 +6,13 @@ the provider and the pipeline budgets. Errors name the variable, never its value
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from learn_backend.config import ConfigError
 from learn_backend.llm.settings import LlmSettings, load_llm_settings
+
+if TYPE_CHECKING:
+    from learn_backend.pipeline.process import PipelineSettings
 
 # (default, low, high)
 INTERVAL_HOURS = (6, 1, 24)
@@ -29,6 +33,17 @@ class WorkerSettings:
     @property
     def interval_seconds(self) -> int:
         return self.interval_hours * 3600
+
+    @property
+    def pipeline(self) -> "PipelineSettings":
+        # Imported here: pipeline.process needs SQLAlchemy, these settings are stdlib.
+        from learn_backend.pipeline.process import PipelineSettings
+
+        return PipelineSettings(
+            max_items_per_run=self.max_items_per_run,
+            max_tokens_per_run=self.max_tokens_per_run,
+            max_tokens_per_day=self.max_tokens_per_day,
+        )
 
 
 def _whole_number(env: Mapping[str, str], name: str, bounds: tuple[int, int, int]) -> int:

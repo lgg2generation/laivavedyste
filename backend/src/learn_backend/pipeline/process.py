@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Literal, NoReturn
 
-from sqlalchemy import case, func, select
+from sqlalchemy import Connection, case, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -53,6 +53,7 @@ from learn_backend.models import (
 from learn_backend.pipeline import prompts
 from learn_backend.pipeline.extract import MIN_TEXT_CHARS, html_to_text
 from learn_backend.pipeline.fetch import Fetched, FetchError
+from learn_backend.pipeline.lock import acquire_run_lock, release_run_lock
 
 log = logging.getLogger("learn_backend.pipeline")
 
@@ -435,13 +436,24 @@ def run_once(
     fetch: Fetch,
     settings: PipelineSettings,
     now: datetime,
+    lock_connection: Connection | None = None,
 ) -> RunReport:
     """Process up to `settings.max_items_per_run` queued items. See the module docstring.
+
+    With `lock_connection` (the worker always passes one), the run first takes the
+    run lock on it and reports `locked` without touching any item if another
+    connection holds it; the lock is released when the run ends, also when it raises.
 
     Raises ProviderFatal (bad or missing key): the run stops and the item being
     processed is left as it was.
     """
-    return _Run(session, provider, fetch, settings, now).run()
+    if lock_connection is not None and not acquire_run_lock(lock_connection):
+        return RunReport(status="locked")
+    try:
+        return _Run(session, provider, fetch, settings, now).run()
+    finally:
+        if lock_connection is not None:
+            release_run_lock(lock_connection)
 
 
 def previous_draft_text(draft: dict[str, Any]) -> str:

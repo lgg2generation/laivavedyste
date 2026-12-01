@@ -251,6 +251,10 @@ jobs:
         env:
           TAILSCALE_IP: 100.100.100.100
           POSTGRES_PASSWORD: x
+          # Dummy values: compose requires them for the worker service (FR-13).
+          ANTHROPIC_API_KEY: ci-dummy-not-a-key
+          LLM_MODEL_SCORE: ci-score-model
+          LLM_MODEL_DRAFT: ci-draft-model
         run: |
           ../scripts/annotated.sh "docker compose config" \
             sh -c 'docker compose config --format json > compose.json'

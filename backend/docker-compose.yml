@@ -1,6 +1,7 @@
 # Learn to Unlock backend on the mini PC. Copy .env.example to .env, then:
 #   docker compose up -d --build
-# The API is published only on the Tailscale address; Postgres is not published (NFR-03).
+# The API is published only on the Tailscale address; Postgres and the worker are not
+# published (NFR-03).
 # Every secret comes from backend/.env (SEC-02).
 name: learn-backend
 
@@ -31,6 +32,27 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  # News pipeline worker (FR-13): same image, no published ports. Only this service
+  # receives the provider key (NFR-02); the API never fetches URLs or calls a model.
+  worker:
+    image: learn-backend
+    command: ["python", "-m", "learn_backend.worker", "loop"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://learn:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}@db:5432/learn
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set ANTHROPIC_API_KEY in backend/.env}
+      LLM_PROVIDER: ${LLM_PROVIDER:-claude}
+      LLM_MODEL_SCORE: ${LLM_MODEL_SCORE:?set LLM_MODEL_SCORE in backend/.env}
+      LLM_MODEL_DRAFT: ${LLM_MODEL_DRAFT:?set LLM_MODEL_DRAFT in backend/.env}
+      PIPELINE_INTERVAL_HOURS: ${PIPELINE_INTERVAL_HOURS:-6}
+      PIPELINE_MAX_ITEMS_PER_RUN: ${PIPELINE_MAX_ITEMS_PER_RUN:-20}
+      PIPELINE_MAX_TOKENS_PER_RUN: ${PIPELINE_MAX_TOKENS_PER_RUN:-300000}
+      PIPELINE_MAX_TOKENS_PER_DAY: ${PIPELINE_MAX_TOKENS_PER_DAY:-1000000}
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_started
 
 volumes:
   pgdata:

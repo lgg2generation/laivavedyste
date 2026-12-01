@@ -58,6 +58,32 @@ class ProblemsTest(unittest.TestCase):
         config["services"]["db"]["network_mode"] = "host"
         self.assertTrue(any(p.startswith("db:") for p in ccb.problems(config, IP)))
 
+    def test_key_in_api_names_api_and_the_key(self):
+        found = ccb.problems(load("compose_key_in_api.json"), IP)
+        self.assertTrue(any(p.startswith("api:") and "ANTHROPIC_API_KEY" in p for p in found), found)
+
+    def test_key_in_a_list_environment_is_found(self):
+        config = load("compose_good.json")
+        config["services"]["db"]["environment"] = ["POSTGRES_PASSWORD=x", "ANTHROPIC_API_KEY=x"]
+        self.assertTrue(any(p.startswith("db:") for p in ccb.problems(config, IP)))
+
+    def test_worker_must_not_publish_a_port(self):
+        found = ccb.problems(load("compose_worker_published.json"), IP)
+        self.assertTrue(any(p.startswith("worker:") for p in found), found)
+
+    def test_worker_runs_the_loop_from_the_backend_image(self):
+        for field, value in (("image", "other"), ("command", ["sh"])):
+            with self.subTest(field=field):
+                config = load("compose_good.json")
+                config["services"]["worker"][field] = value
+                found = ccb.problems(config, IP)
+                self.assertTrue(any(p.startswith("worker:") for p in found), found)
+
+    def test_worker_is_optional(self):
+        config = load("compose_good.json")
+        del config["services"]["worker"]
+        self.assertEqual(ccb.problems(config, IP), [])
+
     def test_missing_services_are_reported(self):
         self.assertTrue(ccb.problems({"services": {}}, IP))
 
@@ -78,6 +104,8 @@ class MainTest(unittest.TestCase):
             ("compose_all_interfaces.json", "api"),
             ("compose_missing_host_ip.json", "api"),
             ("compose_db_published.json", "db"),
+            ("compose_key_in_api.json", "api"),
+            ("compose_worker_published.json", "worker"),
         ]:
             with self.subTest(fixture=fixture):
                 code, out = self.run_main(fixture)
