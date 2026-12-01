@@ -6,31 +6,34 @@ Every later app change (sync, session screen, blocker) needs a place to live and
 
 ## What changes
 
-- New Gradle module `learnApp/` beside Laivavedys's `composeApp/`, same version catalog and setup: Kotlin Multiplatform + Compose Multiplatform, Android and iOS targets (iOS declared so the module stays iOS-ready; not built in CI yet). Included in `settings.gradle.kts`.
+- New Gradle module `learnApp/` beside Laivavedys's `composeApp/`, same version catalog and setup: Kotlin Multiplatform + Compose Multiplatform, Android and iOS targets (iOS declared so the module stays iOS-ready; CI compiles its Kotlin for the iOS simulator in the existing macOS job, but does not link a framework or build an app). Included in `settings.gradle.kts`.
 - Android app: `applicationId` and `namespace` `lt.ekdev.learnunlock`, label "Learn to Unlock", minSdk 24, a fixed debug keystore (copy of `composeApp/debug.keystore`) so each CI APK installs over the previous one.
-- Shared Compose `App()` in `commonMain` with a Material 3 light/dark theme and a home screen: app title, a time-of-day greeting and a "Today's session" card with placeholder text. All UI strings in `ui/Strings.kt`.
-- `domain/Greeting.kt`: a plain-Kotlin function choosing the greeting from the local hour (kotlinx-datetime supplies the hour in the device time zone). First `commonTest` tests with `kotlin.test`.
-- `learnApp/CLAUDE.md` with the module's conventions.
-- CI job **Learn app APK** in `.github/workflows/build.yml`: `./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug`, checks the APK's package and label with `aapt2`, uploads artifact `learn-unlock-debug-apk`. On failure, `scripts/gradle_annotations.py` turns Kotlin compiler errors, failing tests and Gradle's "What went wrong" into `::error` annotations (workspace prefix stripped). The existing Laivavedys Android job uses the same script for its annotations; nothing else in Laivavedys changes.
+- Shared Compose `App()` in `commonMain` with a Material 3 light/dark theme and a home screen: app title, a time-of-day greeting and a "Today's session" card with placeholder text. All Compose UI strings in `ui/Strings.kt`; only the Android launcher label lives in `strings.xml`.
+- `domain/Greeting.kt`: a plain-Kotlin function returning the `Strings` greeting for the local hour (kotlinx-datetime supplies the hour in the device time zone). First `commonTest` tests with `kotlin.test`.
+- `learnApp/CLAUDE.md` with the module's conventions (including: the committed keystore is debug-only; a release keystore must never be committed).
+- `gradle/libs.versions.toml`: new entries for `kotlinx-datetime` and `kotlin-test` (shared with Laivavedys; additions only).
+- CI job **Learn app APK** in `.github/workflows/build.yml`: `./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug`, fails if any `Text("` call with a literal appears under `ui/`, checks the APK's package and label with `aapt2` (from `$ANDROID_HOME/build-tools/<ver>/`), uploads artifact `learn-unlock-debug-apk`. On failure, `scripts/gradle_annotations.py` turns Kotlin compiler errors, failing tests and Gradle's "What went wrong" into `::error` annotations (workspace prefix stripped). The existing Laivavedys Android job uses the same script for its annotations; the macOS job gains one step compiling `:learnApp:compileKotlinIosSimulatorArm64`; Laivavedys's own steps are unchanged.
 
 ## Requirement IDs
 
 - NFR-04 App UI in English (capability `app`)
+- NFR-05 CI reports build failures as annotations (capability `app`, new ID)
 
 ## Test seams
 
-- `lt.ekdev.learnunlock.domain.greetingFor(hour: Int): String` — pure function, `commonTest`.
-- `lt.ekdev.learnunlock.ui.Strings` — object holding every UI string, `commonTest`.
+- `lt.ekdev.learnunlock.domain.greetingFor(hour: Int): String` — pure function returning a `Strings` value, `commonTest`.
+- `lt.ekdev.learnunlock.ui.Strings` — object holding every Compose UI string, `commonTest`.
+- The `ui/` source folder — CI grep for literal `Text("` calls.
 - The built debug APK — package name and application label read with `aapt2 dump badging` in the CI job.
-- `scripts/gradle_annotations.py` — `annotations(log: str, workspace: str) -> list[str]`, pytest with stdlib only (`scripts/tests/`), run locally.
+- `scripts/gradle_annotations.py` — `annotations(log: str, workspace: str) -> list[str]`, the script uses only the stdlib; tested with `python3 -m pytest` (`scripts/tests/`).
 
 ## Out of scope
 
 - Any real session content, backend calls, local storage, the blocker (changes 5–7).
-- Building the iOS framework or app for `learnApp` in CI.
+- Linking the iOS framework or building an iOS app for `learnApp` in CI (only Kotlin compilation for the simulator).
 - Compose UI tests (instrumented or `runComposeUiTest`); the screen is placeholder text.
 - Localisation beyond English; app icon artwork beyond a simple vector.
-- Any change to `composeApp/` or `iosApp/`.
+- Any change to `composeApp/` or `iosApp/`, or to Laivavedys's existing CI steps beyond printing annotations.
 
 ## Changes during implementation
 
