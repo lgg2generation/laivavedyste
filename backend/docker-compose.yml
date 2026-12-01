@@ -25,6 +25,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://learn:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}@db:5432/learn
       API_TOKENS: ${API_TOKENS:?set API_TOKENS in backend/.env}
+      SESSION_MAX_REVIEWS: ${SESSION_MAX_REVIEWS:-20}
     ports:
       - "${TAILSCALE_IP:?set TAILSCALE_IP in backend/.env}:8000:8000"
     depends_on:
