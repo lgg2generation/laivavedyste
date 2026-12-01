@@ -1,29 +1,11 @@
 ## ADDED Requirements
 
-### Requirement: FR-10 Reviews work offline and sync when the backend is reachable
-The app SHALL keep a local copy of topics, lessons, cards with their FSRS state, and review rows, and SHALL let a review be recorded without any connection to the backend. Recording a review SHALL store it with a client-generated UUID, the device time (whole milliseconds) and the answer fields, SHALL schedule the card on the device with `Fsrs.reviewCard`, a Kotlin port of FR-02's scheduler that MUST reproduce every case of `backend/tests/fixtures/fsrs_cases.json`, and SHALL queue the review for upload. A review whose time is earlier than the card's last review SHALL be kept as history without changing the card, as on the backend.
+### Requirement: FR-19 Sync with the backend
+When the backend is reachable, the app SHALL sync its local store (FR-10) with it. A sync SHALL first send the queued reviews to `POST /reviews` one at a time in the order they were recorded. A 201 or 200 response SHALL mark the review synced and set the local card to the card state the backend returned (the server wins), with the card's still-queued reviews re-applied on top. A 409, 422 or other 4xx response except 401, 408 and 429 SHALL mark the review rejected, and it MUST NOT be sent again. A 401, 408, 429 or 5xx response, a timeout or a network error SHALL stop the sync and keep that review and every later one queued in the same order. Only after the queue is sent SHALL a full sync pull `GET /topics`, `GET /lessons`, `GET /cards`, `GET /reviews?since=` (paged with a cursor) and `GET /session/today?tz=<device zone>`, and SHALL replace the local content, the review rows and the review limit (`max_reviews`) in one transaction only if every request succeeded. Syncs MUST NOT run concurrently. The app SHALL sync on start, after a recorded review (sending the queue only), on "Sync now" and after saving settings.
 
-When the backend is reachable, a sync SHALL first send the queued reviews to `POST /reviews` one at a time in the order they were recorded. A 201 or 200 response SHALL remove the review from the queue and set the local card to the card state the backend returned (the server wins), after which the card's still-queued reviews SHALL be re-applied on top in recorded order. A 409, 422 or other 4xx response except 401, 408 and 429 SHALL move the review to a rejected list from which it is never sent again. A 401, 408, 429 or 5xx response, a timeout or a network error SHALL stop the sync and keep that review and every later one queued in the same order. Only after the queue is sent SHALL a full sync pull `GET /topics`, `GET /lessons`, `GET /cards`, `GET /reviews?since=` (paged) and `GET /session/today?tz=<device zone>`, and SHALL replace the local content with the result in one transaction only if every request succeeded; local topics, lessons and cards missing from the pull SHALL be removed. Syncs MUST NOT run concurrently. The app SHALL sync on start, after a recorded review (sending the queue only), on "Sync now" and after saving settings.
+The backend SHALL include `max_reviews`, the `SESSION_MAX_REVIEWS` in effect, in the `GET /session/today` response, and SHALL serve `GET /reviews?since=<datetime with UTC offset>&limit=<1–1000, default 1000>`, returning review rows (with `id`, `card_id`, `rating`, `reviewed_at`, `created_at`, `applied`, `too_fast`) whose `created_at` is at or after `since` (all rows without `since`), ordered by `created_at` then `id`, at most `limit`, behind the bearer token; a `since` without offset or a `limit` outside 1–1000 MUST be rejected with 422.
 
-The backend SHALL serve `GET /reviews?since=<datetime with UTC offset>&limit=<1–1000, default 1000>`, returning review rows (including `created_at`, `applied`, `too_fast`) with `created_at` at or after `since` (all rows without `since`), ordered by `created_at` then `id`, at most `limit`, behind the bearer token; a `since` without offset or a `limit` outside 1–1000 MUST be rejected with 422.
-
-The backend URL and the device token SHALL be entered in a settings screen. The URL MUST use `https`, or `http` only for a host ending in `.ts.net`; the token MUST be 20–512 characters of `A–Z a–z 0–9 _ -`. The token SHALL be stored encrypted by the platform and MUST NOT appear in logs, in sync status text or in any error the app stores. The home screen SHALL show the sync status: last successful sync, number of queued and rejected reviews, the last error, and today's review count computed on the phone and reported by the server.
-
-#### Scenario: App matches the shared FSRS fixture
-- **WHEN** `FsrsFixtureTest` parses the generated `FSRS_CASES_JSON` (built by Gradle from `backend/tests/fixtures/fsrs_cases.json`) and feeds every case to `Fsrs.reviewCard`
-- **THEN** state, step, due, last review, reps and lapses equal the expected values exactly and stability and difficulty within 1e-9, `fsrs_version` is `6.3.4`, the parameters, retention, steps and maximum interval equal `Fsrs`'s constants, and every coverage kind (`new`, `learning`, `review`, `relearning` × `rating-1`…`rating-4`, `short-term`, `long-term`, `early`, `overdue-100d`, `max-interval`) has a case; otherwise the test fails naming the case or kind
-
-#### Scenario: Kotlin port rejects a bad rating
-- **WHEN** `Fsrs.reviewCard` is called with rating 0 or 5
-- **THEN** it throws `IllegalArgumentException`
-
-#### Scenario: Offline review is scheduled and queued
-- **WHEN** the in-memory store holds a new card C and `recordReview(C, rating = 3, reviewedAt = 2026-12-01T06:00:00.123456Z, durationMs = 4200)` is called with no HTTP client involved
-- **THEN** card C has state `learning`, step 1, stability 2.3065, `reps` 1 and due 2026-12-01T06:10:00.123Z; `queued()` returns one review with a version-4 UUID, card C, rating 3, `reviewedAt` 2026-12-01T06:00:00.123Z and `tooFast` false
-
-#### Scenario: Older offline review is history only
-- **WHEN** card C's `last_review` is 2026-12-01T06:00:00Z and a review of C at 2026-11-30T06:00:00Z is recorded
-- **THEN** the review is queued with `applied` false and card C's FSRS fields are unchanged
+The backend URL and the device token SHALL be entered in a settings screen. The URL MUST use `https`, or `http` only for a host ending in `.ts.net`; the token MUST be 20–512 characters of `A–Z a–z 0–9 _ -`. The token SHALL be stored by the platform credential store (encrypted with an Android Keystore key on Android) and MUST NOT appear in logs, in sync status text or in any error the app stores. The home screen SHALL show the sync status: last successful sync, number of queued and rejected reviews, the last error, and today's review count computed on the phone and reported by the server.
 
 #### Scenario: Queue is sent in recorded order
 - **WHEN** reviews R1 (card A), R2 (card B) and R3 (card A) are recorded in that order and `sync()` runs against a `MockEngine` that answers each `POST /reviews` with 201
@@ -55,7 +37,7 @@ The backend URL and the device token SHALL be entered in a settings screen. The 
 
 #### Scenario: Pull replaces local content
 - **WHEN** the store holds topic T, lesson L and cards A and X, and a full sync pulls T (renamed), L, card A with new FSRS state and a new card B, two reviews, and a session response with `"max_reviews": 5`
-- **THEN** the store has T with the new name, cards A (with the pulled state) and B but not X, both reviews as synced, and `sessionMaxReviews()` returns 5
+- **THEN** the store has T with the new name, cards A (with the pulled state) and B but not X, both reviews as synced, `sessionMaxReviews()` returns 5, and a session built from the store with it holds at most 5 reviews
 
 #### Scenario: Pull is all or nothing
 - **WHEN** a full sync gets 200 for `GET /topics` and `GET /lessons` but 500 for `GET /cards`
@@ -108,3 +90,7 @@ The backend URL and the device token SHALL be entered in a settings screen. The 
 #### Scenario: Review listing needs a token
 - **WHEN** `GET /reviews` is sent without a token
 - **THEN** the response is 401
+
+#### Scenario: Session response gives the review limit
+- **WHEN** `GET /session/today?tz=UTC` is called on a backend started without `SESSION_MAX_REVIEWS`, and on one created with `SESSION_MAX_REVIEWS=5`
+- **THEN** the responses have `"max_reviews": 20` and `"max_reviews": 5`
