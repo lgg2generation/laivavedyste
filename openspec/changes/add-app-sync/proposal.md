@@ -51,7 +51,7 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 - `LocalStore` gains `metaValue`/`putMeta`/`removeMeta` (sync cursor, last sync time and error, the server's due count) and `lessonTitle` (status card); `SettingsResult`, `SyncResult` and `SyncStatus` are new types. The home line "On this phone" shows the phone's `reviews_due_total` next to the server's, so the two are comparable.
 - A `GET` answered with a 4xx other than 401/408/429 ends the sync as `bad_response`; 408 and timeouts map to `offline`, 429 and 5xx to `server_error`. Stored reject reasons keep only a short lowercase code (`[a-z0-9_]{1,40}`) from the body, and the engine also replaces the token in them.
 - The cursor check stops on a full page whose last `created_at` is not after the `since` it was asked with (`<=`, which includes the spec's equality).
-- `pullReplacesLocalContent` puts the 8 due cards in a second active lesson: with every card in lesson L, L would be today's new lesson and its cards would not count as reviews (FR-01's rule), so the "exactly 5 reviews" check needs them elsewhere.
+- `pullReplacesLocalContent` puts the 8 due cards in a second active lesson: with every card in lesson L, L would be today's new lesson and its cards would not count as reviews (FR-01's rule), so the "exactly 5 reviews" check needs them elsewhere; the scenario text in the delta says so.
 - IPv6 literal hosts are refused by the URL validation (not in the spec's examples; Tailscale MagicDNS names are what the app expects).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

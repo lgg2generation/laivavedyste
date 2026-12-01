@@ -40,7 +40,7 @@ The backend URL and the device token SHALL be entered in a settings screen. The 
 - **THEN** the sync result is `Unauthorized`, no further request is made, the queue is unchanged, and the status lines say the token was not accepted
 
 #### Scenario: Pull replaces local content
-- **WHEN** the store holds topic T, lesson L and cards A and X, and a full sync pulls T (renamed), active lesson L with card A in a new FSRS state and 8 more review cards due before the end of today, two reviews of other cards from earlier days, and a session response with `"max_reviews": 5`
+- **WHEN** the store holds topic T, lesson L and cards A and X, and a full sync pulls T (renamed), active lesson L with card A in a new FSRS state, a second active lesson after L with 8 review cards due before the end of today, two reviews of other cards from earlier days, and a session response with `"max_reviews": 5`
 - **THEN** the store has T with the new name, card A with the pulled state and the 8 new cards but not X, both reviews as synced, `sessionMaxReviews()` returns 5, and a session built from the store with it holds exactly 5 reviews
 
 #### Scenario: Pull is all or nothing
