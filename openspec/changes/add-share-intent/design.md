@@ -54,13 +54,13 @@ Never logs or stores exception text, the token or response bodies (#5b rule); `L
 - `onCreate`: anything other than `ACTION_SEND` with `text/plain` → finish. Reads `EXTRA_TEXT` (`getCharSequenceExtra(...)?.toString()`, capped at 100 000 chars before parsing) and `EXTRA_SUBJECT`; ignores `EXTRA_STREAM` and every other extra; `AppGraph.get(applicationContext).shares.submit(...)` in the app scope; shows a `Toast` from `shareToast(result)` (pure: `ShareResult` → a `Strings` constant) and finishes. No UI, no network call on the main thread, no exception text shown.
 - `AppGraph` moves from a private object in `MainActivity.kt` to its own file (`AppGraph.kt`, internal) so both activities share one `AppDependencies`.
 
-**Exposure:** any app on the phone can send text to this activity, as with every share target. The worst it can do is queue URLs: at most 50 waiting, deduped, and each drafted item costs model tokens bounded by the pipeline's per-run and per-day token caps (FR-13). Fetching is SSRF-safe on the backend (SEC-03). Accepted; no per-day share cap (open decision).
+**Exposure:** any app on the phone can send text to this activity, as with every share target. The worst it can do is queue URLs: at most 50 waiting, deduped, and each drafted item costs model tokens bounded by the pipeline's per-run and per-day token caps (FR-13). Fetching is SSRF-safe on the backend (SEC-03). Accepted; no per-day share cap (orchestrator decision 2026-12-01).
 
 ## 5. Strings (NFR-04, ASCII)
 
 `shareSent` ("Sent - it will be drafted into your inbox"), `shareAlreadyQueued` ("Already sent earlier"), `shareSavedOffline` ("Saved - will send on the next sync"), `shareSavedNoSettings` ("Saved - set up the backend in Settings to send it"), `shareSavedUnauthorized` ("Saved - the backend did not accept the token"), `shareRejected` ("The backend refused this link"), `shareNoLink` ("No web link found in what was shared"), `shareQueueFull` ("Too many links waiting - sync first"), `sharePending` ("Shared links waiting to send:"), `shareRejectedCount` ("Shared links refused:"). All in `Strings.all`.
 
-## Decisions (proposer, 2026-12-01; Edgar may revert)
+## Decisions (proposer, confirmed by the orchestrator 2026-12-01; Edgar may revert)
 
 1. **Outbox in meta, flushed on share, at app start and after every successful sync** (follows `SyncEngine.status`), not inside `SyncEngine`.
 2. **First valid URL wins**; `EXTRA_SUBJECT` becomes the note.

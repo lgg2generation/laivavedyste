@@ -14,7 +14,7 @@ The product design lets Edgar send anything he finds to the learning library: sh
 
 ## Dependencies
 
-#5b `add-app-sync` (Done: `LearnApi`, credentials, `SyncEngine.status`, meta) and #9 `add-news-pipeline` (Done: `POST /ingest`, worker, inbox). It does not depend on #6 in code, but it edits `Strings.kt`, `AppDependencies.kt`, `MainActivity.kt` and the home screen, which #6 and #8 also edit; to avoid conflicts it is scheduled **after #6 is merged** (backlog #8b). The orchestrator may run it in parallel with #8 (different files apart from `Strings.kt`/`AppDependencies.kt`, reconciled at landing).
+#5b `add-app-sync` (Done: `LearnApi`, credentials, `SyncEngine.status`, meta) and #9 `add-news-pipeline` (Done: `POST /ingest`, worker, inbox). It does not depend on #6 in code, but it edits `Strings.kt`, `AppDependencies.kt`, `MainActivity.kt` and the home screen, which #6 and #8 also edit; to avoid conflicts it runs **after #8 `add-rich-media` is merged** (and so after #6), sequentially (orchestrator decision 2026-12-01; backlog #8b).
 
 ## Requirement IDs
 
@@ -29,7 +29,7 @@ The product design lets Edgar send anything he finds to the learning library: sh
 
 ## Out of scope
 
-- Turning shared YouTube links into `youtube` lessons: the pipeline drafts `text` lessons from page text, and a YouTube watch page usually yields too little text (`failed: too little text`). Needs a pipeline change (open decision; not in this change).
+- Turning shared YouTube links into `youtube` lessons: the pipeline drafts `text` lessons from page text, and a YouTube watch page usually yields too little text (`failed: too little text`). Needs a pipeline change: a "later" backlog line (orchestrator decision 2026-12-01).
 - Running the pipeline immediately after a share (the worker runs every 6 h); showing the draft (inbox screen #9c).
 - Sharing files or images (`EXTRA_STREAM`), `ACTION_SEND_MULTIPLE`, iOS share extension.
 - Backend changes; Laivavedys untouched.

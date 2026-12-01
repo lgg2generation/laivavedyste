@@ -45,9 +45,9 @@ ADR-0001 already fixes the approach (IFrame Player API in a WebView with the app
 | Autoplay only when > half visible, one at a time | No autoplay at all: `autoplay: 0`, `mediaPlaybackRequiresUserGesture = true`. Edgar taps play |
 | No changes to the player beyond the API | Only documented player vars (`start`, `end`, `playsinline`, `rel`, `origin`, `widget_referrer`, `fs`) and API calls (`getCurrentTime`, `getDuration`, `getPlayerState`, `pauseVideo`) |
 
-**Host:** the player loads from `https://www.youtube-nocookie.com` (the IFrame API's documented `host` option, privacy-enhanced mode) and third-party cookies are refused for the player (`CookieManager.setAcceptThirdPartyCookies(view, false)`). If that breaks playback on the CI APK, the fallback is `www.youtube.com` with cookies allowed — an open decision, not a silent change.
+**Host:** the player loads from `https://www.youtube-nocookie.com` (the IFrame API's documented `host` option, privacy-enhanced mode) and third-party cookies are refused for the player (`CookieManager.setAcceptThirdPartyCookies(view, false)`). If the hand checks of the player task show that this breaks playback, the documented fallback — `www.youtube.com` with third-party cookies allowed — is applied in that task and recorded under the proposal's "Changes during implementation" (orchestrator decision 2026-12-01); never as a silent change.
 
-**Fullscreen:** `fs: 0` hides the fullscreen button in v1 (fullscreen needs a `WebChromeClient.onShowCustomView` host view and orientation handling; the 16:9 inline player is large enough). Open decision.
+**Fullscreen:** `fs: 0` hides the fullscreen button in v1 (fullscreen needs a `WebChromeClient.onShowCustomView` host view and orientation handling; the 16:9 inline player is large enough). Accepted for v1 (orchestrator, 2026-12-01).
 
 ### The page (`youTubePlayerHtml(clip)`, pure, tested)
 
@@ -112,7 +112,7 @@ fun WatchProgress.isDone(clip, durationMs): Boolean
 
 ### Navigation out of the player (`playerNavigation`, pure)
 
-The page never navigates. `WebViewClient.shouldOverrideUrlLoading` returns true for every main-frame request after the initial load and hands the URL to `playerNavigation(url)`: `http`/`https` with a host, no whitespace/control/bidi characters → `OPEN_EXTERNALLY` (`LocalUriHandler`/`ACTION_VIEW`, the same path as #6's link buttons; the system picks the YouTube app or the browser); anything else (`intent:`, `javascript:`, `file:`, `data:`, `market:`) → `BLOCK`. `setSupportMultipleWindows(false)` turns `target=_blank` (the YouTube logo, "Watch on YouTube") into a main-frame navigation, so it lands in the same rule. Custom Tabs were considered: they need `androidx.browser` (a new dependency) and give nothing the browser hand-off does not; the RMF Referer rule for Custom Tabs applies to *embedding* in a Custom Tab, which this design does not do.
+The page never navigates. `WebViewClient.shouldOverrideUrlLoading` returns true for every main-frame request after the initial load and hands the URL to `playerNavigation(url)`: `http`/`https` with a host, no whitespace/control/bidi characters → `OPEN_EXTERNALLY` (`LocalUriHandler`/`ACTION_VIEW`, the same path as #6's link buttons; YouTube URLs land in the YouTube app or site, which #7 blocks while the gate is closed — accepted, since the app never offers such a link itself); anything else (`intent:`, `javascript:`, `file:`, `data:`, `market:`) → `BLOCK`. `setSupportMultipleWindows(false)` turns `target=_blank` (the YouTube logo, "Watch on YouTube") into a main-frame navigation, so it lands in the same rule. Custom Tabs were considered: they need `androidx.browser` (a new dependency) and give nothing the browser hand-off does not; the RMF Referer rule for Custom Tabs applies to *embedding* in a Custom Tab, which this design does not do.
 
 ### WebView settings (all in `YouTubeClipPlayer.android.kt`, checked by `check_player_lockdown.py`)
 
@@ -134,7 +134,7 @@ sealed interface LessonMedia {
 New `SessionAction`s (time-free, as in #6): `VideoSample(raw: String?)` (the controller parses), `VideoUnavailable(reason)`, `LeaveScreen`. Machine rules:
 
 - `VideoSample` on a `Video` lesson folds into `progress`, sets `durationMs`, and turns a sample with an error into `unavailable`; on any other state it is ignored.
-- **Marking the new lesson read** (`LessonRead`, #6) is ignored for a `Video` lesson unless `progress.isDone(...)` or `unavailable != null`. The panel shows "Watched n% of the clip — 80% needed" below the player and enables "I've watched it - start the cards" at done. **Unavailable fallback:** "This video can't play here" + "Open on YouTube" (the watch URL at the clip start, opened externally) + "Continue without watching", which is the same `LessonRead`. Rationale: a lesson that cannot play (offline, embedding disabled by the owner, region block) must not lock the day's session forever once #7 gates on it. Whether a skipped video should count less for the gate is #7's call; this change records nothing new about it (open decision).
+- **Marking the new lesson read** (`LessonRead`, #6) is ignored for a `Video` lesson unless `progress.isDone(...)` or `unavailable != null`. The panel shows "Watched n% of the clip — 80% needed" below the player and enables "I've watched it - start the cards" at done. **Unavailable fallback:** "This video can't play here" with the reason, and only "Continue without watching", which is the same `LessonRead`. There is no "Open on YouTube" button: #7 blocks YouTube's app and site, so it would lead nowhere (orchestrator decision 2026-12-01). Rationale: a lesson that cannot play (offline, embedding disabled by the owner, region block) must not lock the day's session forever once #7 gates on it. "Continue without watching" fully satisfies FR-18's lesson read; #7's gate counts real card answers, so a skipped video gets no extra weighting (orchestrator decision 2026-12-01).
 - `Image` lessons and detour lessons (`AFTER_CARD`, `FROM_CARD`) have no extra condition: an image lesson is "read" when Edgar opens it and taps the button (FR-18 as for text).
 - New effect `SaveWatch(lessonId, progress)` emitted at the moments listed above; the controller writes the meta key. When the lesson state is entered, the controller reads `video_watch:<id>` so the progress shown starts from what was stored.
 
@@ -163,7 +163,7 @@ The privacy cost is small (one request to a host Edgar picked, when he opens the
 
 Decode: `expect fun decodeImage(bytes, maxSide = 2048): ImageBitmap?`. Android reads bounds first (`inJustDecodeBounds`), refuses a zero or > 100 000 px side, picks `inSampleSize = sampleSize(w, h, 2048)` (pure: the smallest power of two that brings the longer side ≤ 2048) and decodes `ARGB_8888`; at most 2048 × 2048 × 4 B = 16 MiB in memory. iOS decodes with Skia (compiled, not shipped). Null → `Failed(NOT_AN_IMAGE)`.
 
-`LessonImageLoader` (interface, `load(url): ImageLoad`) is built in `AppDependencies` from a fetcher on the platform engine (`OkHttp.create()` on Android, a **separate** engine instance from the sync client) and `decodeImage`. Nothing is cached on disk; the decoded bitmap is remembered for the lesson while it is on screen. Offline → "Image unavailable offline" and the lesson can still be marked read. No prefetch during sync (it would contact image hosts in the background; open decision).
+`LessonImageLoader` (interface, `load(url): ImageLoad`) is built in `AppDependencies` from a fetcher on the platform engine (`OkHttp.create()` on Android, a **separate** engine instance from the sync client) and `decodeImage`. Nothing is cached on disk; the decoded bitmap is remembered for the lesson while it is on screen. Offline → "Image unavailable offline" and the lesson can still be marked read. No prefetch during sync (it would contact image hosts in the background) and no cache in v1 (orchestrator, 2026-12-01).
 
 ### Zoom (`ZoomState`, pure; `LessonImageView`, common Compose)
 
@@ -175,11 +175,11 @@ The lesson shows the image at content width (aspect kept). Tapping it opens a fu
 
 ## 4. Strings (NFR-04, ASCII)
 
-`videoWatchedPercent` ("Watched of the clip (80% needed):", the percentage appended outside the constant as #5b's status lines do, via the pure `videoProgressLine(percent)`), `videoWatchedDone`, `videoMarkWatched` ("I've watched it - start the cards"), `videoUnavailable`, `videoUnavailableReason*` (one per reason), `videoOpenOnYouTube`, `videoContinueWithout`, `videoTooSmall`, `imageNotLoaded`, `imageUnavailableOffline`, `imageLoading`, `imageOpenViewer` (content description), `imageCloseViewer`, `imageZoomHint`. All in `Strings.all`.
+`videoWatchedPercent` ("Watched of the clip (80% needed):", the percentage appended outside the constant as #5b's status lines do, via the pure `videoProgressLine(percent)`), `videoWatchedDone`, `videoMarkWatched` ("I've watched it - start the cards"), `videoUnavailable`, `videoUnavailableReason*` (one per reason), `videoContinueWithout`, `videoTooSmall`, `imageNotLoaded`, `imageUnavailableOffline`, `imageLoading`, `imageOpenViewer` (content description), `imageCloseViewer`, `imageZoomHint`. All in `Strings.all`.
 
 ## 5. What #7 gets
 
-`progressToday()` is unchanged: a youtube lesson is "read" when `lessonReadAtMs` is set, which this change allows only after 80 % or when the video cannot play. #7 may want to know which; the plan does not record it (open decision: add `lessonReadVia: watched | unavailable` to the plan if #7 asks).
+`progressToday()` is unchanged: a youtube lesson is "read" when `lessonReadAtMs` is set, which this change allows only after 80 % or when the video cannot play. The plan does not record which: "Continue without watching" satisfies the lesson read in full, and #7's gate rule is about real card answers, so no weighting is needed (orchestrator decision 2026-12-01).
 
 ## 6. Tests
 
@@ -205,12 +205,12 @@ The lesson shows the image at content width (aspect kept). Tapping it opens a fu
 
 Seven feature tasks (§ tasks.md), like #6. The share intent is already split out (#8b `add-share-intent`). **Split trigger:** if the player task (4) is not green after 4 CI rounds, land tasks 1–3 and 5–6 (pure media logic, images) with youtube lessons still showing #6's link button, note it under "Changes during implementation", and move the player to `add-youtube-player`.
 
-## Decisions (proposer, 2026-12-01; Edgar may revert)
+## Decisions (proposer, confirmed by the orchestrator 2026-12-01; Edgar may revert)
 
 1. **Polling via `evaluateJavascript`, no JS bridge** (§2).
-2. **youtube-nocookie host, third-party cookies off** — falls back to youtube.com if playback fails on the device.
+2. **youtube-nocookie host, third-party cookies off** — the youtube.com fallback with cookies allowed is applied during task 4 only if hand checks show playback fails, and recorded under "Changes during implementation".
 3. **No fullscreen in v1** (`fs: 0`).
 4. **80 % = distinct watched positions inside the clip**, not the furthest position.
-5. **A video that cannot play can be skipped** ("Continue without watching") so the gate never locks on a broken video.
+5. **A video that cannot play can be skipped** ("Continue without watching", the only fallback button; no "Open on YouTube") so the gate never locks on a broken video. It satisfies FR-18's lesson read with no extra weighting in #7.
 6. **Images fetched by the phone**, https only, active lessons only, no tailnet/LAN/IP hosts, 10 MiB, 2048 px; no disk cache, no prefetch.
 7. **Links out of the player open in the browser/YouTube app** (no Custom Tabs dependency).
