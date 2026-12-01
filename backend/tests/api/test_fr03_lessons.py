@@ -158,7 +158,7 @@ def test_fr03_image_and_link_lessons_need_their_url(client: TestClient, topic_id
 def test_fr03_unknown_topic_or_lesson_type(
     client: TestClient, topic_id: str, db_session: Session, overrides: dict
 ) -> None:
-    response = client.post("/lessons", json=_text_body(topic_id, **overrides))
+    response = client.post("/lessons", json={**_text_body(topic_id), **overrides})
 
     assert response.status_code == 422
     assert _lesson_count(db_session) == 0
