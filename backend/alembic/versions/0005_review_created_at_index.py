@@ -5,8 +5,6 @@ Revises: 0003
 Create Date: 2026-12-01
 
 The app's sync pages through reviews by `created_at` (change add-app-sync).
-`down_revision` is re-pointed at the real head when this change lands after
-the news pipeline's revision.
 """
 
 from collections.abc import Sequence

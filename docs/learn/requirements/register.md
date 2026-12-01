@@ -14,10 +14,10 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-08 | Emergency unlock: 5 minutes, 3 per week, logged | blocker | add-daily-gate-blocker | Planned |
 | FR-09 | Blocked: Instagram, Facebook, LinkedIn, YouTube, TikTok, X, Reddit (+ their sites in Chrome/Samsung Internet); never phone, SMS, messaging, maps, banking | blocker | add-daily-gate-blocker | Planned |
 | FR-10 | Reviews work offline: local store, on-device FSRS, queued reviews | sync | add-app-store | Spec |
-| FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Proposed |
+| FR-11 | Inbox: new content waits for approval; approve/archive in one tap | content | add-news-pipeline | Spec |
 | FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-rich-media | Planned |
-| FR-13 | News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Proposed |
-| FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Proposed |
+| FR-13 | News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Spec |
+| FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Spec |
 | FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | content | add-explain-it-back | Planned |
 | FR-16 | YouTube lessons play in the app (IFrame API in a WebView); done at 80 % watched | content | add-rich-media | Planned |
 | FR-17 | Seed content: Phase 1 of the AI Engineer Learning Plan, active without review | content | add-seed-content | Spec |
@@ -26,11 +26,11 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-20 | News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items | pipeline | add-news-sources | Proposed |
 | FR-21 | Weekly digest of skipped items in the inbox | pipeline | add-news-sources | Proposed |
 | FR-22 | Inbox screen in the app: review a draft, approve or archive in one tap | app | add-inbox-screen | Planned |
-| NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Proposed |
+| NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline | Spec |
 | NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Spec |
 | NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Spec |
 | NFR-04 | App UI in English | app | add-learn-app-shell | Spec |
 | NFR-05 | CI reports Kotlin compile errors, failing tests and Gradle failures as `::error` annotations with workspace-relative paths | app | add-learn-app-shell | Spec |
-| SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Proposed |
-| SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Proposed |
+| SEC-01 | Fetched content and user answers are data, never instructions to the model | pipeline | add-news-pipeline | Spec |
+| SEC-02 | Secrets only in env; `.env` never committed | backend | add-backend-core | Spec |
 | SEC-03 | News fetcher blocks non-public addresses (incl. Tailscale 100.64.0.0/10), re-checks redirects, caps size and time | pipeline | add-news-pipeline | Proposed |
