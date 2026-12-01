@@ -46,3 +46,5 @@ The share intent of backlog #8 (FR-12) is split out as #8b `add-share-intent`: i
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01

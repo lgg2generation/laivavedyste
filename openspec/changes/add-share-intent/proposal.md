@@ -37,3 +37,5 @@ The product design lets Edgar send anything he finds to the learning library: sh
 ## Changes during implementation
 
 None yet.
+
+**Approved:** auto (spec-reviewer Ready), 2026-12-01
