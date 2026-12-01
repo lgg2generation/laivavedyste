@@ -46,4 +46,4 @@ ignore = ["S101"]
 "alembic/**" = ["ANN"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["learn_backend", "apihelpers", "dbfixtures"]
+known-first-party = ["learn_backend", "apihelpers", "dbfixtures", "seedhelpers"]
