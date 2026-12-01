@@ -41,6 +41,6 @@ No new IDs. The anti-gaming rule itself is FR-07 (#7); this change only stores `
 
 ## Changes during implementation
 
-None yet.
+- Task 1: `design.md` §1 port rules completed from the py-fsrs source (docs build of `fsrs/scheduler.py`): the forget stability is `min(long-term, S / e^(w17·w18))`, the recall/forget formulas and the 0.001 floor are spelled out, and the step guard and UTC handling are noted. The short-term growth clamp (≥ 1 for Hard, Good and Easy only, not Again) was confirmed as written.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
