@@ -9,7 +9,10 @@ model names come only from env (`llm.settings`).
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+if TYPE_CHECKING:
+    from learn_backend.llm.settings import LlmSettings
 
 ModelRole = Literal["score", "draft"]
 MODEL_ROLES: tuple[ModelRole, ...] = ("score", "draft")
@@ -88,3 +91,16 @@ class Provider(Protocol):
         model_role: ModelRole,
         max_tokens: int,
     ) -> LlmResult: ...
+
+
+def make_provider(settings: "LlmSettings") -> Provider:
+    """The configured provider. Only `claude` exists now; a local one comes later."""
+    if settings.provider == "claude":
+        # Imported here so the stdlib parts of `llm` load without httpx.
+        from learn_backend.llm.claude import ClaudeProvider
+
+        return ClaudeProvider(
+            api_key=settings.api_key,
+            models={"score": settings.model_score, "draft": settings.model_draft},
+        )
+    raise ValueError("unknown LLM provider")

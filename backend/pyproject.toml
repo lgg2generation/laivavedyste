@@ -10,12 +10,13 @@ dependencies = [
     "psycopg[binary]~=3.2.3",
     "alembic~=1.14.0",
     "pydantic~=2.10.4",
+    # Claude provider (llm/claude.py) and TestClient.
+    "httpx~=0.27.2",
 ]
 
 [dependency-groups]
 dev = [
     "pytest~=8.3.4",
-    "httpx~=0.27.2",
     "ruff~=0.8.4",
     # CI oracle for tests/fixtures/fsrs_cases.json; exact pin (see CLAUDE.md).
     "fsrs==6.3.4",
