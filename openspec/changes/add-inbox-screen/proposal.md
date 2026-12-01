@@ -41,6 +41,26 @@ Backlog #6 `add-session-screen` (Markdown parser and `markdownItems`, `LinkTarge
 
 ## Changes during implementation
 
-None yet.
+Decisions the first implementation made without recording them (written down at review, 2026-12-01):
+
+- **Dismiss button:** the message banner's dismiss button reads `Strings.inboxDismiss` ("OK"), a string not in `design.md` §8.
+- **Load clears the message:** every `Load` (open, Refresh, Try again) clears the last action message, so the screen shows the fresh answer's state.
+- **Opening the screen** sends `Close` then `Load`, so the inbox always opens on the list, never on a reading view left open last time.
+- **Message wording** of `inboxNotConfigured`, `inboxUnauthorized`, `inboxServerError` and `inboxBadResponse` was chosen by the implementer (`design.md` §8 named them without text).
+- **One `LearnApi`:** `AppDependencies.create` builds one `LearnApi` (one Ktor client) shared by `SyncEngine` and `InboxController`.
+- **Source link:** the reading view's source button uses `ingest.url`, else the lesson's `source_url`.
+- **`safePlainText` escapes a few extra Cf ranges** by code (U+2061–U+2064, U+206A–U+206F, U+FFF9–U+FFFB, U+061C) besides `CharCategory.FORMAT`, in case Kotlin's category table lags Unicode.
+
+Review fixes (2026-12-01):
+
+- **One host parser:** `webHost(url)` in `domain/markdown` is the single parser behind `isOpenableLink` and the row's source. The row shows the host only when the URL is openable; otherwise the URL itself through `visibleTarget` (as the spec says), so user info (`https://User@EXAMPLE.com:8443` now shows the whole URL), a backslash (`https://evil.example\@google.com/`) or a non-ASCII homograph host can never show a host the link would not open.
+- **Resolved ids during a refresh:** `InboxState.resolved` holds the ids whose action changed the server (200, 409, 404) while a load was in flight; that load's answer may predate the change, so `LoadResult(Ok)` filters them out. `Load` clears the set.
+- **Duplicate ids are a bad answer:** a lesson id listed twice in `GET /inbox`, or a card id twice within one entry, makes the whole answer `BadResponse` (the lists are keyed by id).
+- **Relevance outside 0..10** is not shown (the relevance line is left out).
+- **`inboxRowLines` returns `InboxRowLines`** (title, source, relevance?, reason?, date, and `all` in order) instead of a list, so the screen no longer finds the reason by position.
+- **One hidden-character rule:** `isHiddenBmpChar` in `domain/markdown` is shared by `visibleTarget` and `safePlainText`; it is the union of both former lists (every extra code listed is Cf, so neither function's output changes).
+- **Home card composable** renamed `ui/inbox/InboxCard` → `ui/inbox/InboxHomeCard` (`InboxHomeCard.kt`), so it no longer shares a name with `domain/inbox/InboxCard`.
+- **Row semantics:** the clickable row has `role = Role.Button` and the click label `Strings.inboxReadDraft` ("Read draft"), a new string.
+- **A successful action keeps an earlier message** on purpose (commented in `InboxMachine`), so a quick second tap does not hide why the first draft came back.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
