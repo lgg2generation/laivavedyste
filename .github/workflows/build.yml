@@ -231,6 +231,10 @@ jobs:
               '! grep -rqs SECRET_MARKER /app && ! find / -xdev -name .env 2>/dev/null | grep -q .' \
               || rc=$?
           fi
+          if [ "$rc" -eq 0 ]; then
+            ../scripts/annotated.sh "The image carries the seed (FR-17)" \
+              docker run --rm learn-backend test -d /app/seed || rc=$?
+          fi
           rm -f .env
           exit "$rc"
 
