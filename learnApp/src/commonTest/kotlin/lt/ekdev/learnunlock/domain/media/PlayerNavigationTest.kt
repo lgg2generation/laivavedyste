@@ -14,7 +14,7 @@ class PlayerNavigationTest {
             "javascript:alert(1)",
             "file:///sdcard/x",
             "market://details?id=x",
-            "https://example.org/‮exe",
+            "https://example.org/\u202Eexe",
             "https:///nohost",
             "data:text/html,hi",
         )

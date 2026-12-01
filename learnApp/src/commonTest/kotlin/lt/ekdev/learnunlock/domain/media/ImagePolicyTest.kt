@@ -27,7 +27,7 @@ class ImagePolicyTest {
             "https://example.org:8443/x.png",
             "https://example/x.png",
             "https://example.org/" + "a".repeat(2049 - "https://example.org/".length),
-            "https://example.org/‮x.png",
+            "https://example.org/\u202Ex.png",
             "https://example.org/a b.png",
             "https://minipc.tail1234.ts.net./x.png",
             "https://127.1/x.png",
