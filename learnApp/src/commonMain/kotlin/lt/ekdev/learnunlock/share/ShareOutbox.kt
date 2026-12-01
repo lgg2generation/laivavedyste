@@ -139,10 +139,15 @@ class ShareOutbox(
         }
     }
 
-    /** Reads the stored counts into [counts]. */
+    /** Reads the stored counts into [counts]; a failing store leaves them as they were. Never throws but on cancellation. */
     suspend fun refreshCounts() {
-        val queue = ShareQueue.decode(store.metaValue(OUTBOX_KEY))
-        _counts.value = ShareCounts(queue.items.size, readRejected())
+        try {
+            _counts.value = ShareCounts(readQueue().items.size, readRejected())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Nothing is logged; the next refresh tries again.
+        }
     }
 
     private suspend fun send(creds: Credentials): FlushResult {

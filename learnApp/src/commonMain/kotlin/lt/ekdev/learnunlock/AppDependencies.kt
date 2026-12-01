@@ -3,6 +3,7 @@ package lt.ekdev.learnunlock
 import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -19,6 +20,7 @@ import lt.ekdev.learnunlock.media.ImageFetcher
 import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
+import lt.ekdev.learnunlock.share.ShareOutbox
 import lt.ekdev.learnunlock.sync.SyncEngine
 
 /** What [App] (and on Android the blocker) needs, built once per process by the platform entry point. */
@@ -34,6 +36,8 @@ class AppDependencies(
     val focusGate: FocusGate,
     /** Image lessons' pictures (FR-23), on their own HTTP engine. */
     val imageLoader: LessonImageLoader,
+    /** Links shared to the app, on their way to `POST /ingest` (FR-12). */
+    val shares: ShareOutbox,
 ) {
     companion object {
         /**
@@ -42,7 +46,7 @@ class AppDependencies(
          * plain fields and are called from the UI and the Android blocker on that thread.
          * [imageEngine] is a separate engine instance from [httpEngine]: image hosts never share
          * the backend client (FR-23). [dbDispatcher] runs the store's SQL; [bootClock] times emergency unlocks (FR-08); [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
-         * the first gate refresh (FR-05).
+         * the first gate refresh (FR-05), and the first send of shared links (FR-12).
          */
         fun create(
             driver: SqlDriver,
@@ -57,9 +61,10 @@ class AppDependencies(
             zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
         ): AppDependencies {
             val store = LocalStore(driver, dbDispatcher)
+            val api = LearnApi(httpEngine)
             val engine = SyncEngine(
                 store = store,
-                api = LearnApi(httpEngine),
+                api = api,
                 credentials = credentials,
                 clock = clock,
                 zone = zoneOf(),
@@ -102,7 +107,19 @@ class AppDependencies(
                 engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
             val imageLoader = DefaultLessonImageLoader(ImageFetcher(imageEngine))
-            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader)
+            // Shared links (FR-12): sent once at start and after every successful sync.
+            val shares = ShareOutbox(store, api, credentials, clock, scope)
+            shares.followSyncs(engine.status)
+            scope.launch {
+                try {
+                    shares.flush()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // A failing local store: the next sync tries again. Nothing is logged.
+                }
+            }
+            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader, shares)
         }
     }
 }

@@ -36,6 +36,13 @@ The product design lets Edgar send anything he finds to the learning library: sh
 
 ## Changes during implementation
 
-None yet.
+- `AppGraph` was already in its own file (`androidMain/.../AppGraph.kt`, moved by an earlier change), so task 4 only uses it; nothing moves.
+- `LearnApi` is now built once in `AppDependencies.create` and shared by `SyncEngine` and `ShareOutbox` (same client, token and error mapping), instead of inline in the engine's constructor.
+- The status line for refused links uses `Strings.shareRejectedCount` (as the spec delta's scenario says), not `Strings.shareRejected` (design §2 wording); `shareRejected` is the toast.
+- `FlushResult` is `FlushResult(sent, refused, stoppedBy: SaveReason?)` (`NOT_CONFIGURED`, `UNAUTHORIZED` or `OFFLINE`; null when the outbox was emptied); the design did not fix its shape. `ShareOutbox.counts` is a `StateFlow<ShareCounts(pending, rejected)>`, also refreshed when home is shown.
+- `submit` calls `onStored` even when it throws (so the share activity always closes); a failing local store gives no toast. `refreshCounts` never throws. A failing credential store counts as not set up.
+- The start-up status read by `SyncEngine.start()` can move `lastSyncAt` from null to the stored time after `followSyncs` began; that triggers one extra (harmless) flush at start.
+- The share theme `Theme.LearnUnlock.Share` (parent `android:Theme.Translucent.NoTitleBar`, no dim, no animation) is the same in `values` and `values-night`; it draws nothing.
+- `ShareActivity` also caps `EXTRA_SUBJECT` at 10 000 characters before cleaning, treats a `text/plain; charset=...` type as plain text, and finishes at once when re-created from saved state.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

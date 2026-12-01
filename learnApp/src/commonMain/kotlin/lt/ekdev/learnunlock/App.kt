@@ -19,6 +19,7 @@ import lt.ekdev.learnunlock.domain.blocker.redoButtonLabel
 import lt.ekdev.learnunlock.domain.greetingFor
 import lt.ekdev.learnunlock.domain.session.sessionButtonLabel
 import lt.ekdev.learnunlock.domain.session.sessionSummaryLines
+import lt.ekdev.learnunlock.domain.share.shareStatusLines
 import lt.ekdev.learnunlock.domain.sync.syncStatusLines
 import lt.ekdev.learnunlock.text.Strings
 import lt.ekdev.learnunlock.ui.HomeScreen
@@ -59,6 +60,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
     val hour = remember { Clock.System.now().toLocalDateTime(zone).hour }
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     val status by deps.engine.status.collectAsState()
+    val shareCounts by deps.shares.counts.collectAsState()
     val summary by deps.session.summary.collectAsState()
     val gate by deps.gate.status.collectAsState()
     var now by remember { mutableStateOf(Clock.System.now()) }
@@ -75,6 +77,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
         if (screen == Screen.HOME && !status.running) {
             deps.session.refreshSummary()
             deps.gate.refresh()
+            deps.shares.refreshCounts()
         }
     }
 
@@ -124,7 +127,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
                 sessionLines = sessionSummaryLines(summary),
                 sessionButton = sessionButtonLabel(summary),
                 onSession = { screen = Screen.SESSION },
-                syncLines = syncStatusLines(status, zone),
+                syncLines = syncStatusLines(status, zone) + shareStatusLines(shareCounts.pending, shareCounts.rejected),
                 syncing = status.running,
                 onSyncNow = { deps.engine.requestSync(pull = true) },
                 onSettings = { screen = Screen.SETTINGS },
