@@ -2,7 +2,7 @@
 
 Builds on `add-news-pipeline` (#9): its fetcher, queue, worker and inbox are assumed merged.
 
-## 1. `sources` table (Alembic `0005_news_sources`)
+## 1. `sources` table (Alembic `0007_news_sources`, on `0006`)
 
 Enum `source_kind`: `feed` (RSS 2.0 or Atom; also GitHub `releases.atom` and YouTube channel feeds), `hn` (Algolia front-page JSON), `arxiv` (arXiv Atom API).
 

@@ -8,7 +8,7 @@ Split from #9 because the whole pipeline did not fit one session (see #9's propo
 
 ## What changes
 
-- **`sources` table** (Alembic `0005`) and `backend/sources.json`, the list of sources in the repo; the worker syncs the file into the table at the start of each run (create/update by `slug`, disable rows no longer in the file — never delete, items keep their `source_id`). `ingest_items` gains `source_id` (nullable FK) and `feed_summary`.
+- **`sources` table** (Alembic `0007`, on #9's `0006`) and `backend/sources.json`, the list of sources in the repo; the worker syncs the file into the table at the start of each run (create/update by `slug`, disable rows no longer in the file — never delete, items keep their `source_id`). `ingest_items` gains `source_id` (nullable FK) and `feed_summary`.
 - **Pollers** (stdlib): RSS 2.0 and Atom parsing with `xml.etree.ElementTree` after an expat pre-pass that refuses any doctype or entity declaration in any encoding; the HN front page from the Algolia search API (JSON) filtered by keywords; arXiv's Atom API for cs.CL/cs.AI filtered by keywords; GitHub `releases.atom`; YouTube `feeds/videos.xml?channel_id=`. All fetched through #9's safe fetcher in a new feed mode (SEC-03 MODIFIED: feed content types; item mode unchanged).
 - **Queueing**: each worker run, before processing, polls every enabled source whose `poll_interval_hours` has passed; new entries become `ingest_items` with origin `source`, canonical-URL dedupe as in #9, at most 10 per source per poll, and only entries from the last 7 days on a source's first poll. Poll errors are stored on the source (`last_error`, `consecutive_failures`) and never stop the run.
 - **Feed text fallback**: when the article page yields too little text (YouTube pages, JS-only sites), the entry's feed summary is used as the article text (still a data block, SEC-01).
@@ -41,6 +41,8 @@ Backlog #9 `add-news-pipeline` (queue, safe fetcher, worker, `news` topic, inbox
 
 ## Changes during implementation
 
-None yet.
+- Rebased on #9 as merged (2026-12-01): the copied FR-13 and SEC-03 MODIFIED blocks were regenerated from `openspec/specs/pipeline/spec.md` (FR-13 now fetches the canonical URL, counts a failed lesson write and unexpected errors as transient, writes staged fetch data only with the next status; SEC-03 blocks site-local and IPv4-translated forms and puts the TLS handshake under the deadline, its address scenario has seventeen blocked rows). Only this change's additions were re-applied: the feed-summary fallback clause and scenario (FR-13; the clause also names the feed title as page-title fallback, as `design.md` §4 already said) and feed mode with its scenario (SEC-03).
+- The migration is `0007_news_sources` (`down_revision` `0006`, #9's renumbered revision) instead of `0005`, and `worker.SCHEMA_HEAD` becomes `0007`.
+- #9's fallback, staging and transaction rules apply to the fallback text: the summary-based text, title and content hash are staged like fetched ones and written only with the item's next status.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
