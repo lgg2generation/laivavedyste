@@ -245,3 +245,6 @@ jobs:
               --title "Compose error does not name TAILSCALE_IP" || true
             exit 1
           fi
+
+      - name: Provider keys (NFR-02)
+        run: ../scripts/annotated.sh "Provider keys (NFR-02)" python3 ../scripts/check_no_provider_keys.py ..
