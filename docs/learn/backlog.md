@@ -9,7 +9,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 3 | `add-fsrs-scheduling` | FSRS scheduling (stdlib port + py-fsrs oracle, shared fixture) + `POST /reviews` | 2, 4 | Done |
 | 3b | `add-daily-session` | `GET /session/today`: local day window, per-day review limit, new-lesson pick | 3 | Done |
 | 4 | `add-seed-content` | Phase 1 lessons and cards as Markdown files + seed.json, validator, import command | 2 | Done |
-| 5 | `add-app-store` | SQLDelight store, Kotlin FSRS port + shared fixture, offline queue, on-device session | 1, 3, 3b | Todo |
+| 5 | `add-app-store` | SQLDelight store, Kotlin FSRS port + shared fixture, offline queue, on-device session | 1, 3, 3b | In progress |
 | 5b | `add-app-sync` | Backend `max_reviews` + `GET /reviews`, Ktor client, settings + token storage, sync engine, status card | 5 | Todo |
 | 6 | `add-session-screen` | Session flow: Markdown lessons, recall + MCQ cards, ratings | 5b | Todo |
 | 7 | `add-daily-gate-blocker` | Blocker copied from Laivavedys, daily gate, top-ups, anti-gaming, emergency unlock | 6 | Todo |
