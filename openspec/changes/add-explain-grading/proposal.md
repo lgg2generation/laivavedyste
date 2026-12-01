@@ -50,6 +50,14 @@ FR-02 (`POST /reviews`) is used as written: late grading is an addition FR-24 st
 
 ## Changes during implementation
 
-None yet.
+- **Renumbered FR-23 → FR-24** (coordinator, 2026-12-01): #8 `add-rich-media` owns FR-23. Commits before `docs(openspec): renumber explain grading to FR-24` still say FR-23.
+- **Grade result check:** `ck_grades_done_has_result` is `CASE WHEN status = 'done' THEN score, missing_points and feedback all set ELSE all null END`. The design's `(status = 'done') = (all set)` let a `pending` grade carry a score, which "The grades schema" forbids.
+- **Extra index** `ix_grades_card_id`, so `ON DELETE CASCADE` from `cards` does not scan `grades`.
+- **Downgrade** deletes `llm_calls` rows with purpose `grade` before restoring the old purpose check (which would reject them).
+- **Invalid grade output** is recorded in `llm_calls.error` as `invalid output (<n> errors)` only, not the schema error paths: an extra property name chosen by the model could otherwise echo answer text.
+- A **non-retryable provider error** also counts the attempt (`attempts + 1`) when it fails the grade.
+- `GraderSettings` and `load_grader_settings` live in `worker/settings.py` beside the worker's settings; `grade_once` takes them for `max_tokens_per_day`.
+- `grade_loop` sleeps after `idle` or an error also on its last bounded iteration, which is what "The grader loop" counts (3 sleeps in 4 runs).
+- `tests/api/test_nfr01_api_settings.py` also checks that a fresh API process does not load `learn_backend.grading.run`.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
