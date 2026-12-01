@@ -24,7 +24,7 @@ backend/src/learn_backend/
   worker/__init__.py       run_loop(), acquire_run_lock(), wait_for_schema(), main(argv, env, deps)
   worker/__main__.py       `python -m learn_backend.worker run-once | loop` → main()
   api/ingest.py  api/inbox.py
-backend/alembic/versions/0004_news_pipeline.py
+backend/alembic/versions/0006_news_pipeline.py
 scripts/check_llm_boundary.py  scripts/tests/test_check_llm_boundary.py
 backend/tests/unit/…  tests/llm/…  tests/db/…  tests/api/…
 ```
@@ -65,7 +65,7 @@ Everything under `pipeline/` except `process.py`, and everything under `llm/` ex
   Tests run `run_once` on the rolled-back `db_session` fixture, whose session uses `join_transaction_mode="create_savepoint"`, so each `commit()` above releases a savepoint inside the test's outer transaction: observable to the test, rolled back after it. The lock test is the one exception (above).
 - **Testing**: `run_once` takes the session, a `Provider` and a `fetch` callable, so DB tests drive whole runs with `FakeProvider` and a fake `fetch` returning fixture HTML. The CLI's `main(argv, env, deps)` is tested with injected deps (exit codes). Nothing in the suite opens a socket except the fetcher's own local `http.server` tests.
 
-## 3. Schema (Alembic `0004_news_pipeline`)
+## 3. Schema (Alembic `0006_news_pipeline`)
 
 Enum `ingest_status`: `new`, `scored`, `drafted`, `skipped`, `failed`. Enum `ingest_origin`: `webhook`, `source` (`source` is used from #9b, which adds `source_id`).
 

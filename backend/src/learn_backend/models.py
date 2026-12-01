@@ -1,6 +1,6 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revisions 0001-0004; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0006; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
