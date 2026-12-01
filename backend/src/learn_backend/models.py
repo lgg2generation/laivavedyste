@@ -1,6 +1,6 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revisions 0001-0003; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0004; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    CHAR,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -215,4 +216,92 @@ class Review(Base):
     too_fast: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # False for a late review stored as history without changing the card.
     applied: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    created_at: Mapped[datetime] = _created_at()
+
+
+# News pipeline (FR-13, FR-14, NFR-01)
+
+
+class IngestStatus(enum.StrEnum):
+    new = "new"
+    scored = "scored"
+    drafted = "drafted"
+    skipped = "skipped"
+    failed = "failed"
+
+
+class IngestOrigin(enum.StrEnum):
+    webhook = "webhook"
+    source = "source"
+
+
+class IngestItem(Base):
+    """One queued article, identified by its canonical URL (FR-14)."""
+
+    __tablename__ = "ingest_items"
+    __table_args__ = (
+        CheckConstraint("relevance BETWEEN 0 AND 10", name="relevance_range"),
+        CheckConstraint("attempts >= 0", name="attempts_nonnegative"),
+        CheckConstraint(
+            "(status = 'drafted') = (lesson_id IS NOT NULL)", name="drafted_has_lesson"
+        ),
+        CheckConstraint("char_length(url) BETWEEN 1 AND 2048", name="url_length"),
+        CheckConstraint("char_length(note) <= 500", name="note_length"),
+        Index("ix_ingest_items_status_created_at", "status", "created_at"),
+        Index("ix_ingest_items_content_hash", "content_hash"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    origin: Mapped[IngestOrigin] = mapped_column(
+        _pg_enum(IngestOrigin, "ingest_origin"), nullable=False
+    )
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical_url: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    # sha256 of the normalised extracted text (design §5).
+    content_hash: Mapped[str | None] = mapped_column(CHAR(64))
+    text_chars: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[IngestStatus] = mapped_column(
+        _pg_enum(IngestStatus, "ingest_status"), nullable=False, server_default=text("'new'")
+    )
+    relevance: Mapped[int | None] = mapped_column(SmallInteger)
+    # Score reason, or why the item was skipped or failed.
+    reason: Mapped[str | None] = mapped_column(Text)
+    topic_slug: Mapped[str | None] = mapped_column(Text)
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("lessons.id", ondelete="RESTRICT")
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = _updated_at()
+
+
+class LlmCall(Base):
+    """One model call: tokens and outcome, never prompt text or the key (NFR-01)."""
+
+    __tablename__ = "llm_calls"
+    __table_args__ = (
+        CheckConstraint("purpose IN ('score', 'draft', 'repair')", name="purpose_known"),
+        CheckConstraint("outcome IN ('ok', 'invalid_output', 'error')", name="outcome_known"),
+        CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
+        CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
+        CheckConstraint("duration_ms >= 0", name="duration_nonnegative"),
+        Index("ix_llm_calls_created_at", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    item_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("ingest_items.id", ondelete="SET NULL")
+    )
+    purpose: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    outcome: Mapped[str] = mapped_column(Text, nullable=False)
+    error: Mapped[str | None] = mapped_column(Text)
+    duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = _created_at()
