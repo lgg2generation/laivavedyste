@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE rss SYSTEM "http://example.com/x.dtd">
+<rss version="2.0"><channel><title>t</title>
+<item><title>A</title><link>https://example.com/a</link></item>
+</channel></rss>
