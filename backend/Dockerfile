@@ -21,6 +21,8 @@ COPY alembic ./alembic
 COPY src ./src
 # Seed content for `python -m learn_backend.seeding import seed/phase1` (FR-17).
 COPY seed ./seed
+# News sources the worker syncs into the `sources` table (FR-20).
+COPY sources.json ./
 RUN uv sync --no-dev
 
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin learn

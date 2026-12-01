@@ -1,0 +1,4 @@
+{"sources": [
+  {"slug": "a", "kind": "feed", "url": "https://a.example.com/feed.xml"},
+  {"slug": "a", "kind": "feed", "url": "https://b.example.com/feed.xml"}
+]}

@@ -1,0 +1,5 @@
+{"sources": [
+  {"slug": "a", "kind": "feed", "url": "https://a.example.com/feed.xml"},
+  {"slug": "hn", "kind": "hn", "url": "https://hn.algolia.com/api/v1/search?tags=front_page",
+   "keywords": ["llm", "MCP"], "topic_hint": "phase-1", "poll_interval_hours": 12}
+]}

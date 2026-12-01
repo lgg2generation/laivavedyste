@@ -240,6 +240,16 @@ jobs:
               docker run --rm learn-backend test -f /app/seed/phase1/seed.json || rc=$?
           fi
           if [ "$rc" -eq 0 ]; then
+            ../scripts/annotated.sh "The image carries the sources file (FR-20)" \
+              docker run --rm learn-backend test -f /app/sources.json || rc=$?
+          fi
+          if [ "$rc" -eq 0 ]; then
+            ../scripts/annotated.sh "The worker finds a valid sources file in the image (FR-20)" \
+              docker run --rm learn-backend python -c \
+              "from learn_backend.pipeline.sources_file import load_sources as l; s, e = l(); assert s and not e, e" \
+              || rc=$?
+          fi
+          if [ "$rc" -eq 0 ]; then
             ../scripts/annotated.sh "The image resolves Europe/Vilnius (FR-01)" \
               docker run --rm learn-backend python -c \
               "import zoneinfo; zoneinfo.ZoneInfo('Europe/Vilnius')" || rc=$?

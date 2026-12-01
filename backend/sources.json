@@ -1,0 +1,22 @@
+{"sources": [
+  {"slug": "openai-news", "kind": "feed", "url": "https://openai.com/news/rss.xml"},
+  {"slug": "huggingface-blog", "kind": "feed", "url": "https://huggingface.co/blog/feed.xml"},
+  {"slug": "deepmind-blog", "kind": "feed", "url": "https://deepmind.google/blog/rss.xml"},
+  {"slug": "simon-willison", "kind": "feed", "url": "https://simonwillison.net/atom/everything/"},
+  {"slug": "hn-front", "kind": "hn",
+   "url": "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=50",
+   "keywords": ["llm", "claude", "anthropic", "openai", "gpt", "mcp", "rag", "agent",
+                "embedding", "fine-tun", "inference"]},
+  {"slug": "arxiv-cl-ai", "kind": "arxiv",
+   "url": "https://export.arxiv.org/api/query?search_query=cat:cs.CL+OR+cat:cs.AI&sortBy=submittedDate&sortOrder=descending&max_results=100",
+   "keywords": ["agent", "retrieval", "tool use", "evaluation", "prompt", "reasoning"],
+   "poll_interval_hours": 24},
+  {"slug": "mcp-spec-releases", "kind": "feed",
+   "url": "https://github.com/modelcontextprotocol/modelcontextprotocol/releases.atom",
+   "poll_interval_hours": 24},
+  {"slug": "langgraph-releases", "kind": "feed",
+   "url": "https://github.com/langchain-ai/langgraph/releases.atom", "poll_interval_hours": 24},
+  {"slug": "py-fsrs-releases", "kind": "feed",
+   "url": "https://github.com/open-spaced-repetition/py-fsrs/releases.atom",
+   "poll_interval_hours": 24}
+]}
