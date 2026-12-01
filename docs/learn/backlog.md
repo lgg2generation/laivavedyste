@@ -12,7 +12,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 5 | `add-app-store` | SQLDelight store, Kotlin FSRS port + shared fixture, offline queue, on-device session | 1, 3, 3b | Done |
 | 5b | `add-app-sync` | Backend `max_reviews` + `GET /reviews`, Ktor client, settings + token storage, sync engine, status card | 5 | Done |
 | 6 | `add-session-screen` | Session flow: Markdown lessons, recall + MCQ cards, ratings | 5b | Done |
-| 7 | `add-daily-gate-blocker` | Blocker copied from Laivavedys, daily gate, top-ups, anti-gaming, emergency unlock | 6 | In progress |
+| 7 | `add-daily-gate-blocker` | Blocker copied from Laivavedys, daily gate, top-ups, anti-gaming, emergency unlock | 6 | Done |
 | 8 | `add-rich-media` | YouTube player, image viewer, share intent → inbox draft | 6 | Todo |
 | 9 | `add-news-pipeline` | LLM provider interface (Claude), safe fetcher, ingest queue + `POST /ingest`, scoring and drafting, worker every 6 h, inbox API | 3 | Done |
 | 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | Done |

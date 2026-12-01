@@ -3,7 +3,7 @@
 ## Requirements
 
 ### Requirement: NFR-04 App UI in English
-The Learn to Unlock app SHALL show its user interface in English. Every string shown inside the Compose UI MUST come from the single `Strings` object in `commonMain`; the only exception is the Android launcher label, which lives in `androidMain/res/values/strings.xml`. The Android app MUST be installed under the package `lt.ekdev.learnunlock` with the label "Learn to Unlock".
+The Learn to Unlock app SHALL show its user interface in English. Every string shown inside the Compose UI MUST come from the single `Strings` object in `commonMain`; the only exceptions are the Android launcher label and the accessibility service's label and description (`blocker_service_label`, `blocker_service_description`, shown by Android's settings), which live in `androidMain/res/values/strings.xml`. The Android app MUST be installed under the package `lt.ekdev.learnunlock` with the label "Learn to Unlock".
 
 #### Scenario: App is labelled in English
 - **WHEN** the CI job builds the debug APK
