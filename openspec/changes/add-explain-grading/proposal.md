@@ -1,0 +1,50 @@
+# Change: add-explain-grading
+
+## Why
+
+FR-15 (explain-it-back cards) needs two halves: the phone turns speech into text, and a model grades that text against the lesson. Edgar chose Claude now (Sonnet for grading, ADR-0001), all model calls through `backend/llm` (NFR-01), no keys in the app (NFR-02), and answers treated as data (SEC-01). This change builds the backend half, so the app half (`add-explain-it-back`) only needs an HTTP client. It is split out because #8 `add-rich-media` is being built in the app right now: the backend half can be built in parallel without touching any app file, and the app half waits for #8 to land.
+
+Today the API rejects `explain_back` cards (FR-04), the seed format has no way to write them (FR-17), only the worker holds the provider key and only for the pipeline's `score` and `draft` roles (NFR-01), and `reviews.llm_grade` is an unused column.
+
+## What changes
+
+- **Cards:** the API accepts `explain_back` cards (prompt + answer = the key points; no options) through the shared `content_rules.card_errors`, so `POST`/`PATCH /cards` and the seed validator take them (FR-04). The pipeline's draft schema still offers only `recall` and `multiple_choice` (unchanged).
+- **Seed:** `### explain <key>` blocks (`Q:`, `A:` ≤ 400 characters, optional `Why:`), and one explain card added to each of the 14 Phase 1 lessons (FR-17).
+- **Grades (FR-23, new):** `grades` table keyed by the answer's client-generated review id; `POST /grades` (202, idempotent, queue capped at 20), `GET /grades/{review_id}`; a new `grader` compose service (`python -m learn_backend.worker grade-loop`, same image, no port) that grades pending grades one at a time with role `grade`, five data blocks, a strict JSON schema (`score` 0–3, `missing_points`, `feedback`), its own rolling 24 h token cap and `llm_calls` logging; `suggested_rating = score + 1`. The API process still holds no key (`design.md` §1).
+- **Late grading:** `POST /reviews` of an `explain_back` card with an answer and no grade (an answer recorded offline) queues a grade for it. A grade never changes a review's rating or the card's schedule.
+- **LLM module (NFR-01, SEC-01):** model role `grade` and `LLM_MODEL_GRADE`; each process requires only its own roles' model variables; the data-block preamble no longer says "copied from the web" (it now also carries lesson text and learner answers); `reviews.llm_grade` is dropped in favour of `grades`.
+- **Compose and checks:** `grader` service with `ANTHROPIC_API_KEY`, `LLM_MODEL_GRADE`, `GRADE_MAX_TOKENS_PER_DAY`, `GRADE_POLL_SECONDS`; `check_compose_binding.py` allows the key in `worker` and `grader` only and checks `grader`'s image, command and ports; `.env.example`; ADR-0001 amendment.
+
+## Dependencies
+
+Backlog #9 `add-news-pipeline` (Done: `llm/`, `llm_calls`, budgets, worker) and #4 `add-seed-content` (Done). No app dependency; #8 `add-rich-media` runs in parallel in `learnApp/` and shares no file with this change except possibly the Alembic chain (`design.md` §9).
+
+## Requirement IDs
+
+- FR-23 Grade an explanation against its lesson — `specs/content/spec.md` (ADDED; new ID, added to the register as *Planned*)
+- FR-04 Recall and multiple-choice cards with FSRS state — `specs/content/spec.md` (MODIFIED: `explain_back` accepted)
+- FR-17 Seed content — `specs/content/spec.md` (MODIFIED: explain blocks, one per Phase 1 lesson)
+- NFR-01 All LLM calls through `backend/llm` — `specs/backend/spec.md` (MODIFIED: role `grade`, grader holds the key)
+- SEC-01 Fetched content and user answers are data — `specs/pipeline/spec.md` (MODIFIED: grading blocks, neutral preamble, a grade cannot set a rating)
+
+FR-02 (`POST /reviews`) is used as written: late grading is an addition FR-23 states, and the review's stored fields and schedule do not change. NFR-02, NFR-03 and SEC-02 hold unchanged (the new routes are behind the token; the key stays in env, now in two services that publish no port).
+
+## Test seams
+
+- **HTTP** (`tests/api/`, `TestClient`): `POST /grades`, `GET /grades/{review_id}`, `POST /reviews` (late grading), `POST`/`PATCH`/`DELETE /cards`.
+- **Grader** (`tests/db/`): `grading.grade_once(session, provider, settings, now) -> GradeRunResult` with `FakeProvider` (scripted replies, recorded calls and blocks); `llm_calls` rows; `caplog`.
+- **Pure** (`tests/unit/`, stdlib): `grading.suggested_rating`, `grading.prompts` (schema passes `check_schema`; block builder), `grade_loop(grade_once, sleep, poll_s, iterations)`, `load_grader_settings`, `load_llm_settings`, `ClaudeProvider` over `httpx.MockTransport`, `render_data_blocks` preamble, seed `load_seed` on fixtures, `content_rules.card_errors`.
+- **Scripts:** `scripts/check_compose_binding.py` on the real compose config and JSON fixtures (`Backend tests` job).
+- **Not tested automatically:** the real Claude call (Edgar checks one grade by hand after deploy: `docker compose up -d grader`, answer an explain card, `GET /grades/<id>`).
+
+## Out of scope
+
+- The app: speech-to-text, the explain card screen, the grade client (`add-explain-it-back`).
+- Showing late grades anywhere; changing a schedule from a grade; regrading on demand.
+- Pipeline drafts with explain cards (the draft schema keeps `recall` / `multiple_choice`); a repair call for an invalid grade.
+- A local model provider (later, behind the same interface).
+- `code` and `image_occlusion` cards.
+
+## Changes during implementation
+
+None yet.
