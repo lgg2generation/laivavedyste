@@ -19,6 +19,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal, NoReturn
 
 from sqlalchemy import Connection, Select, case, func, select
@@ -54,6 +55,7 @@ from learn_backend.pipeline import prompts
 from learn_backend.pipeline.extract import MIN_TEXT_CHARS, html_to_text
 from learn_backend.pipeline.fetch import Fetched, FetchError
 from learn_backend.pipeline.lock import acquire_run_lock, release_run_lock
+from learn_backend.pipeline.sources import FeedFetch, poll_due_sources, sync_sources
 
 log = logging.getLogger("learn_backend.pipeline")
 
@@ -497,6 +499,8 @@ def run_once(
     settings: PipelineSettings,
     now: datetime,
     lock_connection: Connection | None = None,
+    feed_fetch: FeedFetch | None = None,
+    sources_path: Path | str | None = None,
 ) -> RunReport:
     """Process up to `settings.max_items_per_run` queued items. See the module docstring.
 
@@ -504,12 +508,17 @@ def run_once(
     run lock on it and reports `locked` without touching any item if another
     connection holds it; the lock is released when the run ends, also when it raises.
 
+    Before the item loop, under the lock (FR-20): with `sources_path`, the sources
+    file is synced into `sources`; with `feed_fetch`, every due source is polled and
+    its new entries queued. Neither step can stop the run.
+
     Raises ProviderFatal (bad or missing key): the run stops and the item being
     processed is left as it was.
     """
     if lock_connection is not None and not acquire_run_lock(lock_connection):
         return RunReport(status="locked")
     try:
+        _prepare(session, now, feed_fetch=feed_fetch, sources_path=sources_path)
         return _Run(session, provider, fetch, settings, now).run()
     finally:
         if lock_connection is not None:
@@ -518,6 +527,27 @@ def run_once(
             except SQLAlchemyError as exc:
                 # Never mask the run's own error; closing the connection frees the lock.
                 log.warning("releasing the run lock failed (%s)", type(exc).__name__)
+
+
+def _prepare(
+    session: Session,
+    now: datetime,
+    *,
+    feed_fetch: FeedFetch | None,
+    sources_path: Path | str | None,
+) -> None:
+    """Sync and poll the news sources; any failure is logged and the run goes on."""
+    steps: list[tuple[str, Callable[[], object]]] = []
+    if sources_path is not None:
+        steps.append(("sync sources", lambda: sync_sources(session, sources_path)))
+    if feed_fetch is not None:
+        steps.append(("poll sources", lambda: poll_due_sources(session, feed_fetch, now)))
+    for name, step in steps:
+        try:
+            step()
+        except Exception as exc:
+            session.rollback()
+            log.error("%s failed (%s); the run goes on", name, type(exc).__name__)
 
 
 def previous_draft_text(draft: dict[str, Any]) -> str:

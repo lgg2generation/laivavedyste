@@ -6,7 +6,10 @@ pages from memory and `FakeProvider` (learn_backend.llm.fake) answers from a scr
 
 import itertools
 from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from pathlib import Path
 from typing import Any
+from xml.sax.saxutils import escape
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -151,3 +154,47 @@ def run(
 
 def provider(*replies: Script) -> FakeProvider:
     return FakeProvider(list(replies))
+
+
+# News sources (FR-20)
+
+FEED_FIXTURES = Path(__file__).resolve().parent / "unit" / "fixtures" / "feeds"
+
+
+def rss_feed(entries: list[tuple[str, str, datetime | None]], summary: str = "") -> bytes:
+    """An RSS 2.0 body; each entry is (link, title, published)."""
+    items = "".join(
+        f"<item><title>{escape(title)}</title><link>{escape(link)}</link>"
+        + (f"<pubDate>{format_datetime(published)}</pubDate>" if published else "")
+        + (f"<description>{escape(summary)}</description>" if summary else "")
+        + "</item>"
+        for link, title, published in entries
+    )
+    return f'<?xml version="1.0"?><rss version="2.0"><channel>{items}</channel></rss>'.encode()
+
+
+def feed(body: bytes, content_type: str = "application/rss+xml") -> Fetched:
+    return Fetched(
+        final_url="https://feeds.example/", status=200, content_type=content_type, body=body
+    )
+
+
+class FakeFeedFetch:
+    """Serves feeds per URL in feed mode; records (url, mode) for every call."""
+
+    def __init__(self, feeds: dict[str, Fetched | FetchError] | None = None) -> None:
+        self.feeds = feeds or {}
+        self.calls: list[tuple[str, str]] = []
+
+    @property
+    def urls(self) -> list[str]:
+        return [url for url, _ in self.calls]
+
+    def __call__(self, url: str, *, mode: str) -> Fetched:
+        self.calls.append((url, mode))
+        answer = self.feeds.get(url)
+        if answer is None:
+            raise AssertionError(f"FakeFeedFetch has no feed for {url}")
+        if isinstance(answer, FetchError):
+            raise answer
+        return answer

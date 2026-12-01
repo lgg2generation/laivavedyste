@@ -3,7 +3,8 @@
 Same package and image as the API, separate compose service and process. Only
 the worker holds the provider key (NFR-02). `loop` waits until the database
 schema is at this code's head (the `api` container runs the migrations), runs
-once at start, then every `PIPELINE_INTERVAL_HOURS`.
+once at start, then every `PIPELINE_INTERVAL_HOURS`. Each run syncs
+`sources.json`, polls the due news sources (FR-20), then processes queued items.
 
 Exit codes: 0 run finished, 1 bad configuration, bad provider key or schema not
 at head, 2 usage, 3 another run holds the lock.
@@ -117,6 +118,7 @@ def _real_runner(settings: WorkerSettings) -> Callable[[], _Report]:
     from learn_backend.llm import make_provider
     from learn_backend.pipeline.fetch import fetch
     from learn_backend.pipeline.process import run_once
+    from learn_backend.pipeline.sources_file import DEFAULT_PATH as SOURCES_PATH
 
     engine = make_engine(settings.database_url)
     provider = make_provider(settings.llm)
@@ -135,6 +137,9 @@ def _real_runner(settings: WorkerSettings) -> Callable[[], _Report]:
                 settings=settings.pipeline,
                 now=datetime.now(UTC),
                 lock_connection=lock,
+                # News sources (FR-20): sync the file, then poll in feed mode.
+                feed_fetch=fetch,
+                sources_path=SOURCES_PATH,
             )
         log.info(
             "run %s: items=%d drafted=%d skipped=%d failed=%d retried=%d tokens=%d",
