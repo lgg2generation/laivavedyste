@@ -7,7 +7,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 1 | `add-learn-app-shell` | New `learnApp` KMP module, English home screen, CI job that builds its APK and reports errors as annotations | — | Done |
 | 2 | `add-backend-core` | FastAPI + Postgres + Alembic in Docker; topics, lessons, cards, reviews; CRUD; bearer token; CI job | — | Done |
 | 3 | `add-fsrs-scheduling` | FSRS scheduling (stdlib port + py-fsrs oracle, shared fixture) + `POST /reviews` | 2, 4 | Done |
-| 3b | `add-daily-session` | `GET /session/today`: local day window, per-day review limit, new-lesson pick | 3 | Todo |
+| 3b | `add-daily-session` | `GET /session/today`: local day window, per-day review limit, new-lesson pick | 3 | In progress |
 | 4 | `add-seed-content` | Phase 1 lessons and cards as Markdown files + seed.json, validator, import command | 2 | Done |
 | 5 | `add-app-sync` | SQLDelight store, Ktor client, Kotlin FSRS port, offline queue | 1, 3, 3b | Todo |
 | 6 | `add-session-screen` | Session flow: Markdown lessons, recall + MCQ cards, ratings | 5 | Todo |
