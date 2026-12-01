@@ -111,12 +111,14 @@ new ──(lesson exists with this source_url)───────────�
 new ──fetch──▶ (permanent fetch error) ─────────────────▶ failed   reason = error
 new ──fetch──▶ (same content_hash as an earlier item) ───▶ skipped  "duplicate of <id>"
 new ──score──▶ reply fails its schema ───────────────────▶ failed   "score invalid: …" (no repair)
-new ──score──▶ relevance < 6 ───────────────────────────▶ skipped  reason = model's reason
-new ──score──▶ relevance ≥ 6 ──▶ scored ──draft──▶ valid ▶ drafted  (lesson + cards, inbox)
+new ──score──▶ relevance < 6, origin source ────────────▶ skipped  reason = model's reason
+new ──score──▶ relevance ≥ 6, or origin webhook ──▶ scored ──draft──▶ valid ▶ drafted  (lesson + cards, inbox)
                                        └─▶ invalid after 1 repair ▶ failed "draft invalid: …"
 transient error (timeout, 5xx, provider retries exhausted): status unchanged,
   attempts += 1, last_error set; at 3 attempts → failed
 ```
+
+**Hand-sent items skip the threshold** (orchestrator's decision, 2026-12-01): an item with origin `webhook` was shared deliberately, so it is drafted whatever its score; it is still fetched, deduped (already-a-lesson, content hash), scored (relevance and reason stored, shown in the inbox) and its draft must pass §7. Only origin `source` items (#9b) are dropped below 6. In this change every real item is a webhook item; tests insert `source` items directly to cover the threshold.
 
 `scored` items (budget ran out between score and draft) are picked up by the next run, which re-fetches and drafts without re-scoring. Items are taken oldest first, `scored` before `new`.
 

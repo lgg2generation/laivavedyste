@@ -1,6 +1,6 @@
 ## ADDED Requirements
 
-### Requirement: FR-19 News sources: poll feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items
+### Requirement: FR-20 News sources: poll feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items
 The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` for RSS 2.0/Atom including GitHub `releases.atom` and YouTube channel feeds, `hn`, `arxiv`) and the worker SHALL sync that file into the `sources` table at the start of every run, creating or updating rows by `slug` and disabling rows no longer in the file without deleting them. In every run, before processing items, the worker SHALL poll each enabled source whose `poll_interval_hours` (default 6) has passed since `last_polled_at`, through the safe fetcher (SEC-03), and queue its new entries as `ingest_items` with origin `source`, the source's id, the entry title and feed summary: only entries matching one of the source's keywords when it has keywords (required for `hn` and `arxiv`), only entries from the last 7 days on a source's first poll, at most 10 per source per poll, newest first, and never a second row for a canonical URL already queued. XML containing a `<!DOCTYPE` or `<!ENTITY` declaration MUST be rejected unparsed. A failing source SHALL record `last_error` and increment `consecutive_failures` without stopping the run. When an item's page yields under 200 characters of text and its feed summary has at least 200, the summary SHALL be used as the article text, still as a data block (SEC-01).
 
 #### Scenario: RSS and Atom entries are parsed
@@ -43,7 +43,7 @@ The backend SHALL keep its news sources in `backend/sources.json` (kinds `feed` 
 - **WHEN** a source item's page extracts to 50 characters and its `feed_summary` has 400 characters, and the FakeProvider scores it 3
 - **THEN** the score call's `article_text` data block holds the feed summary, and the item is `skipped` with `relevance` 3
 
-### Requirement: FR-20 Weekly digest of skipped items in the inbox
+### Requirement: FR-21 Weekly digest of skipped items in the inbox
 On the first worker run of each ISO week (in `Europe/Vilnius`), the worker SHALL create one `inbox` `text` lesson in topic `news`, titled `Skipped in <YYYY-Www>` for the previous ISO week, whose body lists that week's `skipped` items other than duplicates and "already a lesson", ordered by relevance descending, each as a Markdown link with its score and reason, with Markdown control characters in titles and reasons escaped, at most 100 entries, without cards and without any model call. It MUST NOT create a second digest for the same week, and SHALL create none for a week without such items.
 
 #### Scenario: Monday's run writes last week's digest

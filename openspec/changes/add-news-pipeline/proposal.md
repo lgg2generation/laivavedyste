@@ -13,7 +13,7 @@ The whole pipeline does not fit one session, so it is split (see "Split" below).
 - **Safe fetcher** (SEC-03, new ID): stdlib `http.client`, http(s) on ports 80/443 only, DNS resolved once and every address checked (`is_global`, not multicast — this blocks loopback, RFC 1918, link-local incl. 169.254.169.254, Tailscale's 100.64.0.0/10, ULA, IPv4-mapped forms), the connection made to the checked address (no second lookup), every redirect re-checked, 5 MiB / 20 s caps, HTML/plain text only. A stdlib HTML → text extractor (no new dependency).
 - **Queue** (Alembic `0004`): `ingest_items` (url, canonical url (unique), title, content hash, status `new`/`scored`/`drafted`/`skipped`/`failed`, relevance 0–10, reason, topic, lesson, attempts) and `llm_calls`.
 - **`POST /ingest`** (FR-14): `{url, note?}` queues an item; idempotent on the canonical URL (tracking parameters, fragment, host case, default port, trailing slash ignored). `GET /ingest/items[?status=]` and `GET /ingest/items/{id}` show where an item is. The API never fetches anything.
-- **Processing** (FR-13): a run takes up to `PIPELINE_MAX_ITEMS_PER_RUN` items: skip if the canonical URL is already a lesson's `source_url`; fetch → extract → content-hash dedupe → score (0–10, reason, topic from the existing topic slugs) → keep ≥ 6 → draft a ~3-minute text lesson and 3–5 cards → check the draft with the API's rules plus the seed's quality rules (word count, `## Key points`, recall answers ≤ 60 chars, MCQ shape, https links, dated volatile facts) → one repair attempt → create the lesson (`inbox`, `source_url` = canonical URL) and its cards in one transaction. Budget caps per run (items, tokens).
+- **Processing** (FR-13): a run takes up to `PIPELINE_MAX_ITEMS_PER_RUN` items: skip if the canonical URL is already a lesson's `source_url`; fetch → extract → content-hash dedupe → score (0–10, reason, topic from the existing topic slugs) → keep ≥ 6 (items sent by hand through `POST /ingest` skip this threshold, orchestrator's decision; their score is still recorded) → draft a ~3-minute text lesson and 3–5 cards → check the draft with the API's rules plus the seed's quality rules (word count, `## Key points`, recall answers ≤ 60 chars, MCQ shape, https links, dated volatile facts) → one repair attempt → create the lesson (`inbox`, `source_url` = canonical URL) and its cards in one transaction. Budget caps per run (items, tokens).
 - **Worker** `python -m learn_backend.worker run-once | loop`: same package and image, new compose service `worker` with no published ports; `loop` runs every `PIPELINE_INTERVAL_HOURS` (default 6) under a Postgres advisory lock. Only the worker gets `ANTHROPIC_API_KEY`; the `api` service never sees it.
 - **Inbox API** (FR-11): `GET /inbox` (inbox lessons with their cards and the item's relevance and reason), `POST /inbox/{lesson_id}/approve` (→ `active`, moved to the end of its topic), `POST /inbox/{lesson_id}/archive` (→ `archived`); one request each, so the app screen (#9c) can do it in one tap.
 - **Checks**: `scripts/check_llm_boundary.py` (no provider host, SDK import, key variable or hard-coded Claude model id in `backend/src` outside `learn_backend/llm/`) in the `Backend tests` job; `check_compose_binding.py` also requires `worker` to publish nothing and `ANTHROPIC_API_KEY` to appear only in `worker`.
@@ -26,18 +26,18 @@ The whole pipeline does not fit one session, so it is split (see "Split" below).
 | 9b | `add-news-sources` | `sources` table and file, feed/HN/arXiv/GitHub/YouTube pollers feeding the queue, weekly digest of skipped items | 9 |
 | 9c | `add-inbox-screen` | App inbox screen (one tap approve/archive) on the #9 API | 6, 9 |
 
-FR-13's register text loses "poll sources" (now FR-19 in #9b); the 6-hour schedule stays in FR-13 because the worker built here runs on it.
+FR-13's register text loses "poll sources" (now FR-20 in #9b); the 6-hour schedule stays in FR-13 because the worker built here runs on it.
 
 ## Requirement IDs
 
-- FR-11 Inbox: new content waits for approval; approve/archive — `specs/content/spec.md` (ADDED; the backend half — the screen is FR-21, #9c)
+- FR-11 Inbox: new content waits for approval; approve/archive — `specs/content/spec.md` (ADDED; the backend half — the screen is FR-22, #9c)
 - FR-13 News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards — `specs/pipeline/spec.md` (ADDED; new capability `pipeline`)
 - FR-14 `POST /ingest` webhook adds an item to the pipeline — `specs/pipeline/spec.md` (ADDED)
 - SEC-01 Fetched content and user answers are data, never instructions to the model — `specs/pipeline/spec.md` (ADDED; fetched text, titles and notes here; #10 extends it to spoken answers)
 - SEC-03 News fetcher blocks non-public addresses, re-checks redirects, caps size and time — `specs/pipeline/spec.md` (ADDED; **new ID**, added to the register as Planned)
 - NFR-01 All LLM calls go through one provider interface in `backend/llm` — `specs/backend/spec.md` (ADDED)
 
-New IDs added to the register as Planned: SEC-03 (this change), FR-19 and FR-20 (#9b), FR-21 (#9c).
+New IDs added to the register as Planned: SEC-03 (this change), FR-20 and FR-21 (#9b), FR-22 (#9c).
 
 ## Test seams
 
@@ -50,8 +50,8 @@ New IDs added to the register as Planned: SEC-03 (this change), FR-19 and FR-20 
 
 ## Out of scope
 
-- Polling sources, the `sources` table, feed parsing, the weekly digest of skipped items (#9b, FR-19, FR-20).
-- The app's inbox screen (#9c, FR-21) and the share sheet (#8, FR-12).
+- Polling sources, the `sources` table, feed parsing, the weekly digest of skipped items (#9b, FR-20, FR-21).
+- The app's inbox screen (#9c, FR-22) and the share sheet (#8, FR-12).
 - Embedding-based dedupe with pgvector (deferred; `design.md` §5), a local Ollama provider (the interface allows it; no code), Sonnet grading (#10).
 - Rich lesson types from the pipeline: every draft is a `text` lesson; YouTube/image lessons from the news come with #8/#9b.
 - Forcing a skipped item through ("keep anyway"), editing a draft in the inbox (Edgar can `PATCH` lessons and cards already), sources/item deletion, re-scoring, pagination beyond a fixed limit.

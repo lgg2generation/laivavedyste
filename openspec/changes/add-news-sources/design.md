@@ -57,6 +57,6 @@ Volume estimate: ~20–40 new items per day after keyword filters, inside #9's d
 
 In `run_once`, when extraction yields under 200 characters (or the content type is unsupported) and the item has a `feed_summary` of ≥ 200 characters, the summary becomes the `article_text` data block and the content hash is computed from it. The title data block comes from the feed when the page has none. Everything stays inside data blocks (SEC-01).
 
-## 5. Weekly digest (FR-20)
+## 5. Weekly digest (FR-21)
 
 On a run whose `now` falls in an ISO week (Europe/Vilnius, the same zone as Edgar's phone) with no digest lesson yet for the previous week, write one `text` lesson in topic `news` (created as in #9 if missing): title `Skipped in 2026-W49`, body a Markdown list of the previous ISO week's `skipped` items ordered by relevance desc then `processed_at` (`- [title](url) — 5/10: reason`, duplicates and "already a lesson" left out), at most 100 entries, status `inbox`, no cards, `seed_key` null. It is identified by a new nullable unique column `lessons.digest_week` (e.g. `2026-W49`) so a second run that week writes nothing. No week with skipped items → no lesson. The body is our own text built from stored fields; titles and reasons are Markdown-escaped (`[`, `]`, `(`, `)`, `*`, `_`, backticks) so a feed title cannot inject links.

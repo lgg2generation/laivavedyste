@@ -12,12 +12,12 @@ Split from #9 because the whole pipeline did not fit one session (see #9's propo
 - **Pollers** (stdlib): RSS 2.0 and Atom parsing with `xml.etree.ElementTree` after refusing any `<!DOCTYPE` (no entity expansion); the HN front page from the Algolia search API (JSON) filtered by keywords; arXiv's Atom API for cs.CL/cs.AI filtered by keywords; GitHub `releases.atom`; YouTube `feeds/videos.xml?channel_id=`. All fetched through #9's safe fetcher (SEC-03; feeds also accept XML/JSON content types).
 - **Queueing**: each worker run, before processing, polls every enabled source whose `poll_interval_hours` has passed; new entries become `ingest_items` with origin `source`, canonical-URL dedupe as in #9, at most 10 per source per poll, and only entries from the last 7 days on a source's first poll. Poll errors are stored on the source (`last_error`, `consecutive_failures`) and never stop the run.
 - **Feed text fallback**: when the article page yields too little text (YouTube pages, JS-only sites), the entry's feed summary is used as the article text (still a data block, SEC-01).
-- **Weekly digest** (FR-20): on the first run of each ISO week, an `inbox` text lesson in topic `news` titled `Skipped in <ISO week>` lists the previous week's skipped items (title, link, score, reason). No model call, no cards; Edgar archives it after reading. A nullable unique `lessons.digest_week` column keeps it to one per week.
+- **Weekly digest** (FR-21): on the first run of each ISO week, an `inbox` text lesson in topic `news` titled `Skipped in <ISO week>` lists the previous week's skipped items (title, link, score, reason). No model call, no cards; Edgar archives it after reading. A nullable unique `lessons.digest_week` column keeps it to one per week.
 
 ## Requirement IDs
 
-- FR-19 News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels on the worker's schedule and queue new items — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
-- FR-20 Weekly digest of skipped items in the inbox — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
+- FR-20 News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels on the worker's schedule and queue new items — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
+- FR-21 Weekly digest of skipped items in the inbox — `specs/pipeline/spec.md` (ADDED; new ID, Planned)
 
 ## Dependencies
 
