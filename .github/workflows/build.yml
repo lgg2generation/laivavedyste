@@ -235,6 +235,11 @@ jobs:
             ../scripts/annotated.sh "The image carries the seed (FR-17)" \
               docker run --rm learn-backend test -f /app/seed/phase1/seed.json || rc=$?
           fi
+          if [ "$rc" -eq 0 ]; then
+            ../scripts/annotated.sh "The image resolves Europe/Vilnius (FR-01)" \
+              docker run --rm learn-backend python -c \
+              "import zoneinfo; zoneinfo.ZoneInfo('Europe/Vilnius')" || rc=$?
+          fi
           rm -f .env
           exit "$rc"
 
