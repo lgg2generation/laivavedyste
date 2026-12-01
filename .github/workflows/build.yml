@@ -36,6 +36,64 @@ jobs:
           path: composeApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+  learn-android:
+    name: Learn app APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No hard-coded UI text (NFR-04)
+        run: |
+          ui=learnApp/src/commonMain/kotlin/lt/ekdev/learnunlock/ui/
+          if matches=$(grep -rEn 'Text\(\s*(text\s*=\s*)?"' "$ui"); then
+            echo "$matches" | while IFS=: read -r file line _; do
+              echo "::error file=$file,line=$line::Text() with a string literal; put the string in ui/Strings.kt (NFR-04)"
+            done
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests and debug APK
+        run: |
+          set -o pipefail
+          ./gradlew :learnApp:testDebugUnitTest :learnApp:assembleDebug 2>&1 | tee build.log || {
+            python3 -I scripts/gradle_annotations.py build.log
+            exit 1
+          }
+
+      - name: Check package and label (NFR-04)
+        run: |
+          set -euo pipefail
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)
+          apk=$(ls learnApp/build/outputs/apk/debug/*.apk | head -n 1)
+          badging=$("${tools}aapt2" dump badging "$apk")
+          pkg=$(printf '%s\n' "$badging" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          label=$(printf '%s\n' "$badging" | sed -n "s/^application-label:'\(.*\)'$/\1/p")
+          echo "aapt2: ${tools}aapt2  package: $pkg  label: $label"
+          status=0
+          if [ "$pkg" != "lt.ekdev.learnunlock" ]; then
+            echo "::error title=Wrong package::expected lt.ekdev.learnunlock, got '$pkg'"; status=1
+          fi
+          if [ "$label" != "Learn to Unlock" ]; then
+            echo "::error title=Wrong label::expected 'Learn to Unlock', got '$label'"; status=1
+          fi
+          exit $status
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: learn-unlock-debug-apk
+          path: learnApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
   ios:
     name: iOS app
     runs-on: macos-15
