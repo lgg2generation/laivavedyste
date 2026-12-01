@@ -32,6 +32,10 @@ class StringsTest {
         assertEquals("Speech needs on-device recognition. Type your answer.", Strings.explainTypeOnly)
         assertEquals("Rate myself", Strings.explainRateMyself)
         assertEquals("Score 2 of 3 - Suggested: Good", Strings.explainScoreLine(2, Strings.rateGood))
+    fun nfr04_shareStringsAreEnglish() {
+        assertEquals("Sent - it will be drafted into your inbox", Strings.shareSent)
+        assertEquals("No web link found in what was shared", Strings.shareNoLink)
+        assertEquals("Shared links waiting to send:", Strings.sharePending)
     }
 
     @Test
@@ -149,6 +153,31 @@ class StringsTest {
             Strings.redoTitle,
             Strings.practiceNothingLeft,
             Strings.redoNothingLeft,
+            Strings.inboxTitle,
+            Strings.inboxRefresh,
+            Strings.inboxTryAgain,
+            Strings.inboxApprove,
+            Strings.inboxArchive,
+            Strings.inboxBack,
+            Strings.inboxOpen,
+            Strings.inboxDigest,
+            Strings.inboxAddedByHand,
+            Strings.inboxRelevance,
+            Strings.inboxCards,
+            Strings.inboxCorrectOption,
+            Strings.inboxNoDrafts,
+            Strings.inboxEmpty,
+            Strings.inboxWaitingOne,
+            Strings.inboxWaitingMany,
+            Strings.inboxNotConfigured,
+            Strings.inboxUnauthorized,
+            Strings.inboxOffline,
+            Strings.inboxActionOffline,
+            Strings.inboxServerError,
+            Strings.inboxBadResponse,
+            Strings.inboxAlreadyHandled,
+            Strings.inboxDismiss,
+            Strings.inboxReadDraft,
             Strings.videoWatchedPercent,
             Strings.videoWatchedDone,
             Strings.videoMarkWatched,
@@ -187,6 +216,17 @@ class StringsTest {
             Strings.explainGradeUnavailable,
             Strings.explainTypeOnly,
             Strings.explainYourAnswer,
+            Strings.shareSent,
+            Strings.shareAlreadyQueued,
+            Strings.shareSavedOffline,
+            Strings.shareSavedNoSettings,
+            Strings.shareSavedUnauthorized,
+            Strings.shareRejected,
+            Strings.shareNoLink,
+            Strings.shareQueueFull,
+            Strings.sharePending,
+            Strings.shareRejectedCount,
+            Strings.shareDailyLimit,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

@@ -28,6 +28,7 @@ import lt.ekdev.learnunlock.data.local.StoredCard
 import lt.ekdev.learnunlock.data.local.StoredLesson
 import lt.ekdev.learnunlock.data.local.StoredReview
 import lt.ekdev.learnunlock.data.local.StoredTopic
+import lt.ekdev.learnunlock.domain.inbox.InboxEntry
 import lt.ekdev.learnunlock.domain.settings.Credentials
 
 /**
@@ -139,6 +140,52 @@ class LearnApi(engine: HttpClientEngine) {
     suspend fun getGrade(creds: Credentials, reviewId: String): ApiOutcome<GradeDto> = call(
         send = { client.get("${creds.url}/grades/$reviewId") { auth(creds) } },
         read = { r -> r.body<GradeDto>() },
+    )
+
+    /** `GET /inbox` (FR-22): drafts in the server's order; one unreadable entry makes it [ApiOutcome.BadResponse]. */
+    suspend fun inbox(creds: Credentials): ApiOutcome<List<InboxEntry>> = call(
+        send = { client.get("${creds.url}/inbox") { auth(creds) } },
+        read = { r -> r.body<List<InboxEntryDto>>().toInboxEntries() },
+    )
+
+    /** `POST /inbox/{id}/approve`, no body (FR-22). A non-UUID [id] is [ApiOutcome.BadResponse] without a request. */
+    suspend fun approveInbox(creds: Credentials, id: String): ApiOutcome<Unit> = inboxAction(creds, id, "approve")
+
+    /** `POST /inbox/{id}/archive`, no body (FR-22). A non-UUID [id] is [ApiOutcome.BadResponse] without a request. */
+    suspend fun archiveInbox(creds: Credentials, id: String): ApiOutcome<Unit> = inboxAction(creds, id, "archive")
+
+    private suspend fun inboxAction(creds: Credentials, id: String, verb: String): ApiOutcome<Unit> {
+        if (!isCanonicalUuid(id)) return ApiOutcome.BadResponse
+        // The answer's lesson is not read: the sync that follows pulls it.
+        return call(
+            send = { client.post("${creds.url}/inbox/$id/$verb") { auth(creds) } },
+            read = { },
+        )
+    }
+
+    /**
+     * `POST /ingest` (FR-12, FR-14): queue a shared link for the news pipeline. The body holds
+     * only `url` and, when not null, `note`. Ok's value is the backend's `created` (false: it
+     * already had that link), or null for a 2xx whose body the app cannot read (the backend
+     * took the request, so the outbox must not keep resending it).
+     */
+    suspend fun postIngest(creds: Credentials, url: String, note: String?): ApiOutcome<Boolean?> = call(
+        send = {
+            client.post("${creds.url}/ingest") {
+                auth(creds)
+                contentType(ContentType.Application.Json)
+                setBody(IngestCreateDto(url = url, note = note))
+            }
+        },
+        read = { r ->
+            try {
+                r.body<IngestResultDto>().created
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        },
     )
 
     private fun HttpRequestBuilder.auth(creds: Credentials) {

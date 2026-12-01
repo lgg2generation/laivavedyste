@@ -117,6 +117,31 @@ object Strings {
     const val practiceNothingLeft = "Nothing left to practise today."
     const val redoNothingLeft = "Every card of today's session has a real answer."
 
+    const val inboxTitle = "Inbox"
+    const val inboxRefresh = "Refresh"
+    const val inboxTryAgain = "Try again"
+    const val inboxApprove = "Approve"
+    const val inboxArchive = "Archive"
+    const val inboxBack = "Back to the inbox"
+    const val inboxOpen = "Open inbox"
+    const val inboxDigest = "Weekly digest of skipped items"
+    const val inboxAddedByHand = "Added by hand"
+    const val inboxRelevance = "Relevance:"
+    const val inboxCards = "Cards in this draft:"
+    const val inboxCorrectOption = "(answer)"
+    const val inboxNoDrafts = "Nothing waiting for review."
+    const val inboxEmpty = "Inbox: nothing waiting"
+    const val inboxWaitingOne = "Inbox: 1 draft waiting"
+    const val inboxWaitingMany = "Inbox: %d drafts waiting"
+    const val inboxNotConfigured = "Not set up. Open Settings to enter the backend address and token."
+    const val inboxUnauthorized = "The device token was not accepted. Check Settings."
+    const val inboxOffline = "The backend could not be reached. The inbox needs a connection."
+    const val inboxActionOffline = "Could not reach the backend. The draft is back in the list."
+    const val inboxServerError = "The server had an error. Try again later."
+    const val inboxBadResponse = "The backend sent an answer the app cannot read."
+    const val inboxAlreadyHandled = "That draft was already handled."
+    const val inboxDismiss = "OK"
+    const val inboxReadDraft = "Read draft"
     const val videoWatchedPercent = "Watched of the clip (80% needed):"
     const val videoWatchedDone = "Watched. The cards are next."
     const val videoMarkWatched = "I've watched it - start the cards"
@@ -160,6 +185,17 @@ object Strings {
     const val explainGradeUnavailable = "Couldn't grade this now. Rate yourself."
     const val explainTypeOnly = "Speech needs on-device recognition. Type your answer."
     const val explainYourAnswer = "Your explanation"
+    const val shareSent = "Sent - it will be drafted into your inbox"
+    const val shareAlreadyQueued = "Already sent earlier"
+    const val shareSavedOffline = "Saved - will send on the next sync"
+    const val shareSavedNoSettings = "Saved - set up the backend in Settings to send it"
+    const val shareSavedUnauthorized = "Saved - the backend did not accept the token"
+    const val shareRejected = "The backend refused this link"
+    const val shareNoLink = "No web link found in what was shared"
+    const val shareQueueFull = "Too many links waiting - sync first"
+    const val sharePending = "Shared links waiting to send:"
+    const val shareRejectedCount = "Shared links refused:"
+    const val shareDailyLimit = "30 links shared today - try again tomorrow"
 
     val all: List<String> = listOf(
         appTitle,
@@ -265,6 +301,31 @@ object Strings {
         redoTitle,
         practiceNothingLeft,
         redoNothingLeft,
+        inboxTitle,
+        inboxRefresh,
+        inboxTryAgain,
+        inboxApprove,
+        inboxArchive,
+        inboxBack,
+        inboxOpen,
+        inboxDigest,
+        inboxAddedByHand,
+        inboxRelevance,
+        inboxCards,
+        inboxCorrectOption,
+        inboxNoDrafts,
+        inboxEmpty,
+        inboxWaitingOne,
+        inboxWaitingMany,
+        inboxNotConfigured,
+        inboxUnauthorized,
+        inboxOffline,
+        inboxActionOffline,
+        inboxServerError,
+        inboxBadResponse,
+        inboxAlreadyHandled,
+        inboxDismiss,
+        inboxReadDraft,
         videoWatchedPercent,
         videoWatchedDone,
         videoMarkWatched,
@@ -303,5 +364,16 @@ object Strings {
         explainGradeUnavailable,
         explainTypeOnly,
         explainYourAnswer,
+        shareSent,
+        shareAlreadyQueued,
+        shareSavedOffline,
+        shareSavedNoSettings,
+        shareSavedUnauthorized,
+        shareRejected,
+        shareNoLink,
+        shareQueueFull,
+        sharePending,
+        shareRejectedCount,
+        shareDailyLimit,
     )
 }
