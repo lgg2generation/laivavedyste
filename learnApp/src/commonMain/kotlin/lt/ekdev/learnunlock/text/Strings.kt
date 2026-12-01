@@ -14,6 +14,11 @@ object Strings {
     const val todaySessionTitle = "Today's session"
     const val todaySessionPlaceholder = "Your lessons and review cards will appear here."
 
+    const val settingsUrlInvalid =
+        "Use https://, or http:// only to a Tailscale name ending in .ts.net. No path or query."
+    const val settingsTokenInvalid = "The token is 20 to 512 letters, digits, - or _."
+    const val settingsTokenMissing = "Enter the device token."
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -21,5 +26,8 @@ object Strings {
         greetingEvening,
         todaySessionTitle,
         todaySessionPlaceholder,
+        settingsUrlInvalid,
+        settingsTokenInvalid,
+        settingsTokenMissing,
     )
 }

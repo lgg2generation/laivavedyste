@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FR-19: cleartext HTTP only to Tailscale MagicDNS names (*.ts.net), whose traffic
+  WireGuard already encrypts (ADR-0001, amendment "app transport over the tailnet").
+  Everything else must use HTTPS. Checked in CI by scripts/check_network_config.py.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">ts.net</domain>
+    </domain-config>
+</network-security-config>

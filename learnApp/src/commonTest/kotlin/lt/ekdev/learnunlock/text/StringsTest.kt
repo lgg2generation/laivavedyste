@@ -30,6 +30,9 @@ class StringsTest {
             Strings.greetingEvening,
             Strings.todaySessionTitle,
             Strings.todaySessionPlaceholder,
+            Strings.settingsUrlInvalid,
+            Strings.settingsTokenInvalid,
+            Strings.settingsTokenMissing,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }
