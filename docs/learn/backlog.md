@@ -15,7 +15,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 7 | `add-daily-gate-blocker` | Blocker copied from Laivavedys, daily gate, top-ups, anti-gaming, emergency unlock | 6 | Todo |
 | 8 | `add-rich-media` | YouTube player, image viewer, share intent → inbox draft | 6 | Todo |
 | 9 | `add-news-pipeline` | LLM provider interface (Claude), safe fetcher, ingest queue + `POST /ingest`, scoring and drafting, worker every 6 h, inbox API | 3 | Done |
-| 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | In progress |
+| 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | Done |
 | 9c | `add-inbox-screen` | App inbox screen on the #9 API: read a draft, approve or archive in one tap | 6, 9 | Todo |
 | 10 | `add-explain-it-back` | Speech-to-text, LLM grading endpoint, card type | 6, 9 | Todo |
 | — | later | Stats and streaks, iOS blocker (Screen Time API), web admin | | Parked |
