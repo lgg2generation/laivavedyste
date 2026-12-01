@@ -24,8 +24,8 @@ Every model call in the backend SHALL go through the `learn_backend.llm` provide
 - **THEN** both raise `InvalidOutput` carrying the response's token usage and a non-empty error list
 
 #### Scenario: Every call is logged
-- **WHEN** a pipeline run makes a score call that succeeds with usage 600/40 and a draft call that returns invalid output with usage 900/1500
-- **THEN** `llm_calls` holds two rows for the item: (`score`, `ok`, 600, 40) and (`draft`, `invalid_output`, 900, 1500), each with `provider`, the configured `model` and a `duration_ms` ≥ 0, and no row's `error` and no captured log line contains the API key
+- **WHEN** a pipeline run makes a score call that succeeds with usage 600/40, a draft call that returns invalid output with usage 900/1500 and a repair call that succeeds with usage 1000/1200
+- **THEN** `llm_calls` holds three rows for the item: (`score`, `ok`, 600, 40), (`draft`, `invalid_output`, 900, 1500) and (`repair`, `ok`, 1000, 1200), each with `provider`, the configured `model` and a `duration_ms` ≥ 0, and no row's `error` and no captured log line contains the API key
 
 #### Scenario: Worker settings need the key and model names
 - **WHEN** `load_worker_settings` is called with `ANTHROPIC_API_KEY` absent or empty, with `LLM_MODEL_SCORE` absent, with `LLM_MODEL_DRAFT` absent, or with `LLM_PROVIDER` set to `openai`; and `create_app` (the API) is called with none of the `LLM_*` and `ANTHROPIC_*` variables set

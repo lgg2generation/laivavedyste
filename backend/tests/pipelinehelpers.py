@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from learn_backend.llm import Usage
+from learn_backend.llm import Provider, Usage
 from learn_backend.llm.fake import FakeProvider, FakeReply, Script
 from learn_backend.models import IngestItem, IngestOrigin, Topic, TopicKind
 from learn_backend.pipeline.fetch import Fetched, FetchError
@@ -133,6 +133,14 @@ def add_item(
     session.add(item)
     session.commit()
     return item
+
+
+def run_once_with(
+    session: Session, provider: Provider, fetch: FakeFetch, **settings: int
+) -> RunReport:
+    return run_once(
+        session, provider=provider, fetch=fetch, settings=PipelineSettings(**settings), now=NOW
+    )
 
 
 def run(

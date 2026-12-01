@@ -62,6 +62,6 @@ New IDs added to the register as Planned: SEC-03 (this change), FR-20 and FR-21 
 
 ## Changes during implementation
 
-None yet.
+- NFR-01 "Every call is logged": an invalid draft always gets its one repair call (FR-13), so the scenario now has three calls and three rows (score, draft, repair) instead of two.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
