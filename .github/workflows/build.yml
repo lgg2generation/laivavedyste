@@ -183,8 +183,12 @@ jobs:
           cache-dependency-glob: backend/pyproject.toml
 
       - name: Script tests
-        working-directory: scripts
-        run: ./annotated.sh "Script tests" python3 -m unittest discover -s tests -v
+        # Only the backend's stdlib-unittest checks; the learn-android job runs all of
+        # scripts/tests with pytest.
+        working-directory: scripts/tests
+        run: >-
+          ../annotated.sh "Script tests" python3 -m unittest -v
+          test_junit_annotations test_check_compose_binding test_check_no_provider_keys
 
       - name: uv sync
         run: ../scripts/annotated.sh "uv sync" uv sync
