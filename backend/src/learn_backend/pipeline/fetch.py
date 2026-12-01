@@ -17,7 +17,7 @@ scripts/check_llm_boundary.py). Model output is never passed to it.
 import http.client
 import io
 import ipaddress
-import select
+import selectors
 import socket
 import ssl
 import time
@@ -211,22 +211,27 @@ def _tls_handshake(sock: socket.socket, host: str, deadline: _Deadline) -> ssl.S
     cannot hold the worker)."""
     context = ssl.create_default_context()
     tls = context.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
+    # A selector, not select.select: no FD_SETSIZE limit on the descriptor number.
+    selector = selectors.DefaultSelector()
     try:
         tls.setblocking(False)
+        selector.register(tls, selectors.EVENT_READ)
         while True:
             try:
                 tls.do_handshake()
                 break
             except ssl.SSLWantReadError:
-                ready = select.select([tls], [], [], deadline.remaining())[0]
+                selector.modify(tls, selectors.EVENT_READ)
             except ssl.SSLWantWriteError:
-                ready = select.select([], [tls], [], deadline.remaining())[1]
-            if not ready:
+                selector.modify(tls, selectors.EVENT_WRITE)
+            if not selector.select(deadline.remaining()):
                 raise FetchError("timeout", transient=True)
         tls.settimeout(deadline.remaining())
     except BaseException:
         tls.close()
         raise
+    finally:
+        selector.close()
     return tls
 
 

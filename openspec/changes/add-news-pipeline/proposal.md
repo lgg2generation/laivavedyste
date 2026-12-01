@@ -81,5 +81,8 @@ New IDs added to the register as Planned: SEC-03 (this change), FR-20 and FR-21 
   - A failing `release_run_lock` is logged and cannot mask the run's own error.
   - Migration `0004` adds `ix_ingest_items_lesson_id`; deleting a drafted lesson answers 409.
   - Test helpers merged into `tests/drafthelpers.py` (stdlib) and `tests/llmhelpers.py`.
+- After the security re-check (2026-12-01):
+  - `ProviderError`, `InvalidOutput` and `LlmResult` carry `unconfirmed_attempts` (attempts that ended in a transport error or timeout, retries included); the run records the token estimate once per such attempt, whatever the final outcome (e.g. two timeouts then a final 529 count twice the estimate against both budgets).
+  - The per-item backstop drops the staged fetch data before counting the attempt; the TLS handshake waits with a `selectors` selector instead of `select.select`.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

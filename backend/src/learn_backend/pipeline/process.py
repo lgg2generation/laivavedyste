@@ -193,6 +193,7 @@ class _Run:
                 # Only the type is logged: the message could hold fetched text.
                 self.session.rollback()
                 log.error("item %s: unexpected %s", item.id, type(exc).__name__)
+                self.staged = None
                 try:
                     self._transient(item, f"internal error: {type(exc).__name__}")
                 except _ItemDone:
@@ -299,7 +300,15 @@ class _Run:
         model = self.provider.model_for(role)
         started = time.monotonic()
 
-        def record(usage: Usage, outcome: str, error: str | None) -> None:
+        def record(usage: Usage, outcome: str, error: str | None, unconfirmed: int = 0) -> None:
+            # Attempts that ended in a transport error or timeout may have reached the
+            # model: count a conservative estimate for each against both budgets.
+            if unconfirmed > 0:
+                guess = _estimate(system, blocks, max_tokens)
+                usage = Usage(
+                    usage.input_tokens + guess.input_tokens * unconfirmed,
+                    usage.output_tokens + guess.output_tokens * unconfirmed,
+                )
             self.report.tokens += usage.total
             record_call(
                 self.session,
@@ -323,22 +332,23 @@ class _Run:
                 max_tokens=max_tokens,
             )
         except InvalidOutput as exc:
-            record(exc.usage, "invalid_output", "; ".join(exc.errors[:3]))
+            record(exc.usage, "invalid_output", "; ".join(exc.errors[:3]), exc.unconfirmed_attempts)
             raise
         except ProviderFatal:
             record(Usage(0, 0), "error", "ProviderFatal")
             raise
         except ProviderError as exc:
-            # No HTTP status: the request may have reached the model before the
-            # connection broke or timed out, so count a conservative estimate
-            # against both budgets rather than nothing.
-            usage = Usage(0, 0) if exc.status is not None else _estimate(system, blocks, max_tokens)
-            record(usage, "error", f"ProviderError {exc.status or 'network'}")
+            record(
+                Usage(0, 0),
+                "error",
+                f"ProviderError {exc.status or 'network'}",
+                exc.unconfirmed_attempts,
+            )
             message = f"provider error {exc.status or 'network'}"
             if exc.retryable:
                 self._transient(item, message)
             self._finish(item, IngestStatus.failed, message)
-        record(result.usage, "ok", None)
+        record(result.usage, "ok", None, result.unconfirmed_attempts)
         return result
 
     def _check_budget(self) -> None:

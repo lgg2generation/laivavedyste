@@ -49,6 +49,8 @@ class LlmResult:
     data: dict[str, Any]
     usage: Usage
     model: str
+    # Earlier attempts of this call that ended in a transport error or timeout.
+    unconfirmed_attempts: int = 0
 
 
 class ProviderError(Exception):
@@ -58,10 +60,23 @@ class ProviderError(Exception):
     key or prompt text.
     """
 
-    def __init__(self, message: str, *, retryable: bool, status: int | None = None) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        retryable: bool,
+        status: int | None = None,
+        unconfirmed_attempts: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
         self.status = status
+        # Attempts that ended in a transport error or timeout: the model may have
+        # used tokens for them without telling us. Defaults to 1 when the final
+        # attempt itself had no HTTP status.
+        if unconfirmed_attempts is None:
+            unconfirmed_attempts = 1 if status is None else 0
+        self.unconfirmed_attempts = unconfirmed_attempts
 
 
 class ProviderFatal(Exception):
@@ -71,10 +86,11 @@ class ProviderFatal(Exception):
 class InvalidOutput(Exception):
     """The reply was not a tool call matching the schema. Carries the tokens it used."""
 
-    def __init__(self, errors: Sequence[str], usage: Usage) -> None:
+    def __init__(self, errors: Sequence[str], usage: Usage, unconfirmed_attempts: int = 0) -> None:
         super().__init__("; ".join(errors[:3]) or "invalid output")
         self.errors = list(errors)
         self.usage = usage
+        self.unconfirmed_attempts = unconfirmed_attempts
 
 
 class Provider(Protocol):

@@ -115,21 +115,23 @@ class ClaudeProvider:
             "tool_choice": {"type": "tool", "name": TOOL_NAME},
             "temperature": 0,
         }
-        response = self._post(body)
+        response, unconfirmed = self._post(body)
         try:
             reply = response.json()
         except ValueError:
-            raise InvalidOutput(["reply is not JSON"], Usage(0, 0)) from None
+            raise InvalidOutput(["reply is not JSON"], Usage(0, 0), unconfirmed) from None
         if not isinstance(reply, Mapping):
-            raise InvalidOutput(["reply is not a JSON object"], Usage(0, 0))
+            raise InvalidOutput(["reply is not a JSON object"], Usage(0, 0), unconfirmed)
         usage = _usage(reply)
         tool_input = self._tool_input(reply)
         if tool_input is None:
-            raise InvalidOutput([f"reply has no {TOOL_NAME} tool call"], usage)
+            raise InvalidOutput([f"reply has no {TOOL_NAME} tool call"], usage, unconfirmed)
         errors = validate(tool_input, schema)
         if errors:
-            raise InvalidOutput(errors, usage)
-        return LlmResult(data=tool_input, usage=usage, model=model)
+            raise InvalidOutput(errors, usage, unconfirmed)
+        return LlmResult(
+            data=tool_input, usage=usage, model=model, unconfirmed_attempts=unconfirmed
+        )
 
     @staticmethod
     def _tool_input(reply: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -146,7 +148,8 @@ class ClaudeProvider:
                 return block["input"]
         return None
 
-    def _post(self, body: Mapping[str, Any]) -> httpx.Response:
+    def _post(self, body: Mapping[str, Any]) -> tuple[httpx.Response, int]:
+        """The response and how many earlier attempts ended without one."""
         headers = {
             "x-api-key": self._api_key,
             "anthropic-version": API_VERSION,
@@ -154,25 +157,31 @@ class ClaudeProvider:
         }
         content = json.dumps(body).encode("utf-8")
         attempt = 0
+        unconfirmed = 0
         while True:
             status: int | None = None
             wait: float | None = None
             try:
                 response = self._client.post(API_URL, headers=headers, content=content)
             except httpx.TransportError as exc:
+                unconfirmed += 1
                 failure = f"provider connection error ({type(exc).__name__})"
             else:
                 status = response.status_code
                 if status < 400:
-                    return response
+                    return response, unconfirmed
                 if status in FATAL_STATUSES:
                     raise ProviderFatal(f"provider rejected the API key (http {status})")
                 failure = f"provider error http {status}"
                 if status not in RETRY_STATUSES:
-                    raise ProviderError(failure, retryable=False, status=status)
+                    raise ProviderError(
+                        failure, retryable=False, status=status, unconfirmed_attempts=unconfirmed
+                    )
                 wait = _retry_after(response)
             if attempt >= len(BACKOFF_S):
-                raise ProviderError(failure, retryable=True, status=status)
+                raise ProviderError(
+                    failure, retryable=True, status=status, unconfirmed_attempts=unconfirmed
+                )
             if wait is None:
                 base = BACKOFF_S[attempt]
                 wait = base * self._jitter(1 - JITTER, 1 + JITTER)

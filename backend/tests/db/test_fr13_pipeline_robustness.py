@@ -297,3 +297,31 @@ def test_fr13_worker_run_once_exits_1_on_a_bad_key(db_session: Session) -> None:
         assert (item.status, item.attempts) == (IngestStatus.new, 0)
     assert _count(db_session, Lesson) == 0
     assert _count(db_session, IngestItem) == 2
+
+
+def test_nfr01_each_timed_out_attempt_counts_an_estimate(db_session: Session) -> None:
+    """Two timeouts, then a final 529: twice the estimate, against both caps."""
+    item = add_item(db_session, "https://example.com/1", created_at=_at(9))
+    run(db_session, provider(_network_error()))  # one unconfirmed attempt: the baseline
+    [one] = db_session.scalars(select(LlmCall).where(LlmCall.item_id == item.id))
+    single = one.input_tokens + one.output_tokens
+    later = add_item(db_session, "https://example.com/2", created_at=_at(10))
+    twice = ProviderError("overloaded", retryable=True, status=529, unconfirmed_attempts=2)
+
+    report = run(db_session, provider(twice), max_tokens_per_run=2 * single)
+
+    rows = list(db_session.scalars(select(LlmCall).where(LlmCall.item_id == item.id)))
+    assert len(rows) == 2
+    [second] = [row for row in rows if row.id != one.id]
+    assert (second.input_tokens, second.output_tokens) == (
+        2 * one.input_tokens,
+        2 * one.output_tokens,
+    )
+    assert report.tokens == 2 * single
+    assert report.status == "budget"
+    db_session.refresh(later)
+    assert (later.status, later.attempts) == (IngestStatus.new, 0)
+
+    blocked = provider(score(), valid_draft())
+    run(db_session, blocked, max_tokens_per_day=3 * single)
+    assert blocked.calls == []

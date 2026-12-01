@@ -218,3 +218,24 @@ def test_nfr01_make_provider_builds_the_claude_provider() -> None:
     assert isinstance(provider, ClaudeProvider)
     assert provider.model_for("score") == "score-model"
     assert provider.model_for("draft") == "draft-model"
+
+
+def test_nfr01_timed_out_attempts_are_counted() -> None:
+    timeout = httpx.ReadTimeout("no reply")
+    recorder = Recorder([timeout, timeout, httpx.Response(529), httpx.Response(529)])
+
+    with pytest.raises(ProviderError) as raised:
+        call(recorder.provider())
+
+    assert len(recorder.requests) == 4
+    assert (raised.value.status, raised.value.unconfirmed_attempts) == (529, 2)
+
+
+def test_nfr01_a_success_after_a_timeout_reports_it() -> None:
+    recorder = Recorder([httpx.ConnectTimeout("slow"), tool_reply(VALID_INPUT)])
+
+    assert call(recorder.provider()).unconfirmed_attempts == 1
+
+
+def test_nfr01_a_plain_success_has_no_unconfirmed_attempts() -> None:
+    assert call(Recorder([tool_reply(VALID_INPUT)]).provider()).unconfirmed_attempts == 0
