@@ -195,3 +195,73 @@ def test_fr17_missing_directory() -> None:
 
     assert seed_set is None
     assert len(errors) == 1 and errors[0].line == 0
+
+
+def _edited(tmp_path: Path, old: str, new: str, name: str = "01-tokens.md") -> Path:
+    folder = tmp_path / "edited"
+    shutil.copytree(FIXTURES / "valid", folder)
+    path = folder / name
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new, 1))
+    return folder
+
+
+def test_fr17_a_file_that_is_not_utf8_is_an_error(tmp_path: Path) -> None:
+    folder = tmp_path / "latin1"
+    shutil.copytree(FIXTURES / "valid", folder)
+    (folder / "02-context.md").write_bytes(
+        "---\nkey: context\ntitle: Konteksto langas ė\n".encode("utf-16")
+    )
+
+    errors = _errors(folder)
+    assert [str(e) for e in errors] == [f"{folder}/02-context.md:0: not valid UTF-8"]
+
+
+def test_fr17_a_manifest_that_is_not_utf8_is_an_error(tmp_path: Path) -> None:
+    folder = tmp_path / "latin1"
+    shutil.copytree(FIXTURES / "valid", folder)
+    (folder / "seed.json").write_bytes(b'{"set": "fixture\xe9"}')
+
+    errors = _errors(folder)
+    assert [str(e) for e in errors] == [f"{folder}/seed.json:0: not valid UTF-8"]
+
+
+def test_fr17_a_long_explanation_is_reported_on_its_why_line(tmp_path: Path) -> None:
+    folder = _edited(
+        tmp_path,
+        "Why: Greedy decoding.",
+        "Why: " + "x" * (content_rules.MAX_CARD_TEXT + 1),
+    )
+
+    errors = _errors(folder)
+    assert len(errors) == 1
+    assert (errors[0].line, "explanation" in errors[0].message) == (22, True)
+
+
+@pytest.mark.parametrize(
+    ("source", "text"),
+    [("ftp://example.com/docs", "source_url"), ("http://example.com/docs", "https://")],
+)
+def test_fr17_a_bad_source_is_reported_once(tmp_path: Path, source: str, text: str) -> None:
+    folder = _edited(tmp_path, "source: https://example.com/docs", f"source: {source}")
+
+    errors = _errors(folder)
+    assert len(errors) == 1, [str(e) for e in errors]
+    assert (errors[0].line, text in errors[0].message) == (5, True)
+
+
+def test_fr17_reference_links_and_bare_urls_must_be_https(tmp_path: Path) -> None:
+    folder = _edited(
+        tmp_path,
+        "See the [tokenizer](https://example.com/tokenizer).\n",
+        "See the [tokenizer][ref], https://example.com/ok and http://example.com/bare.\n"
+        "Run `curl http://localhost:8000/health` locally.\n\n"
+        "[ref]: http://example.com/ref\n",
+    )
+
+    errors = _errors(folder)
+    assert sorted((e.line, e.message) for e in errors) == [
+        (11, "link 'http://example.com/bare' must be https://"),
+        (14, "link 'http://example.com/ref' must be https://"),
+    ]

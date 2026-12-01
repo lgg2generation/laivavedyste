@@ -9,7 +9,7 @@ with its file and line; the format is described in the add-seed-content design.
 import json
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,9 @@ OPTION_RE = re.compile(r"^- \[([ x])\] (.*)$")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 LINK_RE = re.compile(r"\]\(\s*<?([^)\s>]+)")
 AUTOLINK_RE = re.compile(r"<([a-zA-Z][a-zA-Z0-9+.-]*://[^>\s]+)>")
+REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)")
+BARE_URL_RE = re.compile(r"(?<![<(\w])([a-zA-Z][a-zA-Z0-9+.-]*://[^\s)>\]]*[^\s)>\].,;:!?])")
+INLINE_CODE_RE = re.compile(r"(`+)(?:(?!\1).)+?\1")
 
 TOPIC_KINDS = ("phase", "tag")
 MAX_SLUG = 80
@@ -170,6 +173,14 @@ def load_seed(path: str | os.PathLike[str]) -> tuple[SeedSet | None, list[SeedEr
     return SeedSet(name=set_name, topics=topics, lessons=lessons, path=directory), []
 
 
+def _read_utf8(file: Path, out: _Lines) -> str | None:
+    try:
+        return file.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        out.add(0, "not valid UTF-8")
+        return None
+
+
 # Manifest
 
 
@@ -181,7 +192,10 @@ def _load_manifest(
         out.add(0, "missing seed.json (the set manifest)")
         errors.extend(out.errors)
         return None
-    text = file.read_text(encoding="utf-8")
+    text = _read_utf8(file, out)
+    if text is None:
+        errors.extend(out.errors)
+        return None
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
@@ -265,7 +279,11 @@ def _parse_lesson(
     errors: list[SeedError],
 ) -> SeedLesson | None:
     out = _Lines(rel)
-    lines = file.read_text(encoding="utf-8").splitlines()
+    text = _read_utf8(file, out)
+    if text is None:
+        errors.extend(out.errors)
+        return None
+    lines = text.splitlines()
 
     meta, meta_lines, body_start = _front_matter(lines, out)
     if meta is None:
@@ -310,7 +328,8 @@ def _parse_lesson(
         "video_start_s": meta_lines.get("start", 1),
         "video_end_s": meta_lines.get("end", 1),
     }
-    for name, message in lesson_errors(fields):
+    api_errors = lesson_errors(fields)
+    for name, message in api_errors:
         out.add(field_lines.get(name, 1), f"{name} {message}")
     if len(body) > MAX_BODY_MD:
         out.add(body_line, f"body_md must be at most {MAX_BODY_MD} characters")
@@ -321,7 +340,8 @@ def _parse_lesson(
 
     # Seed rules.
     source = meta.get("source")
-    if source is not None and not source.startswith("https://"):
+    source_rejected = any(name == "source_url" for name, _ in api_errors)
+    if source is not None and not source_rejected and not source.startswith("https://"):
         out.add(meta_lines["source"], "source must be an https:// URL")
     for line_no, url in _body_links(body_lines, body_start):
         if not url.startswith("https://"):
@@ -392,25 +412,8 @@ def _front_matter(
     return None, {}, 0
 
 
-def _split_body(lines: list[str], start: int) -> tuple[list[str], int | None]:
-    """Body lines up to the first `<!-- cards -->` outside a code fence, and its line number."""
-    fence: str | None = None
-    for index in range(start, len(lines)):
-        line = lines[index]
-        match = FENCE_RE.match(line)
-        if match:
-            marker = match.group(1)
-            if fence is None:
-                fence = marker
-            elif marker[0] == fence[0] and len(marker) >= len(fence):
-                fence = None
-            continue
-        if fence is None and line.strip() == CARDS_MARKER:
-            return lines[start:index], index + 1
-    return lines[start:], None
-
-
-def _outside_fences(lines: Iterable[str]) -> Iterable[tuple[int, str]]:
+def code_flags(lines: Iterable[str]) -> Iterator[tuple[int, str, bool]]:
+    """Yield `(index, line, in_code)`; fence marker lines count as code."""
     fence: str | None = None
     for index, line in enumerate(lines):
         match = FENCE_RE.match(line)
@@ -420,8 +423,33 @@ def _outside_fences(lines: Iterable[str]) -> Iterable[tuple[int, str]]:
                 fence = marker
             elif marker[0] == fence[0] and len(marker) >= len(fence):
                 fence = None
+            yield index, line, True
             continue
-        if fence is None:
+        yield index, line, fence is not None
+
+
+def body_segments(body: str) -> list[tuple[bool, str]]:
+    """Split a body into alternating `(is_code, text)` runs; fenced blocks keep their fences."""
+    segments: list[tuple[bool, list[str]]] = []
+    for _, line, in_code in code_flags(body.splitlines()):
+        if segments and segments[-1][0] == in_code:
+            segments[-1][1].append(line)
+        else:
+            segments.append((in_code, [line]))
+    return [(is_code, "\n".join(lines)) for is_code, lines in segments]
+
+
+def _split_body(lines: list[str], start: int) -> tuple[list[str], int | None]:
+    """Body lines up to the first `<!-- cards -->` outside a code fence, and its line number."""
+    for index, line, in_code in code_flags(lines[start:]):
+        if not in_code and line.strip() == CARDS_MARKER:
+            return lines[start : start + index], start + index + 1
+    return lines[start:], None
+
+
+def _outside_fences(lines: Iterable[str]) -> Iterator[tuple[int, str]]:
+    for index, line, in_code in code_flags(lines):
+        if not in_code:
             yield index, line
 
 
@@ -430,11 +458,17 @@ def prose_word_count(body: str) -> int:
     return sum(len(line.split()) for _, line in _outside_fences(body.splitlines()))
 
 
-def _body_links(body_lines: list[str], start: int) -> Iterable[tuple[int, str]]:
+def _body_links(body_lines: list[str], start: int) -> Iterator[tuple[int, str]]:
+    """Inline, autolink and reference-style link targets and bare URLs, outside code."""
     for index, line in _outside_fences(body_lines):
-        for pattern in (LINK_RE, AUTOLINK_RE):
-            for match in pattern.finditer(line):
-                yield start + index + 1, match.group(1)
+        text = INLINE_CODE_RE.sub("", line)
+        seen: set[str] = set()
+        for pattern in (LINK_RE, AUTOLINK_RE, REFERENCE_LINK_RE, BARE_URL_RE):
+            for match in pattern.finditer(text):
+                url = match.group(1)
+                if url not in seen:
+                    seen.add(url)
+                    yield start + index + 1, url
 
 
 # Cards
@@ -512,7 +546,8 @@ def _card(draft: _CardDraft, set_name: str, lesson_key: str, out: _Lines) -> See
     before = len(out.errors)
     card_type = CARD_KINDS[draft.kind]
     prompt, prompt_line = draft.values.get("prompt", ("", draft.line))
-    explanation = draft.values.get("explanation", (None, draft.line))[0] or None
+    explanation_value, explanation_line = draft.values.get("explanation", (None, draft.line))
+    explanation = explanation_value or None
     options: list[str] | None = None
     answer_line = draft.line
     skip_answer_rule = False
@@ -551,7 +586,7 @@ def _card(draft: _CardDraft, set_name: str, lesson_key: str, out: _Lines) -> See
         "answer": answer_line,
         "options": options_line,
         "type": draft.line,
-        "explanation": draft.line,
+        "explanation": explanation_line,
     }
     fields = {"type": card_type, "prompt": prompt, "answer": answer, "options": options}
     api_option_errors = False

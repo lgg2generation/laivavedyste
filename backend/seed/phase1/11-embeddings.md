@@ -57,7 +57,7 @@ CREATE TABLE chunks (
 CREATE INDEX ON chunks USING hnsw (embedding vector_cosine_ops);
 
 -- <=> is cosine distance (1 - cosine similarity); smaller is closer
-SELECT id, body FROM chunks ORDER BY embedding <=> $1 LIMIT 5;
+SELECT id, body FROM chunks ORDER BY embedding <=> :query_embedding LIMIT 5;
 ```
 
 ## What embeddings are bad at

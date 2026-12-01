@@ -46,6 +46,8 @@ No new IDs.
 
 ## Changes during implementation
 
-None yet.
+- **Importer warning (code review, 2026-12-01):** `ImportReport` gained `warnings`. The import lists lessons in a seeded topic that have no `seed_key` (for example a lesson created by hand before the first import, at the migration's default position 0), because they sort among the seeded lessons by `position`. They are reported, not changed.
+- **Volatile-fact check widened (code review):** the patterns now accept a space or a hyphen (`Claude Sonnet 4.5` as well as `claude-sonnet-4-5`), and also cover `sonnet|opus|haiku|fable|mythos <digit>`, standalone `o<digit>`, `embedding-<digit>`, `/MTok` and `per million tokens`. Whole fenced code blocks are scanned too. The "Volatile facts are dated" scenario in `specs/content/spec.md` and `design.md` are updated to match.
+- **Validator details (code review):** a file that is not UTF-8 is reported as `<path>:0: not valid UTF-8`. Reference-style links and bare URLs must also be `https://` (inline code is ignored). An explanation that is too long is reported on its `Why:` line. A `source` already rejected by the API's URL rule gets no second https error.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -37,7 +37,7 @@ def _next_position(session: Session, topic_id: uuid.UUID) -> int:
     highest = session.scalar(
         select(func.coalesce(func.max(Lesson.position), -1)).where(Lesson.topic_id == topic_id)
     )
-    return int(highest if highest is not None else -1) + 1
+    return int(highest) + 1
 
 
 def _saved(session: Session, lesson: Lesson) -> LessonOut:

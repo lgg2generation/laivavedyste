@@ -8,7 +8,7 @@ files are reported, not deleted.
 """
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -24,6 +24,8 @@ from learn_backend.models import (
 )
 from learn_backend.seeding.format import SeedCard, SeedLesson, SeedSet, SeedTopic
 
+Outcome = Literal["created", "updated", "unchanged"]
+
 
 @dataclass
 class Counts:
@@ -31,7 +33,7 @@ class Counts:
     updated: int = 0
     unchanged: int = 0
 
-    def add(self, outcome: str) -> None:
+    def add(self, outcome: Outcome) -> None:
         setattr(self, outcome, getattr(self, outcome) + 1)
 
 
@@ -41,6 +43,7 @@ class ImportReport:
     lessons: Counts = field(default_factory=Counts)
     cards: Counts = field(default_factory=Counts)
     not_in_seed: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
 
     def lines(self) -> list[str]:
@@ -53,6 +56,7 @@ class ImportReport:
             )
         ]
         out += [f"not in seed: {key}" for key in self.not_in_seed]
+        out += [f"warning: {message}" for message in self.warnings]
         out += [f"error: {message}" for message in self.errors]
         return out
 
@@ -157,6 +161,21 @@ def _not_in_seed(session: Session, seed_set: SeedSet) -> list[str]:
     return sorted(missing)
 
 
+def _unseeded_lessons(session: Session, topics: list[Topic]) -> list[str]:
+    """Lessons in a seeded topic without a seed key sort among the seeded ones by position."""
+    slugs = {topic.id: topic.slug for topic in topics}
+    lessons = session.scalars(
+        select(Lesson)
+        .where(Lesson.topic_id.in_(slugs), Lesson.seed_key.is_(None))
+        .order_by(Lesson.position, Lesson.created_at, Lesson.id)
+    )
+    return [
+        f"lesson {lesson.id} ({lesson.title!r}) in topic {slugs[lesson.topic_id]} has no seed "
+        f"key; it sorts at position {lesson.position} among the seeded lessons"
+        for lesson in lessons
+    ]
+
+
 def _run(session: Session, seed_set: SeedSet) -> ImportReport:
     report = ImportReport()
     topics = {seed.slug: _topic(session, seed, report) for seed in seed_set.topics}
@@ -172,6 +191,7 @@ def _run(session: Session, seed_set: SeedSet) -> ImportReport:
             _card(session, card, lesson, report)
     session.flush()
     report.not_in_seed = _not_in_seed(session, seed_set)
+    report.warnings = _unseeded_lessons(session, list(topics.values()))
     return report
 
 

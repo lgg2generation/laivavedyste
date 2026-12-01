@@ -207,8 +207,11 @@ def test_fr03_update_checks_the_merged_state(client: TestClient, topic_id: str) 
 
 
 def test_fr03_move_a_lesson_to_another_topic(client: TestClient, topic_id: str) -> None:
+    _create(client, _text_body(topic_id))
     lesson = _create(client, _text_body(topic_id))
+    assert lesson["position"] == 1
     other = _topic(client, "phase-2")
+    _create(client, _text_body(other))
 
     moved = client.patch(f"/lessons/{lesson['id']}", json={"topic_id": other})
     assert moved.status_code == 200

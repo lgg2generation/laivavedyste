@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -11,11 +12,12 @@ from learn_backend.models import (
     CardState,
     Lesson,
     LessonStatus,
+    LessonType,
     Review,
     Topic,
     TopicKind,
 )
-from learn_backend.seeding.importer import import_seed
+from learn_backend.seeding.importer import SeedImportError, import_seed
 from seedhelpers import BUDGET_CARD, edited_copy, load
 
 OLD = datetime(2020, 1, 1, tzinfo=UTC)
@@ -154,3 +156,35 @@ def test_fr17_rows_removed_from_the_files_are_reported_not_deleted(
     assert _card(db_session, "fixture/context/budget") is not None
     assert report.not_in_seed == ["fixture/context/budget"]
     assert _count(db_session, Card) == 10
+
+
+def test_fr17_a_lesson_type_change_is_an_error(db_session: Session, tmp_path: Path) -> None:
+    import_seed(db_session, load())
+    db_session.flush()
+
+    edited = edited_copy(
+        tmp_path, {"01-tokens.md": [("title: Tokens\n", "title: Tokens\ntype: link\n")]}
+    )
+    with pytest.raises(SeedImportError) as raised:
+        import_seed(db_session, load(edited))
+
+    assert any(
+        "fixture/tokens" in error and "type" in error for error in raised.value.report.errors
+    )
+
+
+def test_fr17_unseeded_lessons_in_a_seeded_topic_are_reported(db_session: Session) -> None:
+    import_seed(db_session, load())
+    db_session.flush()
+    topic = db_session.scalar(select(Topic).where(Topic.slug == "phase-1"))
+    assert topic is not None
+    manual = Lesson(topic_id=topic.id, type=LessonType.text, title="My notes", body_md="# Notes")
+    db_session.add(manual)
+    db_session.flush()
+
+    report = import_seed(db_session, load())
+
+    assert len(report.warnings) == 1
+    assert str(manual.id) in report.warnings[0]
+    assert "position 0" in report.warnings[0]
+    assert any(line.startswith("warning: ") for line in report.lines())
