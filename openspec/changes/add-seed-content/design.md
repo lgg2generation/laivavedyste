@@ -60,6 +60,7 @@ One JSON file would force lesson bodies (multi-line Markdown with code fences) i
 key: sampling
 topic: phase-1
 title: Sampling: temperature, top-p, max tokens, stop
+source: https://docs.anthropic.com/en/api/messages
 ---
 # Sampling
 
@@ -83,7 +84,7 @@ Why: Nucleus sampling.
 Rules:
 
 - File name `NN-<key>.md`, `NN` two digits, unique; lessons are ordered by `NN` and `position = NN`. Other files in the folder (besides `seed.json`) are an error, so a stray file is not silently skipped.
-- Front matter between the first two `---` lines, `name: value` per line. Required: `key` (slug format, equals the file-name key), `topic` (a slug in `seed.json`), `title` (1–200 chars). Optional: `type` (default `text`), `source` (→ `source_url`), `media`, `start`, `end` (for non-text types; Phase 1 does not use them). Unknown names are an error.
+- Front matter between the first two `---` lines, `name: value` per line. Required: `key` (slug format, equals the file-name key), `topic` (a slug in `seed.json`), `title` (1 to `content_rules.MAX_TITLE` chars), `source` (→ `source_url`, `https://`; the primary documentation the lesson is checked against). Optional: `type` (default `text`), `media`, `start`, `end` (for non-text types; Phase 1 does not use them). Unknown names are an error.
 - Body = everything up to the first line that is exactly `<!-- cards -->` outside a code fence. Required and non-empty for `text` (via `lesson_errors`).
 - Cards: each starts with `### recall <card-key>` or `### mcq <card-key>`. Lines `Q:` (prompt), `A:` (recall answer), `- [x] ` / `- [ ] ` (MCQ options; the `[x]` option is the answer), `Why:` (explanation, optional). Each value is one line. Blank lines are ignored; any other line inside the card block is an error. `mcq` maps to type `multiple_choice`.
 
@@ -106,8 +107,8 @@ Checks:
    - recall answers ≤ 60 characters (typed on a phone);
    - MCQ: 3–5 options, exactly one `[x]`, each option ≤ 120 characters;
    - `text` lesson prose (words outside code fences) 300–1100 words, about a 2–5 minute read;
-   - every Markdown link in a body and every `source` is `https://`.
-4. **Phase 1 volume** is not a validator rule (other sets may differ). `tests/unit/test_fr17_phase1_content.py` asserts the real set: 12–15 lessons, 70–90 cards, `multiple_choice` share 10–35 %, all `text`.
+   - every lesson has a `source`; every Markdown link in a body and every `source` is `https://`.
+4. **Phase 1 checks** are not validator rules (other sets may differ). `tests/unit/test_fr17_phase1_content.py` asserts on the real set: 12–15 lessons, 70–90 cards, `multiple_choice` share 10–35 %, all `text`; every body has a `## Key points` heading; every ```` ```python ```` fence parses with `ast.parse`; and every paragraph of a body (blank-line separated, outside code fences) and every card (prompt + answer + options + explanation) that matches a volatile-fact pattern also contains `as of late 2026`. Patterns (case-insensitive): `\$\d`, `per 1M tokens`, `claude-[a-z0-9.-]*\d`, `gpt-\d`, `gemini-\d`, `llama-?\d`, `mistral-[a-z]*-?\d`, `o\d-(mini|pro)`. The pattern function is tested on fixture strings so it can fail.
 
 CLI: `python3 -m learn_backend.seeding check <dir> [--format text|github]`. Exit 0 = valid (prints `ok: 1 topic, 14 lessons, 84 cards`), 1 = content errors (one line per error on stdout; a missing `seed.json` is a content error at `<dir>/seed.json:0:`), 2 = usage error (directory does not exist, bad arguments). `--format github` prints each error as `::error file=<path>,line=<n>::<message>` with the escaping rules of `scripts/junit_annotations.py`.
 
@@ -124,7 +125,7 @@ Each stored row is compared field by field and only written when something chang
 
 `ImportReport` holds per-kind counts (`created`, `updated`, `unchanged`), the `not in seed` keys and any errors. Any error raises `SeedImportError`; the CLI then rolls back.
 
-CLI: `python -m learn_backend.seeding import <dir> [--dry-run]`. It runs the validator first (exit 1 with the same `path:line:` output and no database connection at all if it fails), reads `DATABASE_URL` from the environment (only that variable — the import needs no `API_TOKENS`; exit 2 naming the variable if missing or empty, never printing its value), runs `import_seed` in one transaction, prints the report, then commits — or rolls back for `--dry-run` (output starts with `dry run: nothing written`). Exit 1 on `SeedImportError` after rollback. `main(argv, session_factory=None)` accepts a session factory so tests run it on their rolled-back connection.
+CLI: `python -m learn_backend.seeding import <dir> [--dry-run]`. It runs the validator first (exit 1 with the same `path:line:` output and no database connection at all if it fails), reads `DATABASE_URL` from the environment (only that variable — the import needs no `API_TOKENS`; exit 2 naming the variable if missing or empty, never printing its value), runs `import_seed` in one transaction, prints the report, then commits — or rolls back for `--dry-run` (output starts with `dry run: nothing written`). Exit 1 on `SeedImportError` after rollback. Signature: `main(argv, env=None, connect=None) -> int`; `env` defaults to `os.environ`, `connect(database_url)` defaults to building an engine and session factory (`db.make_engine` + `db.make_session_factory`). The `DATABASE_URL` check happens before `connect` is called. DB tests pass `env={"DATABASE_URL": "test"}` and a `connect` returning a factory bound to the test's connection.
 
 ## Schema: Alembic `0002_seed_keys`
 
@@ -135,6 +136,8 @@ CLI: `python -m learn_backend.seeding import <dir> [--dry-run]`. It runs the val
 | `cards` | `seed_key` | text null, unique |
 
 `downgrade()` drops the three columns and their constraints; CI's up → down → up covers it, and `test_fr04_schema.py`'s drift check covers the models. `LessonOut` gains `position`; `LessonCreate`/`LessonUpdate` do not, so writing it through the API stays a 422 (`extra="forbid"`). `GET /lessons` orders by `position, created_at, id`. `seed_key` is not in any response.
+
+**Position of API-created lessons (FR-03 MODIFIED, orchestrator's decision):** `POST /lessons` sets `position = COALESCE(MAX(position) over the topic's lessons, -1) + 1` in the same transaction as the insert, so inbox and shared lessons (#8, #9) sort after the seeded ones. Two concurrent creates may get the same position; `created_at, id` break the tie, which is fine for a single-user API. `PATCH` moving a lesson to another topic keeps its `position`. Existing rows get 0 from the migration default. The importer sets seed positions explicitly (`NN`) and is not affected.
 
 Change #3 (`add-fsrs-sessions`) may add its own revision in parallel; whichever lands second sets its `down_revision` to the other's revision id at landing.
 
@@ -171,4 +174,6 @@ Quality rules:
 - **Cards test understanding, not trivia**: why and when ("Why does a lower temperature not guarantee identical outputs?"), consequences, trade-offs, and the one or two numbers worth knowing; no "which year…" or naming trivia. One fact per card. Recall answers are short enough to type on a phone (≤ 60 chars; the validator enforces it), with nuance in `Why:`. MCQ distractors are plausible mistakes, not jokes.
 - Every card is answerable from its own lesson.
 
-`code-reviewer` checks the content against these rules (accuracy and the list above) in addition to the code.
+- Each lesson's `source` is primary documentation (a provider's docs, an RFC, a paper), `https://`.
+
+**Content review.** After the content tasks, the orchestrator runs a fresh reviewer agent over `backend/seed/phase1/`. It writes `openspec/changes/add-seed-content/content-review.md`: one row per lesson with pass/fail for (a) accuracy as of late 2026 against the lesson's `source`, (b) every card answerable from its own lesson, (c) plausible MCQ distractors, and a note per failure. The implementer fixes every fail and the reviewer marks it pass before the CI-green task. `code-reviewer` still reviews the code.
