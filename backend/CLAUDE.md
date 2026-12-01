@@ -5,6 +5,7 @@ FastAPI + Postgres 16. Runs in Docker on Edgar's mini PC, published only on the 
 ## Conventions
 
 - **uv** manages the project (`uv sync`, `uv run …`). Pin dependencies with `~=` in `pyproject.toml`; no `uv.lock` yet (the agent sandbox has no PyPI).
+- Exception: `fsrs` (py-fsrs) is pinned with `==` in the dev group: it is only the CI oracle for `fsrs_cases.json`, and a new version means regenerating that fixture.
 - **SQLAlchemy 2 style**: `Mapped[...]` / `mapped_column`, `select()`, sync sessions with psycopg 3. No legacy `Query` API.
 - **Alembic for every schema change.** One revision per change, with a working `downgrade()`; CI runs upgrade → downgrade base → upgrade.
 - **Pydantic v2 at the API edge only.** Request models use `extra="forbid"`; ORM objects never leave a router unconverted.

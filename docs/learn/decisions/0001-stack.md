@@ -20,6 +20,10 @@
 | Speech-to-text | Android `SpeechRecognizer`, on-device where available | Free; Edgar's choice |
 | Build check | GitHub Actions; errors surfaced as `::error::` annotations | The agent sandbox has no Android SDK or package downloads |
 
+## Amended 2026-12-01: FSRS runtime
+
+Runtime uses a stdlib port of py-fsrs 6.3.4, checked against py-fsrs in CI on every push, because the agent sandbox can't install packages and the Kotlin port needs the shared fixture anyway. The py-fsrs choice in the Scheduling row above was the orchestrator's, not Edgar's; this amendment is the orchestrator's too (change `add-fsrs-scheduling`). Edgar may revert.
+
 ## Consequences
 
 - Kotlin and backend code are verified in CI, not locally. Keep commits small so a red build points at one task.

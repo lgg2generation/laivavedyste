@@ -5,7 +5,7 @@ The backend SHALL schedule each card with FSRS-6 as implemented by py-fsrs 6.3.4
 
 `learn_backend.scheduler.review_card(card, rating, reviewed_at)` (stdlib only) SHALL compute the new state, and the JSON fixture `backend/tests/fixtures/fsrs_cases.json` SHALL hold reference cases (input card, rating, review time → expected state, step, stability, difficulty, due, last review, reps, lapses) that both this backend and the app's Kotlin port are tested against.
 
-`POST /reviews` SHALL accept one review with a client-generated UUID `id`, `card_id`, `rating`, `reviewed_at` (with a UTC offset), `duration_ms`, optional `answer_mode` and `answer_text`; it SHALL store the review row and the card's new FSRS state in one transaction, scheduled from `reviewed_at` (not the server time), and return both. A review whose `duration_ms` is under 3000 SHALL still be scheduled and stored, with `too_fast` set to true. A repeated `id` with the same content MUST NOT schedule the card again; a repeated `id` with different content, or a `reviewed_at` earlier than the card's `last_review`, MUST be rejected with 409 and change nothing.
+`POST /reviews` SHALL accept one review with a client-generated UUID `id`, `card_id`, `rating`, `reviewed_at` (with a UTC offset), `duration_ms`, optional `answer_mode` and `answer_text`; it SHALL store the review row and the card's new FSRS state in one transaction, scheduled from `reviewed_at` (not the server time), and return both. A review whose `duration_ms` is under 3000 SHALL still be scheduled and stored, with `too_fast` set to true. A repeated `id` with the same content MUST NOT schedule the card again; a repeated `id` with different content MUST be rejected with 409 and `{"detail": {"code": "id_conflict"}}` and change nothing. A review whose `reviewed_at` is earlier than the card's `last_review` (for example from a second device that was offline) SHALL be stored as history with `applied` false and MUST NOT change the card; every other stored review has `applied` true. Reviews SHALL be accepted whatever the status of the card's lesson.
 
 #### Scenario: New card rated Good enters learning
 - **WHEN** `POST /reviews` is sent for a new card with `"rating": 3` and `"reviewed_at": "2026-12-01T08:00:00+02:00"`
@@ -57,11 +57,23 @@ The backend SHALL schedule each card with FSRS-6 as implemented by py-fsrs 6.3.4
 
 #### Scenario: Reusing a review id with different content
 - **WHEN** a review with `id` X exists and `POST /reviews` is sent with `id` X and a different `rating`
-- **THEN** the response is 409, the stored review keeps its rating, and the card's FSRS state is unchanged
+- **THEN** the response is 409 with body `{"detail": {"code": "id_conflict"}}`, the stored review keeps its rating, and the card's FSRS state is unchanged
 
-#### Scenario: Review older than the card's last review
-- **WHEN** a card's `last_review` is 2026-12-01T06:00:00Z and `POST /reviews` is sent for it with `"reviewed_at": "2026-11-30T06:00:00Z"`
-- **THEN** the response is 409, no review row is created, and the card's FSRS state is unchanged
+#### Scenario: Review older than the card's last review is kept as history
+- **WHEN** a card's `last_review` is 2026-12-01T06:00:00Z and `POST /reviews` is sent for it with `"reviewed_at": "2026-11-30T06:00:00Z"` and `"rating": 1`
+- **THEN** the response is 201 with `review.applied` false and `card` equal to the card before the request (same `due`, `stability`, `reps`, `lapses`, `last_review`); the review row exists with `applied` false, and `GET /cards/{id}` shows the unchanged state
+
+#### Scenario: Replaying a history-only review
+- **WHEN** the same body as in the previous scenario is sent again
+- **THEN** the response is 200 with `review.applied` false, and exactly one review row has that `id`
+
+#### Scenario: Applied reviews are marked
+- **WHEN** `POST /reviews` is sent for a new card with a current `reviewed_at`
+- **THEN** the response's `review.applied` is true and the review row has `applied` true
+
+#### Scenario: Review of a card in an archived lesson
+- **WHEN** a card's lesson has status `archived` (or `inbox`) and `POST /reviews` is sent for the card with `"rating": 3`
+- **THEN** the response is 201 with `review.applied` true and `card.reps` 1
 
 #### Scenario: Invalid review
 - **WHEN** `POST /reviews` is sent with `rating` 0 or 5, `duration_ms` -1, `answer_mode` `"telepathy"`, a `reviewed_at` without a UTC offset, a `reviewed_at` more than 5 minutes after the server's current time, a non-UUID `id`, or an extra field such as `"stability": 3`

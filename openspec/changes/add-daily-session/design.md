@@ -1,0 +1,69 @@
+# Design: add-daily-session
+
+Builds on `add-fsrs-scheduling` (#3: `POST /reviews`, `cards.step`, `reviews.applied`, `learn_backend.clock.get_now`) and `add-seed-content` (#4: `lessons.position`; API-created lessons get max + 1 in their topic).
+
+## 1. Time zone and day window
+
+`tz` query parameter, required, an IANA name of at most 64 characters, resolved with `zoneinfo.ZoneInfo`. `ZoneInfoNotFoundError`, `ValueError` (paths, empty) and a name that is not a zone (`Europe`, a directory in the tz database) → 422 on `tz`. A query parameter rather than a header: visible in logs and trivially testable; the app (#5) sends `TimeZone.currentSystemDefault().id`.
+
+Day window (stdlib `learn_backend.days.day_window(now, tz_name) -> DayWindow(date, start, end)`): `date = now.astimezone(zone).date()`, `start = datetime.combine(date, time(0), zone)`, `end` the same for `date + 1`, both converted to UTC. A midnight skipped by a DST jump resolves by `zoneinfo`'s `fold=0` rule; no zone Edgar uses has one.
+
+The Docker image (`python:3.12-slim`) ships the system tz database; the CI "Image" step gains `docker run --rm learn-backend python -c "import zoneinfo; zoneinfo.ZoneInfo('Europe/Vilnius')"` so a base-image change that drops it fails the build. Local unit tests that need real zones call `pytest.importorskip`-style guards: they skip with a clear reason when `zoneinfo.ZoneInfo("Europe/Vilnius")` raises `ZoneInfoNotFoundError` (no tzdata in the sandbox); CI has tzdata, so they always run there.
+
+## 2. Today's new lesson
+
+Order: `topics.position, lessons.position, lessons.created_at, lessons.id`. Only `active` lessons; cards of `inbox` and `archived` lessons appear nowhere in the session.
+
+A lesson is *new on a day* when it has a card with no review before `day_start`:
+
+```sql
+EXISTS (SELECT 1 FROM cards c WHERE c.lesson_id = l.id
+        AND NOT EXISTS (SELECT 1 FROM reviews r WHERE r.card_id = c.id AND r.reviewed_at < :day_start))
+```
+
+Why "as of the day's start": a lesson started yesterday and finished today stays today's lesson (with fewer or no cards) instead of the next lesson appearing — one new lesson per day without storing a "today's lesson" row, and a rule the phone can evaluate offline from its own copy of cards and reviews. The one way to see two new lessons in a day is adding content that sorts earlier after finishing today's lesson; acceptable for one user.
+
+`new_lesson.cards` = the lesson's cards with no review at all, plus its cards due before `day_end` (learning steps rated earlier today), ordered `created_at, id`. A card of today's lesson that graduated to a later day is not returned.
+
+## 3. Due reviews and the per-day limit
+
+The design doc's first unlock needs "today's session", capped at 20 reviews by default. The cap is per local day, not per request, so a session cannot be refilled by calling the endpoint again:
+
+```
+excluded   = cards of today's new lesson
+due        = cards c JOIN lessons l: l.status = 'active', c.state <> 'new', c.due < day_end, c NOT IN excluded
+done_today = count(DISTINCT r.card_id) over reviews r with day_start <= r.reviewed_at < day_end, r.card_id NOT IN excluded
+limit      = max(0, SESSION_MAX_REVIEWS - done_today)
+reviews    = due ORDER BY c.due, c.id LIMIT limit
+```
+
+`done_today` counts every review row in the window, `applied` or history-only: both are answers Edgar gave today. Cards of today's new lesson neither use review slots nor appear in `reviews`; they are returned under `new_lesson.cards`, so the lesson's learning steps never compete with old cards for the 20 slots.
+
+Response:
+
+```json
+{
+  "date": "2026-12-01",
+  "tz": "Europe/Vilnius",
+  "day_start": "2026-11-30T22:00:00Z",
+  "day_end": "2026-12-01T22:00:00Z",
+  "reviews_due_total": 2,
+  "reviews_done_today": 0,
+  "reviews": [CardOut, ...],
+  "new_lesson": {"lesson": LessonOut, "cards": [CardOut, ...]} | null
+}
+```
+
+Queries live in `learn_backend/sessions.py` (SQLAlchemy 2 `select()`); `ix_cards_due` and `ix_reviews_card_id_reviewed_at` cover them. What "session done" means for the gate is #6/#7's concern.
+
+## 4. Configuration
+
+`SESSION_MAX_REVIEWS` (int 1–200, default 20 when unset or empty) is read by `load_settings` into `Settings.session_max_reviews`; other values raise `ConfigError` naming the variable without its value. Compose passes `SESSION_MAX_REVIEWS: ${SESSION_MAX_REVIEWS:-20}` to `api`, and `.env.example` lists it (the SEC-02 "Example lists every variable" test enforces that). An env var, not a settings table: there is no settings API and no admin screen for it yet. Note for #5: computing the session offline needs this value on the phone; #5 decides how it gets there (a settings route or a field in this response).
+
+## 5. Tests
+
+| Seam | Where | Runs |
+|---|---|---|
+| `days.day_window` | `tests/unit/test_fr01_days.py` (skips without tzdata) | local + CI |
+| `load_settings` | `tests/unit/test_fr01_settings.py` | local + CI |
+| `GET /session/today` | `tests/api/test_fr01_session.py` (clock overridden; reviews seeded through `POST /reviews`; `lessons.position` set through `db_session`) | CI |
