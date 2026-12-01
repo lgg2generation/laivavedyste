@@ -296,6 +296,9 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
                         state = CardState.fromWire(it.state),
                         due = Instant.fromEpochMilliseconds(it.due),
                         createdAt = Instant.parse(it.created_at),
+                        type = it.type,
+                        answer = it.answer,
+                        optionsJson = it.options_json,
                     )
                 },
                 reviews = reviews.allReviews().executeAsList().map {
@@ -304,6 +307,9 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
                         cardId = it.card_id,
                         reviewedAt = Instant.fromEpochMilliseconds(it.reviewed_at),
                         syncState = SyncState.fromWire(it.sync_state),
+                        rating = it.rating.toInt(),
+                        tooFast = it.too_fast != 0L,
+                        answerMode = it.answer_mode,
                     )
                 },
             )
@@ -313,6 +319,27 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     /** The per-day review limit the last sync stored; [DEFAULT_MAX_REVIEWS] until then. */
     suspend fun sessionMaxReviews(): Int = withContext(dispatcher) {
         meta.metaValue(SESSION_MAX_REVIEWS_KEY).executeAsOneOrNull()?.toIntOrNull() ?: DEFAULT_MAX_REVIEWS
+    }
+
+    /** One lesson, or null. */
+    suspend fun lesson(id: String): StoredLesson? = withContext(dispatcher) {
+        content.lessonById(id).executeAsOneOrNull()?.let {
+            StoredLesson(
+                id = it.id,
+                topicId = it.topic_id,
+                type = it.type,
+                title = it.title,
+                bodyMd = it.body_md,
+                mediaUrl = it.media_url,
+                videoStartS = it.video_start_s?.toInt(),
+                videoEndS = it.video_end_s?.toInt(),
+                sourceUrl = it.source_url,
+                status = LessonStatus.fromWire(it.status),
+                position = it.position.toInt(),
+                createdAt = it.created_at,
+                updatedAt = it.updated_at,
+            )
+        }
     }
 
     /** A lesson's title, or null. */

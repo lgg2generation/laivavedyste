@@ -82,6 +82,35 @@ class LocalStoreTest {
     }
 
     @Test
+    fun fr18_snapshotCarriesWhatTheSessionNeeds() = runTest {
+        val store = newStore()
+        val choice = StoredCard(
+            "m", "l", "multiple_choice", "Which?", "stdio", "Why", "[\"stdio\",\"gRPC\"]", newFsrs(), created, created,
+        )
+        val body = StoredLesson("l", "t", "text", "Lesson l", "# L\nRead me.", null, null, null, null, LessonStatus.ACTIVE, 0, created, created)
+        store.replaceContent(listOf(topic("t")), listOf(body), listOf(choice, card("c")), emptyList(), maxReviews = 20)
+
+        store.recordReview("m", 1, t0, durationMs = 2000, answerMode = "choice", answerText = "gRPC")
+        store.recordReview("c", 3, t0, durationMs = 4000, answerMode = "typed", answerText = "x")
+
+        val snapshot = store.snapshot()
+        val m = snapshot.cards.single { it.id == "m" }
+        assertEquals("multiple_choice", m.type)
+        assertEquals("stdio", m.answer)
+        assertEquals("[\"stdio\",\"gRPC\"]", m.optionsJson)
+        assertEquals(null, snapshot.cards.single { it.id == "c" }.optionsJson)
+        val byCard = snapshot.reviews.associateBy { it.cardId }
+        assertEquals(1, byCard.getValue("m").rating)
+        assertEquals(true, byCard.getValue("m").tooFast)
+        assertEquals("choice", byCard.getValue("m").answerMode)
+        assertEquals(3, byCard.getValue("c").rating)
+        assertEquals(false, byCard.getValue("c").tooFast)
+        assertEquals("typed", byCard.getValue("c").answerMode)
+        assertEquals(body, store.lesson("l"))
+        assertEquals(null, store.lesson("missing"))
+    }
+
+    @Test
     fun fr10_queueKeepsTheRecordedOrder() = runTest {
         val store = newStore()
         store.seed(card("a"), card("b"))

@@ -54,17 +54,25 @@ data class SnapshotLesson(
     val createdAt: Instant,
 )
 
+/** A card as the session needs it; [optionsJson] is the backend's `options` list as JSON text. */
 data class SnapshotCard(
     val id: String,
     val lessonId: String,
     val state: CardState,
     val due: Instant,
     val createdAt: Instant,
+    val type: String,
+    val answer: String?,
+    val optionsJson: String?,
 )
 
+/** A review row; [tooFast] and [answerMode] are kept for the daily gate's counting (FR-07). */
 data class SnapshotReview(
     val id: String,
     val cardId: String,
     val reviewedAt: Instant,
     val syncState: SyncState,
+    val rating: Int,
+    val tooFast: Boolean,
+    val answerMode: String?,
 )

@@ -423,14 +423,14 @@ class SessionBuilderTest {
                 SnapshotLesson(low, "t", LessonStatus.ACTIVE, 1, created),
             ),
             cards = listOf(
-                SnapshotCard(high, "old", CardState.REVIEW, due, created),
-                SnapshotCard(low, "old", CardState.REVIEW, due, created),
-                SnapshotCard("c-high", high, CardState.NEW, created, created),
-                SnapshotCard("c-low", low, CardState.NEW, created, created),
+                SnapshotCard(high, "old", CardState.REVIEW, due, created, "recall", "A", null),
+                SnapshotCard(low, "old", CardState.REVIEW, due, created, "recall", "A", null),
+                SnapshotCard("c-high", high, CardState.NEW, created, created, "recall", "A", null),
+                SnapshotCard("c-low", low, CardState.NEW, created, created, "recall", "A", null),
             ),
             reviews = listOf(
-                SnapshotReview("r1", high, reviewedAt, SyncState.SYNCED),
-                SnapshotReview("r2", low, reviewedAt, SyncState.QUEUED),
+                SnapshotReview("r1", high, reviewedAt, SyncState.SYNCED, 3, false, "typed"),
+                SnapshotReview("r2", low, reviewedAt, SyncState.QUEUED, 3, false, "typed"),
             ),
         )
 
