@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest" errors="1" failures="2" skipped="1" tests="5" time="0.5">
+<testcase classname="tests.api.test_nfr03_auth" file="tests/api/test_nfr03_auth.py" line="11" name="test_nfr03_request_without_token" time="0.01"><failure message="AssertionError: assert 200 == 401">client = &lt;TestClient&gt;
+
+    def test_nfr03_request_without_token(client):
+        response = client.get("/topics")
+&gt;       assert response.status_code == 401
+E       AssertionError: assert 200 == 401
+
+tests/api/test_nfr03_auth.py:14: AssertionError</failure></testcase>
+<testcase classname="tests.api.test_nfr03_auth" file="tests/api/test_nfr03_auth.py" line="20" name="test_protected[GET:/topics, 100%]" time="0.01"><failure message="assert 200 == 401">helper call
+
+tests/api/helpers.py:7: in check
+    assert status == 401
+tests/api/test_nfr03_auth.py:25: AssertionError</failure></testcase>
+<testcase classname="tests.db.test_fr04_schema" file="tests/db/test_fr04_schema.py" line="40" name="test_fr04_review_rating_bounded" time="0.01"><error message="failed on setup with &quot;OperationalError&quot;">connection refused</error></testcase>
+<testcase classname="tests.unit.test_ok" file="tests/unit/test_ok.py" line="3" name="test_passes" time="0.001" />
+<testcase classname="tests.unit.test_ok" file="tests/unit/test_ok.py" line="6" name="test_skipped" time="0.001"><skipped type="pytest.skip" message="later">later</skipped></testcase>
+</testsuite></testsuites>

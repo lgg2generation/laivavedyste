@@ -148,3 +148,58 @@ jobs:
             python3 -I scripts/gradle_annotations.py learn-ios.log
             exit 1
           }
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: learn
+          POSTGRES_PASSWORD: learn
+          POSTGRES_DB: learn
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U learn"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      UV_PYTHON: "3.12"
+      DATABASE_URL: postgresql+psycopg://learn:learn@localhost:5432/learn
+      # CI-only token hash; the token itself is in backend/tests/api/conftest.py.
+      API_TOKENS: ci:bcc6451d85bbe7ed1cbcb42fcd7152ebc106aa843a9f816944860442a062d31c
+    defaults:
+      run:
+        shell: bash
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Script tests
+        working-directory: scripts
+        run: ./annotated.sh "Script tests" python3 -m unittest discover -s tests -v
+
+      - name: uv sync
+        run: ../scripts/annotated.sh "uv sync" uv sync
+
+      - name: Tests
+        run: |
+          rc=0
+          uv run pytest -v --junitxml=junit.xml 2>&1 | tee pytest.log || rc=$?
+          if [ "$rc" -ne 0 ]; then
+            jrc=0
+            python3 ../scripts/junit_annotations.py junit.xml --prefix backend/ || jrc=$?
+            # No failed test cases in the report (usage error, crash): annotate the log tail.
+            if [ "$jrc" -ne 1 ]; then
+              python3 ../scripts/junit_annotations.py --log pytest.log --title "pytest exit $rc" || true
+            fi
+            exit 1
+          fi
+
+      - name: Lint
+        run: uv run ruff check --output-format=github

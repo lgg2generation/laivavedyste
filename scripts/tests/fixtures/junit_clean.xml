@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="0.1">
+<testcase classname="tests.unit.test_ok" file="tests/unit/test_ok.py" line="3" name="test_passes" time="0.001" />
+</testsuite></testsuites>
