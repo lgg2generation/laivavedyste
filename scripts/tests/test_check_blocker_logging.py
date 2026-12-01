@@ -30,6 +30,10 @@ def _tree(tmp_path: pathlib.Path, source: str, folder: str = "androidMain/kotlin
         ("android.util.Log.i(TAG, text)", "Log."),
         ('println("url: $url")', "println"),
         ("print(text)", "print"),
+        ('System.out.println("x")', "println"),
+        ("e.printStackTrace()", "printStackTrace"),
+        ("val q = '\"'; Log.w(TAG, url)", "Log."),
+        ("val q = '\\\"'; Log.w(TAG, url)", "Log."),
     ],
 )
 def test_fr09_logging_in_blocker_code_fails(

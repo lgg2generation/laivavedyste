@@ -4,10 +4,7 @@ import app.cash.sqldelight.db.SqlDriver
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
@@ -34,8 +31,10 @@ class AppDependencies(
 ) {
     companion object {
         /**
-         * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler);
-         * [dbDispatcher] runs the store's SQL. Starts the once-per-process sync (FR-19) and
+         * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler) and
+         * must run on the main thread: the [GateController] and the session controllers keep
+         * plain fields and are called from the UI and the Android blocker on that thread.
+         * [dbDispatcher] runs the store's SQL; [clock] and [zoneOf] are replaced only by tests. Starts the once-per-process sync (FR-19) and
          * the first gate refresh (FR-05).
          */
         fun create(
@@ -45,29 +44,33 @@ class AppDependencies(
             dbDispatcher: CoroutineDispatcher,
             scope: CoroutineScope,
             focusGate: FocusGate,
+            clock: Clock = Clock.System,
+            zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
         ): AppDependencies {
             val store = LocalStore(driver, dbDispatcher)
             val engine = SyncEngine(
                 store = store,
                 api = LearnApi(httpEngine),
                 credentials = credentials,
-                clock = Clock.System,
-                zone = TimeZone.currentSystemDefault(),
+                clock = clock,
+                zone = zoneOf(),
                 scope = scope,
             )
             engine.start()
-            var gate: GateController? = null
+            // Set below, before any controller can record an answer (they need open() first).
+            lateinit var gate: GateController
             // Each recorded answer is pushed (FR-18, FR-19) and refreshes the gate (FR-05).
             val onReviewRecorded = {
                 engine.requestSync(pull = false)
-                gate?.let { g -> scope.launch { g.refresh() } }
+                val g = gate
+                scope.launch { g.refresh() }
                 Unit
             }
             // Process scope, so rotation keeps a revealed card.
             fun controller(mode: SessionMode) = SessionController(
                 store = store,
-                clock = Clock.System,
-                zone = TimeZone.currentSystemDefault(),
+                clock = clock,
+                zone = zoneOf(),
                 scope = scope,
                 mode = mode,
                 onReviewRecorded = onReviewRecorded,
@@ -75,23 +78,18 @@ class AppDependencies(
             val session = controller(SessionMode.Daily)
             val practice = controller(SessionMode.Practice())
             val redo = controller(SessionMode.Redo)
-            val gateController = GateController(
+            gate = GateController(
                 store = store,
                 session = session,
-                clock = Clock.System,
-                zoneOf = { TimeZone.currentSystemDefault() },
+                clock = clock,
+                zoneOf = zoneOf,
                 scope = scope,
             )
-            gate = gateController
+            val gateController = gate
             scope.launch { gateController.refresh() }
             // After every sync run: content, removed cards and pulled answers change the gate.
             scope.launch {
-                engine.status
-                    .map { it.running }
-                    .distinctUntilChanged()
-                    .drop(1)
-                    .filter { running -> !running }
-                    .collect { gateController.refresh() }
+                engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
             return AppDependencies(store, engine, session, practice, redo, gateController, focusGate)
         }

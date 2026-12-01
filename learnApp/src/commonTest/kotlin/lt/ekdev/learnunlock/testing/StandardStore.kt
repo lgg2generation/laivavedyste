@@ -97,7 +97,8 @@ suspend fun TestScope.standardStore(extra: List<StoredCard> = emptyList()): Loca
 /**
  * Drives a [SessionController] like Edgar: recall cards typed ([typedFor] gives the text,
  * null for nothing typed), revealed 5 s after shown and rated Good; multiple choice picked
- * right 5 s after shown, then Continue; a new lesson is read.
+ * right 5 s after shown, then Continue; a new lesson is read. [existing] drives a
+ * controller built elsewhere (the app's).
  */
 class SessionDriver(
     private val scope: TestScope,
@@ -105,8 +106,9 @@ class SessionDriver(
     private val clock: TestClock,
     mode: SessionMode = SessionMode.Daily,
     onRecorded: () -> Unit = {},
+    existing: SessionController? = null,
 ) {
-    val controller = SessionController(store, clock, StandardStore.vilnius, scope, mode, onRecorded)
+    val controller = existing ?: SessionController(store, clock, StandardStore.vilnius, scope, mode, onRecorded)
 
     val state: SessionState get() = controller.state.value
 

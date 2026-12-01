@@ -48,6 +48,10 @@ Android-only behaviour, checked by hand on the CI APK: with the accessibility se
 - **WHEN** a `GateController` on the standard store with the clock at 2026-12-01T06:00Z is refreshed, then every card of today's session is answered right and the lesson read, and it is refreshed again
 - **THEN** the first status is `LOCKED_SESSION` with 0 of 0 (no plan yet) and the second is `OPEN` with 1 200 000 ms left
 
+#### Scenario: Recorded answers and sync runs refresh the gate
+- **WHEN** the app's dependencies are built by `AppDependencies.create` on an in-memory store with sync not configured, and (1) today's session on the standard store is answered right through the app's session controller, without calling `refresh()`; (2) separately, an emergency unlock is written to the store directly and a sync run is requested
+- **THEN** (1) the gate status is `OPEN` with 1 200 000 ms left; (2) it stays `LOCKED_SESSION` until the sync run ends, then is `EMERGENCY` (`SyncEngine.runsFinished` counts every finished run)
+
 #### Scenario: A redo round opens the gate
 - **WHEN** on the standard store every card of today's session is answered right except that nothing is typed on the recall cards x1, x2, y1 and l1, the lesson is read, and the controller is refreshed; then redo is opened and each card of the redo round is answered right, and the controller is refreshed again
 - **THEN** after the session the status is `LOCKED_REDO` with 4; the stored `redo_plan` holds x1, x2, y1, l1 in that order and the stored `session_plan` is unchanged by the redo round; after the round the status is `OPEN` with 1 200 000 ms left
@@ -57,7 +61,7 @@ Android-only behaviour, checked by hand on the CI APK: with the accessibility se
 - **THEN** the new stored `redo_plan` holds only x1; and once x1 is answered right and redo is opened again, the redo state is complete with `nothingToLearn` true
 
 ### Requirement: FR-06 Top-ups
-After the gate is passed, every 5 cards of counted weight (FR-07) SHALL add 20 minutes of unlocked time (`TOP_UP_CARDS`, `TOP_UP_MINUTES`). An answer SHALL count toward top-ups when its review row is queued or synced, its `reviewedAt` falls on today's local date, and its `reviewedAt` is after `gateOpenedAt` (FR-05; for an empty plan, at or after its `startedAt`). Each card SHALL count at most once per local day toward top-ups, with the highest weight among its counted answers; a practice round never holds a card answered today, so this also caps the Again-requeue path at once per round. Unlocked time for the day = 20 minutes for the gate + 20 minutes per whole 5 cards of weight; time left = unlocked time − time used today, never below 0. Partial progress toward the next top-up SHALL be shown in half cards (`halvesTowardNext`, 0–9; for example 7 is "3.5 of 5 cards").
+After the gate is passed, every 5 cards of counted weight (FR-07) SHALL add 20 minutes of unlocked time (`TOP_UP_CARDS`, `TOP_UP_MINUTES`). An answer SHALL count toward top-ups when its review row is queued or synced, its `reviewedAt` falls on today's local date, its `reviewedAt` is after `gateOpenedAt` (FR-05; for an empty plan, at or after its `startedAt`), and its card is not a card of today's plan (those earned the gate). Each card SHALL count at most once per local day toward top-ups, with the highest weight among its counted answers; a practice round never holds a card answered today, so this also caps the Again-requeue path at once per round. Unlocked time for the day = 20 minutes for the gate + 20 minutes per whole 5 cards of weight; time left = unlocked time − time used today, never below 0. Partial progress toward the next top-up SHALL be shown in half cards (`halvesTowardNext`, 0–9; for example 7 is "3.5 of 5 cards").
 
 Unlocked time SHALL be used up only while a blocked app or site is in front with the screen on, as in Laivavedys: the Android service reports the milliseconds it measured with `GateController.reportForegroundUse(ms)`; each report SHALL be clamped to 0–60 000 ms; reports SHALL be charged only while the state is `OPEN` (time during an emergency unlock is never charged); usage SHALL be kept per local date (a report on a new date starts at 0) in the store's meta table under `gate_usage`, written when at least 15 s of use have accumulated since the last write and on `flush()`, and read back when a `GateController` starts.
 
@@ -77,6 +81,10 @@ Android-only behaviour, checked by hand: the unlocked time runs down only while 
 - **WHEN** today's plan with cards a–e completed at 06:00Z with blank typed answers, and typed answers of a–e at 06:10Z–06:14Z (the last at 06:14Z) are added, and the gate is evaluated at 07:00Z
 - **THEN** the state is `OPEN` with 1 200 000 ms left and `halvesTowardNext` 0
 
+#### Scenario: Plan cards answered again do not count toward top-ups
+- **WHEN** today's plan with cards a–e started at 05:30Z is complete at 06:00Z with typed answers of a–e at 05:40Z–05:44Z, typed answers of a–e at 06:10Z–06:14Z are added, and the gate is evaluated at 07:00Z
+- **THEN** the state is `OPEN` with 1 200 000 ms left and `halvesTowardNext` 0
+
 #### Scenario: A card counts once a day
 - **WHEN** after the passed plan's gate card t1 has three typed answers (ratings Again, Again, Good) at 06:10Z, 06:11Z and 06:12Z, and card t2 a choice answer at 06:13Z and a typed answer at 06:14Z
 - **THEN** the time left is 1 200 000 ms with `halvesTowardNext` 4
@@ -92,6 +100,10 @@ Android-only behaviour, checked by hand: the unlocked time runs down only while 
 #### Scenario: Usage survives a restart and resets at midnight
 - **WHEN** with the gate passed 60 000 ms are reported 3 times, `flush()` is called, and a new `GateController` is built on the same store and refreshed; and separately `DailyUsage.add` is given usage dated 2026-12-01 with 180 000 ms, 10 000 ms and the time 2026-12-01T22:00:30Z
 - **THEN** the new controller shows 1 020 000 ms left and the stored `gate_usage` is dated 2026-12-01 with 180 000 ms; `DailyUsage.add` returns usage dated 2026-12-02 with 10 000 ms
+
+#### Scenario: Fifteen seconds of use are written without a flush
+- **WHEN** with the gate passed 15 000 ms are reported once and a new `GateController` is built on the same store and refreshed, without `flush()`
+- **THEN** it shows 1 185 000 ms left
 
 #### Scenario: Flush writes short use
 - **WHEN** with the gate passed 10 000 ms are reported once, then (1) a new `GateController` is built on the same store and refreshed, (2) `flush()` is called and another new `GateController` is built and refreshed
@@ -129,13 +141,17 @@ Only real recall SHALL count, toward the gate (FR-05) and toward top-ups (FR-06)
 - **THEN** the time left is 2 400 000 ms with `halvesTowardNext` 0 (only t11–t15 count); and `snapshot()` reports `hasAnswerText` false for t1 and t6 and true for t11
 
 ### Requirement: FR-08 Emergency unlock
-While the gate does not allow blocked apps (`LOCKED_SESSION`, `LOCKED_REDO`, `LOCKED_NO_CONTENT` or `OUT_OF_TIME`), Edgar SHALL be able to start an emergency unlock that lets every blocked app and site stay in front for 5 minutes of wall-clock time from the tap (`EMERGENCY_MINUTES`); an unlock is *running* when `startedAt ≤ now < endsAt`. At most 3 emergency unlocks (`EMERGENCY_PER_WEEK`) SHALL be started in any rolling 7 × 24 hours: an unlock counts while its start lies after `now − 7 days`, including starts later than `now` (a clock moved back). Each unlock SHALL be logged in the local store's `emergency_unlock` table (SQLDelight, added by migration `1.sqm`, schema version 2) with its id, start, end and the label of the app or site it was started from (for example "Instagram"; never a URL or screen text). `GateController.startEmergency(label)` SHALL return false and log nothing when the gate allows blocked apps, when an emergency unlock is running, or when 3 unlocks lie in the window; the status SHALL show the unlocks left and, when none is left, when the next one becomes available (the oldest start in the window + 7 days).
+While the gate does not allow blocked apps (`LOCKED_SESSION`, `LOCKED_REDO`, `LOCKED_NO_CONTENT` or `OUT_OF_TIME`), Edgar SHALL be able to start an emergency unlock that lets every blocked app and site stay in front for 5 minutes of wall-clock time from the tap (`EMERGENCY_MINUTES`); an unlock is *running* when `startedAt ≤ now < endsAt`; an unlock started by the running app also ends when 5 minutes have passed on the monotonic clock (`GateController`'s `TimeSource`), so setting the wall clock back cannot stretch it. At most 3 emergency unlocks (`EMERGENCY_PER_WEEK`) SHALL be started in any rolling 7 × 24 hours: an unlock counts while its start lies after `now − 7 days`, including starts later than `now` (a clock moved back). Each unlock SHALL be logged in the local store's `emergency_unlock` table (SQLDelight, added by migration `1.sqm`, schema version 2) with its id, start, end and the label of the app or site it was started from (for example "Instagram"; never a URL or screen text). `GateController.startEmergency(label)` SHALL return false and log nothing when the gate allows blocked apps, when an emergency unlock is running, or when 3 unlocks lie in the window; the status SHALL show the unlocks left and, when none is left, when the next one becomes available (the oldest start in the window + 7 days).
 
 Android-only behaviour, checked by hand: the block screen offers "Emergency unlock (5 min)" with the number left, or the time the next one becomes available; tapping it closes the block screen and the blocked app opens; after 5 minutes it is closed again while still in front.
 
 #### Scenario: An emergency unlock opens for five minutes and is logged
 - **WHEN** the gate is `LOCKED_SESSION` at 2026-12-01T06:00Z and `startEmergency("Instagram")` is called, and the status is read at 06:04:59Z and 06:05:00Z
 - **THEN** it returns true; the store's `emergency_unlock` table holds one row with start 06:00:00Z, end 06:05:00Z and label "Instagram"; the state is `EMERGENCY` with 2 left at 06:04:59Z, and `LOCKED_SESSION` at 06:05:00Z
+
+#### Scenario: Setting the clock back does not stretch an emergency
+- **WHEN** the gate is `LOCKED_SESSION` at 06:00Z, `startEmergency("Instagram")` returns true, 5 minutes pass on the controller's monotonic time source and the wall clock shows 06:01Z
+- **THEN** `statusAt(06:01Z)` is `LOCKED_SESSION`
 
 #### Scenario: Three in seven days
 - **WHEN** the gate is `LOCKED_SESSION` throughout, emergency unlocks are logged at 2026-11-30T06:00Z, 2026-12-01T06:00Z and 2026-12-02T06:00Z, and `startEmergency` is called at 2026-12-03T06:00Z and at 2026-12-07T06:00:00Z
@@ -158,7 +174,7 @@ The blocker SHALL block exactly these apps — Instagram (`com.instagram.android
 
 Any package not in the blocked-app list SHALL be allowed, and these SHALL never be blocked whatever the lists say: phone, dialer and in-call apps, SMS and messaging apps (including Messenger `com.facebook.orca`, WhatsApp, Telegram, Signal, Viber), maps and navigation apps, banking apps, system UI and settings, Learn to Unlock itself (`lt.ekdev.learnunlock`, so its own YouTube player (#8) is never blocked) and Laivavedys (`lt.laivavedys.testai`). A `NEVER_BLOCK` set naming the known phone, in-call, SMS, messaging, maps, settings and own packages SHALL be checked first in `decide`, and a test SHALL fail when it shares a package with the blocked-app list. The address bar SHALL be read only for the two browsers named above.
 
-The Android `BlockerService` (an AccessibilityService copied from Laivavedys, ADR-0001) SHALL read only: the package name and window class name of accessibility window events, the default keyboard's package (`Settings.Secure.DEFAULT_INPUT_METHOD`), the package of the active window, and the text of the two browsers' address-bar views. It MUST NOT store, log or send screen content or URLs; the `Learn app APK` CI job SHALL fail when a Kotlin file under a `blocker/` folder of `learnApp/src/` calls `Log.` or `println` (`scripts/check_blocker_logging.py`, stdlib). Android-only behaviour, checked by hand on the CI APK: each blocked app and site is closed while the gate is locked; Phone (including an incoming call), Messages, WhatsApp, Messenger, Google Maps, a banking app, Settings and Learn to Unlock open normally while it is locked; the onboarding card on the home screen explains how to switch the service on (including "Allow restricted settings" for a sideloaded APK) and opens the system screens for it.
+The Android `BlockerService` (an AccessibilityService copied from Laivavedys, ADR-0001) SHALL read only: the package name and window class name of accessibility window events, the default keyboard's package (`Settings.Secure.DEFAULT_INPUT_METHOD`), the package of the active window and of the other windows on screen (`flagRetrieveInteractiveWindows`, package only), and the text of the two browsers' address-bar views. A blocked app still visible while another app is in front (picture in picture, split screen; `BlockList.visibleBlockedApp(packages)`) SHALL stay tracked: its time is charged while open, and when the gate no longer allows it the service asks its window to close; the service sends the phone to the home screen only when the blocked app itself is in front. It MUST NOT store, log or send screen content or URLs; the `Learn app APK` CI job SHALL fail when a Kotlin file under a `blocker/` folder of `learnApp/src/` calls `Log.`, `println`, `print` or `printStackTrace` outside comments and strings (`scripts/check_blocker_logging.py`, stdlib). Android-only behaviour, checked by hand on the CI APK: each blocked app and site is closed while the gate is locked; Phone (including an incoming call), Messages, WhatsApp, Messenger, Google Maps, a banking app, Settings and Learn to Unlock open normally while it is locked; the onboarding card on the home screen explains how to switch the service on (including "Allow restricted settings" for a sideloaded APK) and opens the system screens for it.
 
 #### Scenario: Blocked apps
 - **WHEN** `decide` is called with a `LOCKED_SESSION` status and each blocked package, and with an `OPEN` status and `com.instagram.android`
@@ -184,6 +200,10 @@ The Android `BlockerService` (an AccessibilityService copied from Laivavedys, AD
 - **WHEN** `decide` is called with a locked status for every package in `NEVER_BLOCK` (at least `com.google.android.dialer`, `com.samsung.android.dialer`, `com.android.incallui`, `com.samsung.android.incallui`, `com.android.phone`, `com.google.android.apps.messaging`, `com.samsung.android.messaging`, `com.whatsapp`, `com.facebook.orca`, `org.telegram.messenger`, `org.thoughtcrime.securesms`, `com.viber.voip`, `com.google.android.apps.maps`, `com.waze`, `com.android.settings`, `com.android.systemui`, `lt.ekdev.learnunlock`, `lt.laivavedys.testai`) and for an unknown package `lt.example.bank`
 - **THEN** each gives `Allow`, and `NEVER_BLOCK` and the blocked-app list have no package in common
 
+#### Scenario: A blocked app left visible in picture in picture stays tracked
+- **WHEN** `BlockList.visibleBlockedApp` gets the visible packages `com.google.android.apps.maps`, `com.google.android.youtube`, `com.android.systemui`; then only Maps and system UI; then only Chrome and WhatsApp
+- **THEN** it returns `com.google.android.youtube` (whose `decideTarget` is `Block("YouTube")` while locked and `Count("YouTube")` while open), then null, then null
+
 #### Scenario: No logging in blocker code
-- **WHEN** `scripts/check_blocker_logging.py` runs on a fixture tree whose `blocker/` folder holds a file calling `Log.d(` and on one calling `println(` (and on the repository in the CI job)
+- **WHEN** `scripts/check_blocker_logging.py` runs on fixture trees whose `blocker/` folder holds a file calling `Log.d(`, `println(`, `System.out.println(`, `print(`, `printStackTrace(`, or `Log.w(` after a `'"'` char literal (and on the repository in the CI job)
 - **THEN** it exits 1 with an `::error` annotation naming the file for both fixtures, exits 0 on a clean fixture, and the CI job passes on the repository

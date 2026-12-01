@@ -24,6 +24,9 @@ data class SessionPlan(
     val lessonReadAtMs: Long? = null,
     val completedAtMs: Long? = null,
 ) {
+    /** The plan's review card ids, then its lesson card ids, each once. */
+    val cardIds: List<String> get() = (reviewCardIds + lessonCardIds).distinct()
+
     /** No card and no lesson: "Nothing to learn today"; never stamped complete. */
     val isEmpty: Boolean get() = reviewCardIds.isEmpty() && lessonCardIds.isEmpty() && lessonId == null
 

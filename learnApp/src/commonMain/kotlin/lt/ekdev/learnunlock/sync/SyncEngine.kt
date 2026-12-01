@@ -76,6 +76,11 @@ class SyncEngine(
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
+    private val _runsFinished = MutableStateFlow(0L)
+
+    /** Counts finished sync runs (success or not), so a listener sees every run end even when `running` flips too fast to observe (the daily gate refreshes on it, FR-05). */
+    val runsFinished: StateFlow<Long> = _runsFinished.asStateFlow()
+
     /** Once per process at app start: status from the store, then a full sync. */
     fun start() {
         scope.launch {
@@ -114,6 +119,7 @@ class SyncEngine(
             result = SyncResult.LocalError
             _status.update { it.copy(lastError = SyncErrorKind.LOCAL_ERROR) }
         }
+        _runsFinished.update { it + 1 }
         result
     }
 

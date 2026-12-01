@@ -48,11 +48,12 @@ private fun GateAction.toScreen(): Screen = when (this) {
 
 /**
  * Shared entry point for Android and iOS. The start-of-app sync runs once per process in
- * [AppDependencies.create] (FR-19). [start] (with [startKey], so the same request twice is
- * applied twice) switches to that screen.
+ * [AppDependencies.create] (FR-19). A [start] other than home switches to that screen once
+ * per [startKey] (a new key per request, so the same request twice is applied twice, and a
+ * restored screen is not overridden by an old request).
  */
 @Composable
-fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: Any = Unit) {
+fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: Int = 0) {
     // Hour in the device time zone for the greeting, read once and not refreshed while the app stays open.
     val zone = remember { TimeZone.currentSystemDefault() }
     val hour = remember { Clock.System.now().toLocalDateTime(zone).hour }
@@ -63,7 +64,11 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
     var now by remember { mutableStateOf(Clock.System.now()) }
     var blockerOn by remember { mutableStateOf(deps.focusGate.isEnabled()) }
 
-    LaunchedEffect(start, startKey) { screen = start.toScreen() }
+    var consumedKey by rememberSaveable { mutableStateOf(-1) }
+    LaunchedEffect(start, startKey) {
+        if (start != StartScreen.HOME && startKey != consumedKey) screen = start.toScreen()
+        consumedKey = startKey
+    }
 
     // The home card follows the store: refreshed when home is shown and after each sync.
     LaunchedEffect(screen, status.running) {
@@ -85,13 +90,16 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
         }
     }
 
-    // After the daily session or a round: a redo round while cards lack a real answer, else practice.
+    // After the daily session or a round: a redo round while cards lack a real answer, else
+    // practice once the gate is passed. During an emergency the fields of the state under it
+    // still tell which (redoCount > 0, or unlocked time > 0 for a passed gate).
     fun nextRound(g: GateStatus): CompleteAction? = when {
         !deps.focusGate.supported -> null
-        g.state == GateState.LOCKED_REDO -> CompleteAction(redoButtonLabel(g.redoCount)) {
+        g.redoCount > 0 -> CompleteAction(redoButtonLabel(g.redoCount)) {
             if (screen == Screen.REDO) deps.redo.open() else screen = Screen.REDO
         }
         g.state == GateState.LOCKED_SESSION || g.state == GateState.LOCKED_NO_CONTENT -> null
+        g.state == GateState.EMERGENCY && g.unlockedMs == 0L -> null
         else -> CompleteAction(Strings.gateEarnMoreTime) {
             if (screen == Screen.PRACTICE) deps.practice.open() else screen = Screen.PRACTICE
         }

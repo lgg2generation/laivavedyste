@@ -183,12 +183,12 @@ object GateRules {
         val session = input.session?.takeIf { it.date == today } ?: return base
         if (!session.complete) return base.copy(settled = session.settled, total = session.total)
         val counted = base.copy(settled = session.settled, total = session.total)
-        val redo = cardsNeedingRealAnswer(session, input.heldCardIds, input.answers, today, zone)
+        val redo = cardsNeedingRealAnswer(session.cardIds, session.startedAt, input.heldCardIds, input.answers, today, zone)
         if (redo.isNotEmpty()) return counted.copy(state = GateState.LOCKED_REDO, redoCount = redo.size)
         if (session.empty && !input.hasActiveContent) return counted.copy(state = GateState.LOCKED_NO_CONTENT)
 
         val opened = gateOpenedAt(session, input.heldCardIds, input.answers, today, zone)
-        val halves = topUpHalves(input.answers, opened, inclusive = session.empty, today, zone)
+        val halves = topUpHalves(input.answers, session.cardIds.toSet(), opened, inclusive = session.empty, today, zone)
         val unlocked = (DAILY_GATE_MINUTES + TOP_UP_MINUTES * (halves / HALVES_PER_TOP_UP)) * MINUTE_MS
         val remaining = (unlocked - counted.usedMs).coerceAtLeast(0L)
         return counted.copy(
@@ -200,34 +200,39 @@ object GateRules {
     }
 
     /** Counted rows (queued or synced) on [today]'s local date. */
-    private fun countedToday(answers: List<SnapshotReview>, today: LocalDate, zone: TimeZone): List<SnapshotReview> =
+    fun countedToday(answers: List<SnapshotReview>, today: LocalDate, zone: TimeZone): List<SnapshotReview> =
         answers.filter { it.syncState != SyncState.REJECTED && it.reviewedAt.toLocalDateTime(zone).date == today }
 
-    /** Each held plan card's earliest real answer today at or after the plan's start. */
+    /** Each held plan card's earliest real answer today at or after the plan's [startedAt]. */
     private fun firstRealAnswers(
-        session: TodaySession,
+        cardIds: List<String>,
+        startedAt: Instant,
         held: Set<String>,
         answers: List<SnapshotReview>,
         today: LocalDate,
         zone: TimeZone,
     ): Map<String, Instant> {
-        val plan = session.cardIds.toSet()
+        val plan = cardIds.toSet()
         return countedToday(answers, today, zone)
-            .filter { it.cardId in plan && it.cardId in held && it.reviewedAt >= session.startedAt && isRealAnswer(it) }
+            .filter { it.cardId in plan && it.cardId in held && it.reviewedAt >= startedAt && isRealAnswer(it) }
             .groupBy { it.cardId }
             .mapValues { (_, rows) -> rows.minOf { it.reviewedAt } }
     }
 
-    /** Plan cards the store still holds that have no real answer today, in plan order (FR-05). */
+    /**
+     * The plan's [cardIds] the store still holds ([held]) that have no real answer today at
+     * or after the plan's [startedAt], in plan order (FR-05).
+     */
     fun cardsNeedingRealAnswer(
-        session: TodaySession,
+        cardIds: List<String>,
+        startedAt: Instant,
         held: Set<String>,
         answers: List<SnapshotReview>,
         today: LocalDate,
         zone: TimeZone,
     ): List<String> {
-        val real = firstRealAnswers(session, held, answers, today, zone)
-        return session.cardIds.distinct().filter { it in held && it !in real }
+        val real = firstRealAnswers(cardIds, startedAt, held, answers, today, zone)
+        return cardIds.distinct().filter { it in held && it !in real }
     }
 
     /**
@@ -243,21 +248,24 @@ object GateRules {
     ): Instant {
         if (session.empty) return session.startedAt
         val completed = session.completedAt ?: session.startedAt
-        val latestFirst = firstRealAnswers(session, held, answers, today, zone).values.maxOrNull()
+        val latestFirst = firstRealAnswers(session.cardIds, session.startedAt, held, answers, today, zone).values.maxOrNull()
         return if (latestFirst != null && latestFirst > completed) latestFirst else completed
     }
 
     /**
      * Half cards toward top-ups (FR-06): counted rows on [today] after [opened] (at or after
-     * it when [inclusive]); each card once, with its highest weight.
+     * it when [inclusive]) on cards outside today's plan ([planCardIds]: they earned the gate
+     * and are never practice cards); each card once, with its highest weight.
      */
     fun topUpHalves(
         answers: List<SnapshotReview>,
+        planCardIds: Set<String>,
         opened: Instant,
         inclusive: Boolean,
         today: LocalDate,
         zone: TimeZone,
     ): Int = countedToday(answers, today, zone)
+        .filter { it.cardId !in planCardIds }
         .filter { if (inclusive) it.reviewedAt >= opened else it.reviewedAt > opened }
         .groupBy { it.cardId }
         .values

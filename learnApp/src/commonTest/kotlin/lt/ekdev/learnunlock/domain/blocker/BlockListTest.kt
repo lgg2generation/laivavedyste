@@ -112,4 +112,17 @@ class BlockListTest {
         assertEquals(emptySet(), BlockList.NEVER_BLOCK intersect BlockList.BLOCKED_APPS.keys)
         assertEquals(emptySet(), BlockList.NEVER_BLOCK intersect BlockList.BROWSERS.keys)
     }
+
+    @Test
+    fun fr09_aBlockedAppLeftVisibleInPictureInPictureStaysTracked() {
+        val visible = listOf("com.google.android.apps.maps", "com.google.android.youtube", "com.android.systemui")
+        val pkg = BlockList.visibleBlockedApp(visible)
+        assertEquals("com.google.android.youtube", pkg)
+        val label = BlockList.BLOCKED_APPS.getValue("com.google.android.youtube")
+        assertEquals(Decision.Block("YouTube"), BlockList.decideTarget(label, locked))
+        assertEquals(Decision.Count("YouTube"), BlockList.decideTarget(label, open))
+
+        assertEquals(null, BlockList.visibleBlockedApp(listOf("com.google.android.apps.maps", "com.android.systemui")))
+        assertEquals(null, BlockList.visibleBlockedApp(listOf("com.android.chrome", "com.whatsapp")))
+    }
 }

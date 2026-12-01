@@ -7,6 +7,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.ExperimentalTime
+import kotlin.time.TestTimeSource
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -29,11 +31,15 @@ class GateControllerTest {
     private val clock = TestClock(Instant.parse("2026-12-01T06:00:00Z"))
     private fun t(iso: String) = Instant.parse(iso)
 
+    @OptIn(ExperimentalTime::class)
+    private val monotonic = TestTimeSource()
+
     private inner class Harness(val scope: TestScope, val store: LocalStore) {
         val daily = SessionDriver(scope, store, clock)
         var gate = newGate()
 
-        fun newGate() = GateController(store, daily.controller, clock, { StandardStore.vilnius }, scope)
+        @OptIn(ExperimentalTime::class)
+        fun newGate() = GateController(store, daily.controller, clock, { StandardStore.vilnius }, scope, monotonic)
 
         suspend fun refresh(): GateStatus {
             gate.refresh()
@@ -265,5 +271,28 @@ class GateControllerTest {
         val h = harness()
         h.passGate()
         assertEquals(GateState.LOCKED_SESSION, h.gate.statusAt(t("2026-12-01T22:00:00Z")).state)
+    }
+
+    @Test
+    fun fr06_fifteenSecondsOfUseAreWrittenWithoutAFlush() = runTest {
+        val h = harness()
+        h.passGate()
+        h.report(15_000)
+
+        h.gate = h.newGate()
+        assertOpen(h.refresh(), 1_185_000)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    @Test
+    fun fr08_anEmergencyEndsByTheMonotonicClockWhenTheWallClockIsMovedBack() = runTest {
+        val h = harness()
+        assertTrue(h.gate.startEmergency("Instagram"))
+
+        // Five real minutes pass, but the wall clock was set back and shows 06:01.
+        monotonic += 5.minutes
+        clock.now = t("2026-12-01T06:01:00Z")
+
+        assertEquals(GateState.LOCKED_SESSION, h.gate.statusAt(clock.now).state)
     }
 }

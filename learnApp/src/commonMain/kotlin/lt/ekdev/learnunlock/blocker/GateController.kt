@@ -1,5 +1,7 @@
 package lt.ekdev.learnunlock.blocker
 
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +23,6 @@ import lt.ekdev.learnunlock.domain.blocker.GateState
 import lt.ekdev.learnunlock.domain.blocker.GateStatus
 import lt.ekdev.learnunlock.domain.blocker.TodaySession
 import lt.ekdev.learnunlock.domain.session.LessonStatus
-import lt.ekdev.learnunlock.domain.session.RedoPicker
 import lt.ekdev.learnunlock.domain.session.SessionPlan
 import lt.ekdev.learnunlock.domain.session.SessionProgress
 import lt.ekdev.learnunlock.session.SessionController
@@ -31,6 +32,14 @@ import lt.ekdev.learnunlock.session.SessionController
  * inputs (the daily [session]'s plan and progress, the snapshot, usage, the emergency log)
  * and caches them; [statusAt] re-evaluates the cached input with no SQL, so the Android
  * service may call it on every window event and tick. Store writes run one at a time.
+ *
+ * **Threading:** call every function from one thread, the main thread on Android, and give
+ * it a [scope] that runs there (the app's `Dispatchers.Main` scope): the cached input, the
+ * in-memory usage and the emergency deadline are plain fields, not synchronised. The store
+ * itself switches to its own dispatcher for SQL.
+ *
+ * A running emergency unlock also gets a deadline on [timeSource] (monotonic, immune to
+ * clock changes): it ends when either the wall clock or that deadline passes its end.
  */
 class GateController(
     private val store: LocalStore,
@@ -38,6 +47,7 @@ class GateController(
     private val clock: Clock,
     private val zoneOf: () -> TimeZone,
     private val scope: CoroutineScope,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val mutex = Mutex()
     private val _status = MutableStateFlow(GateStatus.Initial)
@@ -55,6 +65,10 @@ class GateController(
     // Use reported since the last write of `gate_usage`.
     private var unsavedMs = 0L
 
+    // The emergency unlock started by this process and its monotonic end.
+    private var emergencyId: String? = null
+    private var emergencyDeadline: TimeMark? = null
+
     /** Re-reads the gate's inputs from the store and evaluates them at the clock's time. */
     suspend fun refresh() {
         mutex.withLock { refreshLocked() }
@@ -63,7 +77,13 @@ class GateController(
     /** Re-evaluates the cached input at [now] (midnight, the end of an emergency, time left); no store read. */
     fun statusAt(now: Instant): GateStatus {
         val cached = input ?: return _status.value
-        val status = GateRules.evaluate(cached.copy(usage = usage), now, zoneOf())
+        var status = GateRules.evaluate(cached.copy(usage = usage), now, zoneOf())
+        val deadline = emergencyDeadline
+        if (status.state == GateState.EMERGENCY && deadline != null && deadline.hasPassedNow()) {
+            // The wall clock was moved back during the unlock: end it by the monotonic clock.
+            val ended = cached.emergencies.map { if (it.id == emergencyId && it.endsAt > now) it.copy(endsAt = now) else it }
+            status = GateRules.evaluate(cached.copy(usage = usage, emergencies = ended), now, zoneOf())
+        }
         _status.value = status
         return status
     }
@@ -108,7 +128,8 @@ class GateController(
         val current = statusAt(now)
         if (!GateRules.canStartEmergency(current)) return@withLock false
         val safeLabel = if (label in KNOWN_LABELS) label else UNKNOWN_LABEL
-        store.recordEmergencyUnlock(now, now + EMERGENCY_DURATION, safeLabel)
+        emergencyId = store.recordEmergencyUnlock(now, now + EMERGENCY_DURATION, safeLabel)
+        emergencyDeadline = timeSource.markNow() + EMERGENCY_DURATION
         refreshLocked()
         true
     }
@@ -134,7 +155,7 @@ class GateController(
                 empty = it.isEmpty,
                 settled = progress.settledCount,
                 total = progress.totalCount,
-                cardIds = RedoPicker.planCardIds(it),
+                cardIds = it.cardIds,
             )
         }
         if (!usageLoaded) {

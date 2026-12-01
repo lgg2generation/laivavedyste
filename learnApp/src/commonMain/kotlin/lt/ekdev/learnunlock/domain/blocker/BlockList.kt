@@ -129,6 +129,16 @@ object BlockList {
     }
 
     /**
+     * A blocked app that is still visible although another app is in front (picture in
+     * picture, split screen): the first of [visiblePackages] (packages of the windows on
+     * screen, no content) that is in [BLOCKED_APPS] and not in [NEVER_BLOCK], or null. The
+     * service keeps tracking it, charging its time while open and closing it when the gate
+     * no longer allows it.
+     */
+    fun visibleBlockedApp(visiblePackages: Collection<String>): String? =
+        visiblePackages.firstOrNull { it in BLOCKED_APPS && it !in NEVER_BLOCK }
+
+    /**
      * The decision for a target already found by [decide] (the service re-decides it on
      * every tick, without reading the window again): `Free` during an emergency, `Count`
      * while open, else `Block`.

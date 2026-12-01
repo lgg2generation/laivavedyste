@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
@@ -31,7 +32,8 @@ private const val WARN_AT_MS = 60_000L
  *
  * It reads only: the package and window class name of window events (the class name only to
  * tell an activity switch from a dialog), the default keyboard's package, the package of the
- * active window, and the text of the Chrome and Samsung Internet address bars, which is
+ * active window and of the other windows on screen (to follow a blocked app left in picture
+ * in picture), and the text of the Chrome and Samsung Internet address bars, which is
  * passed to [BlockList.siteOf] and dropped. Nothing read is stored, logged or sent (FR-09).
  */
 class BlockerService : AccessibilityService() {
@@ -47,17 +49,22 @@ class BlockerService : AccessibilityService() {
     private var lastBrowserScan = 0L
     private var keyboardPackage: String? = null
 
-    /** Last verdict per browser; the address bar is hidden in full-screen video. */
-    private val browserVerdict = mutableMapOf<String, Target?>()
+    /**
+     * Last verdict per browser and its window id; the address bar is hidden in full-screen
+     * video, so the verdict of the same window is kept until its address bar is read again.
+     */
+    private val browserVerdict = mutableMapOf<String, Pair<Int, Target?>>()
 
-    private val gate: GateController get() = AppGraph.get(applicationContext).gate
+    private var cachedGate: GateController? = null
+    private val gate: GateController
+        get() = cachedGate ?: AppGraph.get(applicationContext).gate.also { cachedGate = it }
 
     private val tick = object : Runnable {
         override fun run() {
             val target = current ?: return
             // Fallback for a missed window event: another app is in front.
             val front = rootInActiveWindow?.packageName?.toString()
-            if (front != null && front != target.pkg && !isOverlay(front)) {
+            if (front != null && front != target.pkg && !isOverlay(front) && target.pkg !in visiblePackages()) {
                 leave()
                 return
             }
@@ -82,7 +89,7 @@ class BlockerService : AccessibilityService() {
     override fun onServiceConnected() {
         keyboardPackage = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
             ?.substringBefore('/')
-        val gate = gate
+        val gate = AppGraph.get(applicationContext).gate.also { cachedGate = it }
         AppGraph.scope.launch { gate.refresh() }
     }
 
@@ -104,9 +111,22 @@ class BlockerService : AccessibilityService() {
             label != null -> if (current?.key != pkg && (windowChanged || isInFront(pkg))) {
                 enter(Target(pkg, label, pkg))
             }
-            windowChanged && isActivity(pkg, event.className) -> leave()
+            windowChanged && isActivity(pkg, event.className) -> {
+                leave()
+                followVisibleBlockedApp()
+            }
         }
     }
+
+    /** A blocked app left on screen in picture in picture stays tracked (and charged, or closed). */
+    private fun followVisibleBlockedApp() {
+        val pkg = BlockList.visibleBlockedApp(visiblePackages()) ?: return
+        enter(Target(pkg, BlockList.BLOCKED_APPS.getValue(pkg), pkg))
+    }
+
+    /** Packages of the windows on screen (needs flagRetrieveInteractiveWindows); no content. */
+    private fun visiblePackages(): List<String> =
+        runCatching { windows.mapNotNull { it.root?.packageName?.toString() } }.getOrDefault(emptyList())
 
     override fun onInterrupt() {}
 
@@ -128,14 +148,17 @@ class BlockerService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) return
 
+        val windowId = root.windowId
         // Read into a local, matched to a label, then dropped: never kept or logged.
         val addressBar = BlockList.BROWSERS.getValue(pkg).firstNotNullOfOrNull { id ->
             root.findAccessibilityNodeInfosByViewId(id).firstOrNull()?.text?.toString()
         }
         if (addressBar != null) {
-            browserVerdict[pkg] = BlockList.siteOf(addressBar)?.let { Target("web:$pkg:$it", it, pkg) }
+            browserVerdict[pkg] = windowId to BlockList.siteOf(addressBar)?.let { Target("web:$pkg:$it", it, pkg) }
+        } else if (windowChanged && browserVerdict[pkg]?.first != windowId) {
+            browserVerdict.remove(pkg) // another browser window: the old verdict does not apply
         }
-        val verdict = browserVerdict[pkg]
+        val verdict = browserVerdict[pkg]?.takeIf { it.first == windowId }?.second
         when {
             verdict != null -> enter(verdict)
             windowChanged || addressBar != null -> leave()
@@ -186,7 +209,13 @@ class BlockerService : AccessibilityService() {
     private fun block(target: Target) {
         current = null
         handler.removeCallbacks(tick)
-        performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        // Home only when the blocked app itself is in front (never over another app); a
+        // blocked app left in picture in picture is asked to close its window instead.
+        if (rootInActiveWindow?.packageName?.toString() == target.pkg) {
+            performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        } else {
+            dismissWindowOf(target.pkg)
+        }
         val gate = gate
         AppGraph.scope.launch { gate.flush() }
         val now = SystemClock.elapsedRealtime()
@@ -199,6 +228,13 @@ class BlockerService : AccessibilityService() {
                     .putExtra(BlockActivity.EXTRA_LABEL, target.label)
                     .putExtra(BlockActivity.EXTRA_PACKAGE, target.pkg),
             )
+        }
+    }
+
+    private fun dismissWindowOf(pkg: String) {
+        runCatching {
+            windows.firstOrNull { it.root?.packageName?.toString() == pkg }
+                ?.root?.performAction(AccessibilityNodeInfo.ACTION_DISMISS)
         }
     }
 

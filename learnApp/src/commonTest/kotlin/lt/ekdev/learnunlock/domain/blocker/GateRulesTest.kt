@@ -151,6 +151,7 @@ class GateRulesTest {
         assertOpen(eval(passedInput(), t("2026-12-01T21:59:59Z")), 1_200_000L, 0)
         val after = eval(passedInput(), t("2026-12-01T22:00:00Z"))
         assertEquals(GateState.LOCKED_SESSION, after.state)
+        assertEquals(0, after.settled)
         assertEquals(0, after.total)
     }
 
@@ -368,5 +369,14 @@ class GateRulesTest {
         assertEquals("4:05", formatMinutes(245_000))
         assertEquals("0:00", formatMinutes(-1))
         assertEquals("20:00", formatMinutes(1_200_000))
+    }
+
+    @Test
+    fun fr06_planCardsAnsweredAgainDoNotCountTowardTopUps() {
+        val cards = listOf("a", "b", "c", "d", "e")
+        val first = cards.mapIndexed { i, c -> typed(c, z("05:4$i")) }
+        val again = cards.mapIndexed { i, c -> typed(c, z("06:1$i")) }
+        val input = GateInput(session(cards), cards.toSet(), true, first + again, null, emptyList())
+        assertOpen(eval(input), 1_200_000L, 0)
     }
 }

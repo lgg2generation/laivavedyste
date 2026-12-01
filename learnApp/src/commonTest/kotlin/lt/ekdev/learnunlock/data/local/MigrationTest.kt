@@ -1,5 +1,6 @@
 package lt.ekdev.learnunlock.data.local
 
+import app.cash.sqldelight.db.QueryResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -31,6 +32,17 @@ class MigrationTest {
         LearnDatabase.Schema.migrate(driver, 1, 2)
 
         assertEquals(2L, LearnDatabase.Schema.version)
+        val columns = driver.executeQuery(
+            identifier = null,
+            sql = "PRAGMA table_info(emergency_unlock)",
+            mapper = { cursor ->
+                val names = mutableListOf<String?>()
+                while (cursor.next().value) names += cursor.getString(1)
+                QueryResult.Value(names)
+            },
+            parameters = 0,
+        ).value
+        assertEquals(listOf("id", "started_at", "ends_at", "label"), columns)
         val kept = assertNotNull(store.review("r1"))
         assertEquals("c1", kept.cardId)
         assertEquals(reviewedAt, kept.reviewedAt)

@@ -4,8 +4,8 @@
 The accessibility service reads the foreground package and the address bar of
 Chrome and Samsung Internet; nothing it reads may be stored, logged or sent.
 This check fails when a Kotlin file under any ``blocker/`` folder of the
-scanned tree calls ``Log.<level>(`` or ``println(`` / ``print(`` outside a
-comment, and when the tree has no ``blocker/`` folder at all (a rename must not
+scanned tree calls ``Log.<level>(``, ``println(`` / ``print(`` (also as
+``System.out.println(``) or ``printStackTrace(`` outside a comment or string, and when the tree has no ``blocker/`` folder at all (a rename must not
 switch the check off).
 
 Usage: check_blocker_logging.py [src_dir]   (default learnApp/src)
@@ -22,18 +22,26 @@ DEFAULT_SRC = "learnApp/src"
 
 _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("Log.", re.compile(r"(?<!\w)Log\s*\.\s*\w+\s*\(")),
-    ("println", re.compile(r"(?<![\w.])println\s*\(")),
-    ("print", re.compile(r"(?<![\w.])print\s*\(")),
+    ("println", re.compile(r"(?<!\w)println\s*\(")),
+    ("print", re.compile(r"(?<!\w)print\s*\(")),
+    ("printStackTrace", re.compile(r"(?<!\w)printStackTrace\s*\(")),
 ]
 
 
 def mask(source: str) -> str:
-    """Blank out comments and string contents, keeping newlines and the quotes."""
+    """Blank out comments, string and char literal contents, keeping newlines and quotes."""
     out: list[str] = []
     i, n = 0, len(source)
     while i < n:
         c = source[i]
-        if c == '"':
+        if c == "'":
+            # A char literal: 'x', '\'', '\u0041'; its content cannot start a string.
+            j = i + 1
+            while j < n and source[j] != "'" and source[j] != "\n":
+                j += 2 if source[j] == "\\" else 1
+            out.append("'" + " " * max(0, j - i - 1) + (source[j] if j < n else ""))
+            i = j + 1
+        elif c == '"':
             j = i + 1
             while j < n and source[j] != '"' and source[j] != "\n":
                 j += 2 if source[j] == "\\" else 1
