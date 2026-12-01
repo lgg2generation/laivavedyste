@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
-from learn_backend.api.errors import delete_or_conflict, field_errors, not_found
+from learn_backend.api.errors import commit_or_422, delete_or_conflict, field_errors, get_or_404
 from learn_backend.content_rules import lesson_errors
 from learn_backend.db import get_session
 from learn_backend.models import Lesson, LessonStatus, Topic
@@ -21,10 +21,7 @@ _RULE_FIELDS = ("type", "body_md", "media_url", "video_start_s", "video_end_s", 
 
 
 def _get(session: Session, lesson_id: uuid.UUID) -> Lesson:
-    lesson = session.get(Lesson, lesson_id)
-    if lesson is None:
-        raise not_found("lesson")
-    return lesson
+    return get_or_404(session, Lesson, lesson_id, "lesson")
 
 
 def _check(session: Session, fields: dict[str, Any]) -> None:
@@ -36,7 +33,7 @@ def _check(session: Session, fields: dict[str, Any]) -> None:
 
 
 def _saved(session: Session, lesson: Lesson) -> LessonOut:
-    session.commit()
+    commit_or_422(session, "topic_id")
     session.refresh(lesson)
     return LessonOut.model_validate(lesson)
 

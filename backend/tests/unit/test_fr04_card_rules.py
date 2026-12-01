@@ -68,3 +68,11 @@ def test_fr04_six_options_are_allowed() -> None:
 @pytest.mark.parametrize("card_type", ["explain_back", "code", "image_occlusion", "podcast"])
 def test_fr04_later_card_types_are_not_accepted_yet(card_type: str) -> None:
     assert _fields(card_errors({**RECALL, "type": card_type})) == {"type"}
+
+
+def test_fr04_options_and_answer_compare_stripped() -> None:
+    assert card_errors({**MCQ, "options": [" stdio ", "gRPC"], "answer": "stdio"}) == []
+    assert card_errors({**MCQ, "options": ["stdio", "gRPC"], "answer": " stdio\n"}) == []
+    assert _fields(card_errors({**MCQ, "options": ["stdio", "stdio "], "answer": "stdio"})) == {
+        "options"
+    }

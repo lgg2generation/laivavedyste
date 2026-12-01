@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
-from learn_backend.api.errors import conflict, delete_or_conflict, is_unique_violation, not_found
+from learn_backend.api.errors import conflict, delete_or_conflict, get_or_404, is_unique_violation
 from learn_backend.db import get_session
 from learn_backend.models import Topic
 from learn_backend.schemas import TopicCreate, TopicOut, TopicUpdate
@@ -19,10 +19,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 def _get(session: Session, topic_id: uuid.UUID) -> Topic:
-    topic = session.get(Topic, topic_id)
-    if topic is None:
-        raise not_found("topic")
-    return topic
+    return get_or_404(session, Topic, topic_id, "topic")
 
 
 def _commit(session: Session, topic: Topic) -> TopicOut:

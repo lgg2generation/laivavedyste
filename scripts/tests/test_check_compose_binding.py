@@ -43,6 +43,13 @@ class ProblemsTest(unittest.TestCase):
         config["services"]["api"]["ports"] = []
         self.assertTrue(any("8000" in p for p in ccb.problems(config, IP)))
 
+    def test_api_must_publish_only_8000(self):
+        config = load("compose_good.json")
+        extra = dict(config["services"]["api"]["ports"][0], published="9000", target=9000)
+        config["services"]["api"]["ports"].append(extra)
+        found = ccb.problems(config, IP)
+        self.assertTrue(any(p.startswith("api:") and "9000" in p for p in found), found)
+
     def test_other_address_is_rejected(self):
         self.assertTrue(ccb.problems(load("compose_good.json"), "100.64.0.9"))
 

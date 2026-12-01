@@ -6,7 +6,7 @@
 
 Fails (exit 1, one line per problem, naming the service) unless every
 published port of every service is bound to $TAILSCALE_IP, `api` publishes
-8000, `db` publishes nothing, and no service uses the host network.
+only 8000, `db` publishes nothing, and no service uses the host network.
 """
 
 import argparse
@@ -52,8 +52,8 @@ def problems(config: dict, tailscale_ip: str) -> list[str]:
             for p in services["api"].get("ports") or []
             if isinstance(p, dict)
         }
-        if "8000" not in published:
-            found.append("api: must publish port 8000")
+        if published != {"8000"}:
+            found.append(f"api: must publish exactly port 8000, publishes {sorted(published)}")
     return found
 
 

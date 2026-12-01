@@ -159,7 +159,7 @@ class Card(Base):
     prompt: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str | None] = mapped_column(Text)
     explanation: Mapped[str | None] = mapped_column(Text)
-    options: Mapped[list[str] | None] = mapped_column(JSONB)
+    options: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     # FSRS state: read-only through the API; change #3 owns the scheduling.
     stability: Mapped[float | None] = mapped_column(Double)
     difficulty: Mapped[float | None] = mapped_column(Double)
@@ -193,5 +193,5 @@ class Review(Base):
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     answer_mode: Mapped[AnswerMode | None] = mapped_column(_pg_enum(AnswerMode, "answer_mode"))
     answer_text: Mapped[str | None] = mapped_column(Text)
-    llm_grade: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    llm_grade: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = _created_at()

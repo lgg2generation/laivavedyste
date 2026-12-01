@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from learn_backend.models import Card, CardType, Lesson
+from learn_backend.models import Lesson
 
 YOUTUBE = "https://www.youtube.com/watch?v=zjkBMFhNj_g"
 
@@ -236,15 +236,13 @@ def test_fr03_delete_a_lesson(client: TestClient, topic_id: str) -> None:
     assert client.get(f"/lessons/{lesson['id']}").status_code == 404
 
 
-def test_fr03_delete_blocked_by_references(
-    client: TestClient, topic_id: str, db_session: Session
-) -> None:
+def test_fr03_delete_blocked_by_references(client: TestClient, topic_id: str) -> None:
     lesson = _create(client, _text_body(topic_id))
-    # Seeded directly so this test does not depend on the cards API.
-    db_session.add(
-        Card(lesson_id=uuid.UUID(lesson["id"]), type=CardType.recall, prompt="Q?", answer="A")
+    card = client.post(
+        "/cards",
+        json={"lesson_id": lesson["id"], "type": "recall", "prompt": "Q?", "answer": "A"},
     )
-    db_session.commit()
+    assert card.status_code == 201, card.text
 
     assert client.delete(f"/topics/{topic_id}").status_code == 409
     assert client.get(f"/topics/{topic_id}").status_code == 200

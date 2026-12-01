@@ -1,5 +1,6 @@
 """Shared error responses for the content routers."""
 
+import uuid
 from collections.abc import Iterable
 
 from fastapi import HTTPException, status
@@ -44,4 +45,23 @@ def delete_or_conflict(session: Session, row: object, what: str) -> None:
         session.rollback()
         if is_foreign_key_violation(exc):
             raise conflict(f"{what} is still referenced") from None
+        raise
+
+
+def get_or_404[Row](session: Session, model: type[Row], row_id: uuid.UUID, what: str) -> Row:
+    row = session.get(model, row_id)
+    if row is None:
+        raise not_found(what)
+    return row
+
+
+def commit_or_422(session: Session, reference_field: str) -> None:
+    """Commit; a foreign-key violation (the referenced row vanished meanwhile) is a 422
+    on `reference_field`, like the up-front existence check."""
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if is_foreign_key_violation(exc):
+            raise field_errors([(reference_field, "unknown reference")]) from None
         raise

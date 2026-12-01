@@ -135,3 +135,19 @@ def test_fr04_card_with_reviews_cannot_be_deleted(db_session: Session, card: Car
         db_session.execute(text("DELETE FROM cards WHERE id = :id"), {"id": card.id})
         db_session.commit()
     db_session.rollback()
+
+
+def test_fr04_python_none_in_json_columns_is_sql_null(db_session: Session, card: Card) -> None:
+    recall = Card(lesson_id=card.lesson_id, type=CardType.recall, prompt="Q", answer="A")
+    recall.options = None
+    review = _review(card, 3, 4200)
+    review.llm_grade = None
+    db_session.add_all([recall, review])
+    db_session.commit()
+
+    assert db_session.scalar(
+        text("SELECT options IS NULL FROM cards WHERE id = :id"), {"id": recall.id}
+    )
+    assert db_session.scalar(
+        text("SELECT llm_grade IS NULL FROM reviews WHERE id = :id"), {"id": review.id}
+    )

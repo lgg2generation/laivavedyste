@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from learn_backend.models import Card, Review
@@ -72,7 +72,15 @@ def _error_fields(response) -> set[str]:
     return {str(part) for error in response.json()["detail"] for part in error["loc"]}
 
 
-def test_fr04_create_a_recall_card(client: TestClient, lesson_id: str) -> None:
+def _options_is_sql_null(db_session: Session, card_id: str) -> bool:
+    return bool(
+        db_session.scalar(
+            text("SELECT options IS NULL FROM cards WHERE id = :id"), {"id": uuid.UUID(card_id)}
+        )
+    )
+
+
+def test_fr04_create_a_recall_card(client: TestClient, lesson_id: str, db_session: Session) -> None:
     response = client.post("/cards", json=_recall(lesson_id))
 
     assert response.status_code == 201
@@ -83,6 +91,18 @@ def test_fr04_create_a_recall_card(client: TestClient, lesson_id: str) -> None:
     assert (body["stability"], body["difficulty"], body["last_review"]) == (None, None, None)
     due = datetime.fromisoformat(body["due"])
     assert abs(due - datetime.now(UTC)) < timedelta(seconds=60)
+    assert _options_is_sql_null(db_session, body["id"])
+
+
+def test_fr04_recall_options_stay_sql_null(
+    client: TestClient, lesson_id: str, db_session: Session
+) -> None:
+    card = _create(client, _recall(lesson_id, options=None))
+    patched = client.patch(f"/cards/{card['id']}", json={"options": None, "answer": "RAG"})
+
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["options"] is None
+    assert _options_is_sql_null(db_session, card["id"])
 
 
 def test_fr04_create_a_multiple_choice_card(client: TestClient, lesson_id: str) -> None:

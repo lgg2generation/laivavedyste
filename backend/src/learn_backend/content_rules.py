@@ -122,7 +122,12 @@ def card_errors(fields: Mapping[str, Any]) -> Errors:
     else:
         option_errors = _options_errors(options)
         errors.extend(option_errors)
-        if not option_errors and not _blank(answer) and answer not in options:
+        if (
+            not option_errors
+            and isinstance(answer, str)
+            and not _blank(answer)
+            and answer.strip() not in {str(option).strip() for option in options}
+        ):
             errors.append(("answer", "must be one of the options"))
 
     return errors

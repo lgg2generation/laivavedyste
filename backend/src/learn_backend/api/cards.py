@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
-from learn_backend.api.errors import delete_or_conflict, field_errors, not_found
+from learn_backend.api.errors import commit_or_422, delete_or_conflict, field_errors, get_or_404
 from learn_backend.content_rules import card_errors
 from learn_backend.db import get_session
 from learn_backend.models import Card, Lesson
@@ -21,10 +21,7 @@ _RULE_FIELDS = ("type", "prompt", "answer", "explanation", "options")
 
 
 def _get(session: Session, card_id: uuid.UUID) -> Card:
-    card = session.get(Card, card_id)
-    if card is None:
-        raise not_found("card")
-    return card
+    return get_or_404(session, Card, card_id, "card")
 
 
 def _check(fields: dict[str, Any]) -> None:
@@ -34,7 +31,7 @@ def _check(fields: dict[str, Any]) -> None:
 
 
 def _saved(session: Session, card: Card) -> CardOut:
-    session.commit()
+    commit_or_422(session, "lesson_id")
     session.refresh(card)
     return CardOut.model_validate(card)
 
