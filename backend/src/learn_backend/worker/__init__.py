@@ -1,4 +1,4 @@
-"""The news pipeline worker (FR-13) and the grader (FR-23):
+"""The news pipeline worker (FR-13) and the grader (FR-24):
 `python -m learn_backend.worker run-once | loop | grade-loop`.
 
 Same package and image as the API, separate compose services and processes. Only
@@ -106,7 +106,7 @@ def grade_loop(
         except ProviderFatal:
             raise
         except Exception as exc:
-            # Only the type: the message could quote an answer (FR-23).
+            # Only the type: the message could quote an answer (FR-24).
             log.error("grade run failed: %s; retrying in %d s", type(exc).__name__, int(poll_s))
             outcome = "error"
         if outcome != "graded":
@@ -163,7 +163,7 @@ class Deps:
     schema_revision: Callable[[Any], str | None]
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
-    # Builds the callable that grades one pending grade (FR-23).
+    # Builds the callable that grades one pending grade (FR-24).
     make_grader: Callable[[GraderSettings], Callable[[], str]] = _real_grader
 
 

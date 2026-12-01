@@ -257,7 +257,7 @@ class ReviewResult(BaseModel):
     card: CardOut
 
 
-# Explain-it-back grades (FR-23)
+# Explain-it-back grades (FR-24)
 
 
 def _not_blank(value: str) -> str:

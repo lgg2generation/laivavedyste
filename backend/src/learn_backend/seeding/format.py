@@ -45,7 +45,7 @@ INT32_MAX = 2**31 - 1
 # Seed rules, stricter than the API.
 MIN_CARDS, MAX_CARDS = 3, 8
 MAX_RECALL_ANSWER = 60
-# An explain-back answer lists the key points an explanation must cover (FR-23).
+# An explain-back answer lists the key points an explanation must cover (FR-24).
 MAX_EXPLAIN_ANSWER = 400
 MAX_EXPLAIN_CARDS = 1
 MIN_SEED_OPTIONS, MAX_SEED_OPTIONS = 3, 5

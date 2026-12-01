@@ -30,7 +30,7 @@ The app talks plain HTTP to the backend over the tailnet, and only to `*.ts.net`
 
 ## Amended 2026-12-01: grading process
 
-Explain-it-back grading (FR-23) runs in a separate `grader` compose service (same image, no port) that holds the provider key, not in the API: the API stays key-free, the phone polls `GET /grades/{id}`. The orchestrator's choice (change `add-explain-grading`); Edgar may switch to synchronous grading in the API.
+Explain-it-back grading (FR-24) runs in a separate `grader` compose service (same image, no port) that holds the provider key, not in the API: the API stays key-free, the phone polls `GET /grades/{id}`. The orchestrator's choice (change `add-explain-grading`); Edgar may switch to synchronous grading in the API.
 
 ## Amended 2026-12-01: speech-to-text
 

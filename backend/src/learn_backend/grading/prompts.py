@@ -3,7 +3,7 @@
 Instructions live only in the system prompt. The lesson, the card and the learner's
 answer are untrusted text and go only into data blocks (SEC-01). The schema sets
 `additionalProperties: false`, so a reply carrying any other field (a `rating`,
-say) is invalid output (FR-23).
+say) is invalid output (FR-24).
 """
 
 from typing import Any
@@ -13,7 +13,7 @@ from learn_backend.llm.schema import check_schema
 
 GRADE_MAX_TOKENS = 800
 # A graded answer is at most this many Unicode code points (Python len, Postgres
-# char_length); a late grade keeps the first ones (FR-23).
+# char_length); a late grade keeps the first ones (FR-24).
 MAX_ANSWER_TEXT = 4_000
 MAX_LESSON_CHARS = 24_000
 MAX_MISSING_POINTS = 5

@@ -1,4 +1,4 @@
-"""`POST /grades` queues a live grade; `GET /grades/{review_id}` reads it (FR-23).
+"""`POST /grades` queues a live grade; `GET /grades/{review_id}` reads it (FR-24).
 
 The API only writes and reads `grades` rows: it never calls a model and holds no
 provider key. The `grader` process does the grading (NFR-01). It may import
@@ -105,7 +105,7 @@ def get_grade(review_id: uuid.UUID, session: SessionDep) -> GradeOut:
 
 
 def add_late_grade(session: Session, card: Card, review: Review, now: datetime) -> None:
-    """Queue a late grade for an explain answer recorded offline (FR-23), in the
+    """Queue a late grade for an explain answer recorded offline (FR-24), in the
     review's transaction. Never changes the review or the card."""
     text = review.answer_text
     if (

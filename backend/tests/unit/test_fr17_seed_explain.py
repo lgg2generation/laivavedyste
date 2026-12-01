@@ -1,4 +1,4 @@
-"""FR-17 / FR-23: explain-back cards in seed files (stdlib only)."""
+"""FR-17 / FR-24: explain-back cards in seed files (stdlib only)."""
 
 import shutil
 from pathlib import Path

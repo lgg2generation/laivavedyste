@@ -1,4 +1,4 @@
-"""FR-23: POST /grades, GET /grades/{review_id} and late grading through POST /reviews."""
+"""FR-24: POST /grades, GET /grades/{review_id} and late grading through POST /reviews."""
 
 import uuid
 from collections.abc import Callable
@@ -134,7 +134,7 @@ def _add(db_session: Session, card_id: str, **fields: Any) -> Grade:
     return grade
 
 
-def test_fr23_request_a_grade(client: TestClient, card_e: str, db_session: Session) -> None:
+def test_fr24_request_a_grade(client: TestClient, card_e: str, db_session: Session) -> None:
     review_id = str(uuid.uuid4())
 
     posted = client.post("/grades", json=_body(card_e, review_id))
@@ -159,7 +159,7 @@ def test_fr23_request_a_grade(client: TestClient, card_e: str, db_session: Sessi
     )
 
 
-def test_fr23_only_explain_cards_are_graded(
+def test_fr24_only_explain_cards_are_graded(
     client: TestClient, recall_card: str, db_session: Session
 ) -> None:
     for card_id in (recall_card, str(uuid.uuid4())):
@@ -181,7 +181,7 @@ def test_fr23_only_explain_cards_are_graded(
         ({"score": 3}, "score"),
     ],
 )
-def test_fr23_invalid_grade_requests(
+def test_fr24_invalid_grade_requests(
     client: TestClient, card_e: str, db_session: Session, change: dict, field: str
 ) -> None:
     response = client.post("/grades", json=_body(card_e, **change))
@@ -191,13 +191,13 @@ def test_fr23_invalid_grade_requests(
     assert _grade_count(db_session) == 0
 
 
-def test_fr23_an_answer_of_4000_code_points_is_accepted(client: TestClient, card_e: str) -> None:
+def test_fr24_an_answer_of_4000_code_points_is_accepted(client: TestClient, card_e: str) -> None:
     response = client.post("/grades", json=_body(card_e, answer_text="a" * 4000))
 
     assert response.status_code == 202
 
 
-def test_fr23_replaying_a_grade_request(
+def test_fr24_replaying_a_grade_request(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     body = _body(card_e)
@@ -215,7 +215,7 @@ def test_fr23_replaying_a_grade_request(
     assert grade.answer_text == body["answer_text"]
 
 
-def test_fr23_unknown_grade_and_missing_token(
+def test_fr24_unknown_grade_and_missing_token(
     client: TestClient, anon_client: TestClient, card_e: str, db_session: Session
 ) -> None:
     body = _body(card_e)
@@ -226,7 +226,7 @@ def test_fr23_unknown_grade_and_missing_token(
     assert _grade_count(db_session) == 0
 
 
-def test_fr23_the_queue_is_bounded(client: TestClient, card_e: str, db_session: Session) -> None:
+def test_fr24_the_queue_is_bounded(client: TestClient, card_e: str, db_session: Session) -> None:
     for _ in range(19):
         _add(db_session, card_e)
     grading = _add(db_session, card_e, status="grading", claimed_at=NOW)
@@ -246,7 +246,7 @@ def test_fr23_the_queue_is_bounded(client: TestClient, card_e: str, db_session: 
     assert client.post("/grades", json=_body(card_e)).status_code == 202
 
 
-def test_fr23_late_grades_do_not_fill_the_queue(
+def test_fr24_late_grades_do_not_fill_the_queue(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     for _ in range(30):
@@ -255,7 +255,7 @@ def test_fr23_late_grades_do_not_fill_the_queue(
     assert client.post("/grades", json=_body(card_e)).status_code == 202
 
 
-def test_fr23_answer_length_counts_code_points(
+def test_fr24_answer_length_counts_code_points(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     live_text = "a" * 3999 + "\U0001f600"
@@ -275,7 +275,7 @@ def test_fr23_answer_length_counts_code_points(
     assert str(by_source["late"].review_id) == review_id
 
 
-def test_fr23_answers_recorded_offline_are_graded_later(
+def test_fr24_answers_recorded_offline_are_graded_later(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     review_id = str(uuid.uuid4())
@@ -301,7 +301,7 @@ def test_fr23_answers_recorded_offline_are_graded_later(
     )
 
 
-def test_fr23_reviews_that_get_no_late_grade(
+def test_fr24_reviews_that_get_no_late_grade(
     client: TestClient, card_e: str, recall_card: str, db_session: Session
 ) -> None:
     existing = _add(db_session, card_e, answer_text="Live text.")
@@ -326,7 +326,7 @@ def test_fr23_reviews_that_get_no_late_grade(
     assert (grade.review_id, grade.answer_text) == (existing.review_id, "Live text.")
 
 
-def test_fr23_a_grade_never_changes_the_schedule(
+def test_fr24_a_grade_never_changes_the_schedule(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     grade = _add(
@@ -374,7 +374,7 @@ def test_fr23_a_grade_never_changes_the_schedule(
     assert (stored.status, stored.score, stored.answer_text) == ("done", 0, "x")
 
 
-def test_fr23_deleting_a_card_deletes_its_grades(
+def test_fr24_deleting_a_card_deletes_its_grades(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     _add(db_session, card_e)
@@ -383,7 +383,7 @@ def test_fr23_deleting_a_card_deletes_its_grades(
     assert _grade_count(db_session) == 0
 
 
-def test_fr23_get_shows_a_finished_grade(
+def test_fr24_get_shows_a_finished_grade(
     client: TestClient, card_e: str, db_session: Session
 ) -> None:
     grade = _add(db_session, card_e, created_at=NOW)

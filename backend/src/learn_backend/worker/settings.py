@@ -1,4 +1,4 @@
-"""Worker and grader settings from env (stdlib only, FR-13, FR-23, SEC-02).
+"""Worker and grader settings from env (stdlib only, FR-13, FR-24, SEC-02).
 
 The API's `config.load_settings` reads none of these: only the worker and the
 grader need the provider, and each requires only its own roles' model variables.
@@ -76,7 +76,7 @@ def load_worker_settings(env: Mapping[str, str]) -> WorkerSettings:
 
 @dataclass(frozen=True)
 class GraderSettings:
-    """The `grader` process (FR-23): role `grade` only, its own daily token cap."""
+    """The `grader` process (FR-24): role `grade` only, its own daily token cap."""
 
     database_url: str = field(repr=False)
     llm: LlmSettings

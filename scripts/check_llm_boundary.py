@@ -10,7 +10,7 @@ Scans git-tracked files under backend/src/ and prints `path:line: reason` for:
 - an import of learn_backend.pipeline.fetch, learn_backend.pipeline.process,
   learn_backend.worker or learn_backend.grading.run from learn_backend/api/ or
   learn_backend/main.py: the API process never fetches URLs, runs the pipeline,
-  loads the worker or loads model-calling grading code (NFR-01, FR-23).
+  loads the worker or loads model-calling grading code (NFR-01, FR-24).
 
 Exit 1 on any hit, 2 if the root or the file list cannot be read, else 0.
 """

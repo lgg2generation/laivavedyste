@@ -9,7 +9,7 @@ published port of every service is bound to $TAILSCALE_IP, `api` publishes
 only 8000, `db` publishes nothing, and no service uses the host network.
 When a `worker` service is present (FR-13) it must run the `learn-backend`
 image as `python -m learn_backend.worker loop` and publish nothing; when a
-`grader` service is present (FR-23) it must run the same image as
+`grader` service is present (FR-24) it must run the same image as
 `python -m learn_backend.worker grade-loop` and publish nothing. The provider
 key `ANTHROPIC_API_KEY` may appear only in the worker's and the grader's
 environments (NFR-01, NFR-02).

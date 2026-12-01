@@ -364,13 +364,13 @@ class LlmCall(Base):
     created_at: Mapped[datetime] = _created_at()
 
 
-# Explain-it-back grading (FR-23)
+# Explain-it-back grading (FR-24)
 
 
 class Grade(Base):
     """A model's grade of one explanation, keyed by the answer's client-generated review
     id. No foreign key to `reviews`: a live grade is written before its review exists.
-    A grade only suggests a rating; it never changes a review or a card (FR-23, SEC-01)."""
+    A grade only suggests a rating; it never changes a review or a card (FR-24, SEC-01)."""
 
     __tablename__ = "grades"
     __table_args__ = (
@@ -391,7 +391,7 @@ class Grade(Base):
             name="done_has_result",
         ),
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="failed_has_error"),
-        # The grader's claim order: live before late, oldest first (FR-23).
+        # The grader's claim order: live before late, oldest first (FR-24).
         Index(
             "ix_grades_status_source_created_at_review_id",
             "status",

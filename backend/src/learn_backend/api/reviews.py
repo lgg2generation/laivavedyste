@@ -8,7 +8,7 @@ Flow (design.md §4 of change add-fsrs-scheduling), in one transaction:
    false) and leaves the card alone;
 4. otherwise the card is rescheduled from the client's `reviewed_at`;
 5. an explain answer recorded offline (no grade with the review's id yet) queues
-   a late grade in the same commit (FR-23); a grade never changes the schedule.
+   a late grade in the same commit (FR-24); a grade never changes the schedule.
 A primary-key clash at commit (the same id sent twice at once) rolls back and
 retries once from step 1, where it becomes a replay.
 """

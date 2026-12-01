@@ -1,4 +1,4 @@
-"""Explain-it-back grades [FR-23]
+"""Explain-it-back grades [FR-24]
 
 Revision ID: 0008
 Revises: 0007

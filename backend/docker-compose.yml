@@ -54,7 +54,7 @@ services:
       api:
         condition: service_started
 
-  # Explain-it-back grader (FR-23): same image, no published ports, same restart policy
+  # Explain-it-back grader (FR-24): same image, no published ports, same restart policy
   # as the worker. It and the worker are the only services with the provider key
   # (NFR-01); the API only queues grades and never calls a model.
   grader:

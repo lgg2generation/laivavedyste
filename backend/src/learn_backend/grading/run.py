@@ -1,4 +1,4 @@
-"""One grading step of the `grader` process (FR-23, SEC-01, NFR-01).
+"""One grading step of the `grader` process (FR-24, SEC-01, NFR-01).
 
 `grade_once` resets grades abandoned mid-call, claims the next pending grade (live
 before late, then oldest), checks the daily grading budget, calls the model with

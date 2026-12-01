@@ -1,4 +1,4 @@
-"""FR-23 / SEC-01 / NFR-01: `grade_once` with a FakeProvider on the migrated schema."""
+"""FR-24 / SEC-01 / NFR-01: `grade_once` with a FakeProvider on the migrated schema."""
 
 import logging
 import uuid
@@ -137,7 +137,7 @@ def card(db_session: Session) -> Card:
     return add_card(db_session)
 
 
-def test_fr23_the_grader_grades_the_oldest_pending_grade(db_session: Session, card: Card) -> None:
+def test_fr24_the_grader_grades_the_oldest_pending_grade(db_session: Session, card: Card) -> None:
     r1 = add_grade(db_session, card, created_at=NOW)
     r2 = add_grade(db_session, card, created_at=NOW + timedelta(seconds=1))
     fake = FakeProvider([FakeReply(VALID, Usage(1500, 120))])
@@ -173,7 +173,7 @@ def test_fr23_the_grader_grades_the_oldest_pending_grade(db_session: Session, ca
     assert row.model == "fake-grade-model"
 
 
-def test_fr23_idle_when_nothing_is_pending(db_session: Session, card: Card) -> None:
+def test_fr24_idle_when_nothing_is_pending(db_session: Session, card: Card) -> None:
     add_grade(db_session, card, status="done", score=1, missing_points=[], feedback="ok")
     fake = FakeProvider()
 
@@ -181,7 +181,7 @@ def test_fr23_idle_when_nothing_is_pending(db_session: Session, card: Card) -> N
     assert fake.calls == []
 
 
-def test_fr23_long_lessons_are_cut_missing_bodies_are_empty(db_session: Session) -> None:
+def test_fr24_long_lessons_are_cut_missing_bodies_are_empty(db_session: Session) -> None:
     long_card = add_card(db_session, body_md="x" * 30_000)
     link_card = add_card(
         db_session, body_md=None, lesson_type=LessonType.link, prompt="P2", explanation=None
@@ -207,7 +207,7 @@ def test_fr23_long_lessons_are_cut_missing_bodies_are_empty(db_session: Session)
         {"score": 3, "missing_points": [], "feedback": "ok", "rating": 4},
     ],
 )
-def test_fr23_an_invalid_reply_fails_without_a_repair_call(
+def test_fr24_an_invalid_reply_fails_without_a_repair_call(
     db_session: Session, card: Card, reply: dict[str, Any]
 ) -> None:
     grade = add_grade(db_session, card)
@@ -222,7 +222,7 @@ def test_fr23_an_invalid_reply_fails_without_a_repair_call(
     assert call.outcome == "invalid_output"
 
 
-def test_fr23_provider_errors(db_session: Session, card: Card) -> None:
+def test_fr24_provider_errors(db_session: Session, card: Card) -> None:
     retried = add_grade(db_session, card, created_at=NOW)
     overloaded = ProviderError("overloaded", retryable=True, status=529)
     fake = FakeProvider([overloaded, overloaded, overloaded])
@@ -244,7 +244,7 @@ def test_fr23_provider_errors(db_session: Session, card: Card) -> None:
     assert (row.status, row.error) == ("failed", "provider_error")
 
 
-def test_fr23_a_bad_key_stops_the_grader(db_session: Session, card: Card) -> None:
+def test_fr24_a_bad_key_stops_the_grader(db_session: Session, card: Card) -> None:
     grade = add_grade(db_session, card)
 
     with pytest.raises(ProviderFatal):
@@ -254,7 +254,7 @@ def test_fr23_a_bad_key_stops_the_grader(db_session: Session, card: Card) -> Non
     assert (row.status, row.attempts, row.claimed_at) == ("pending", 0, None)
 
 
-def test_fr23_daily_grading_budget_used_up(db_session: Session, card: Card) -> None:
+def test_fr24_daily_grading_budget_used_up(db_session: Session, card: Card) -> None:
     add_calls(db_session, "grade", 5_200, timedelta(hours=2))
     grade = add_grade(db_session, card)
     fake = FakeProvider([VALID])
@@ -266,7 +266,7 @@ def test_fr23_daily_grading_budget_used_up(db_session: Session, card: Card) -> N
     assert (row.status, row.error) == ("failed", "budget")
 
 
-def test_fr23_daily_grading_budget_counts_recent_grade_calls_only(
+def test_fr24_daily_grading_budget_counts_recent_grade_calls_only(
     db_session: Session, card: Card
 ) -> None:
     add_calls(db_session, "grade", 4_000, timedelta(hours=2))
@@ -281,7 +281,7 @@ def test_fr23_daily_grading_budget_counts_recent_grade_calls_only(
     assert stored(db_session, grade).status == "done"
 
 
-def test_fr23_a_grade_abandoned_mid_call_is_retried(db_session: Session, card: Card) -> None:
+def test_fr24_a_grade_abandoned_mid_call_is_retried(db_session: Session, card: Card) -> None:
     old = NOW - timedelta(minutes=6)
     g1 = add_grade(db_session, card, status="grading", claimed_at=old, attempts=0)
     g2 = add_grade(db_session, card, status="grading", claimed_at=old, attempts=2)
@@ -297,7 +297,7 @@ def test_fr23_a_grade_abandoned_mid_call_is_retried(db_session: Session, card: C
     assert len(fake.calls) == 1
 
 
-def test_fr23_live_grades_go_first(db_session: Session, card: Card) -> None:
+def test_fr24_live_grades_go_first(db_session: Session, card: Card) -> None:
     late = add_grade(db_session, card, source="late", created_at=NOW - timedelta(hours=1))
     live = add_grade(db_session, card, source="live", created_at=NOW - timedelta(minutes=55))
     fake = FakeProvider([VALID, VALID])
@@ -312,7 +312,7 @@ def test_fr23_live_grades_go_first(db_session: Session, card: Card) -> None:
     assert stored(db_session, late).status == "done"
 
 
-def test_fr23_an_unexpected_error_is_retried(
+def test_fr24_an_unexpected_error_is_retried(
     db_session: Session, card: Card, caplog: pytest.LogCaptureFixture
 ) -> None:
     grade = add_grade(db_session, card)
@@ -328,7 +328,7 @@ def test_fr23_an_unexpected_error_is_retried(
     assert all("boom" not in record.getMessage() for record in caplog.records)
 
 
-def test_fr23_answer_text_stays_out_of_logs_and_call_rows(
+def test_fr24_answer_text_stays_out_of_logs_and_call_rows(
     db_session: Session, card: Card, caplog: pytest.LogCaptureFixture
 ) -> None:
     marker = "ANSWER-MARKER-7f3a"
@@ -406,7 +406,7 @@ def committed(engine: Engine) -> Iterator[Session]:
         session.close()
 
 
-def test_fr23_no_transaction_during_the_model_call(committed: Session, engine: Engine) -> None:
+def test_fr24_no_transaction_during_the_model_call(committed: Session, engine: Engine) -> None:
     card = add_card(committed, title="tx-check")
     grade = add_grade(committed, card)
     seen: list[object] = []

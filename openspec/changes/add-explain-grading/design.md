@@ -118,7 +118,7 @@ Restart policy: the same as `worker`, which today sets none (compose default `no
 
 Two amendments, added to `docs/learn/decisions/0001-stack.md` in task 8.
 
-"Amended 2026-12-01: grading process. Explain-it-back grading (FR-23) runs in a separate `grader` compose service (same image, no port) that holds the provider key, not in the API: the API stays key-free, the phone polls `GET /grades/{id}`. The orchestrator's choice (change `add-explain-grading`); Edgar may switch to synchronous grading in the API."
+"Amended 2026-12-01: grading process. Explain-it-back grading (FR-24) runs in a separate `grader` compose service (same image, no port) that holds the provider key, not in the API: the API stays key-free, the phone polls `GET /grades/{id}`. The orchestrator's choice (change `add-explain-grading`); Edgar may switch to synchronous grading in the API."
 
 "Amended 2026-12-01: speech-to-text. The row's "on-device where available" means: on-device recognition only (`SpeechRecognizer.createOnDeviceSpeechRecognizer`); where the phone has none, the explain card offers typing only, and no audio leaves the device (Edgar's answer: "Android on-device speech-to-text"; change `add-explain-it-back`)." The Speech-to-text row itself is reworded to `Android SpeechRecognizer, on-device only; typing otherwise`.
 

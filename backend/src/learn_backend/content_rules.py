@@ -1,4 +1,4 @@
-"""Per-type content rules (stdlib only, FR-03, FR-04, FR-23).
+"""Per-type content rules (stdlib only, FR-03, FR-04, FR-24).
 
 Each function takes the merged state of a lesson or card (POST body, or the
 stored row with a PATCH applied) and returns `(field, message)` pairs; an
@@ -124,7 +124,7 @@ def card_errors(fields: Mapping[str, Any]) -> Errors:
         errors.append(("answer", "is required"))
 
     if card_type in ("recall", "explain_back"):
-        # An explain-back answer holds the key points an explanation must cover (FR-23).
+        # An explain-back answer holds the key points an explanation must cover (FR-24).
         if options is not None:
             errors.append(("options", f"must be null for a {card_type} card"))
     else:

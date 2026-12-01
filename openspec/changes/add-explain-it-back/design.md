@@ -36,7 +36,7 @@ A blank check still draws a review id (the record needs one) but asks no grade. 
 
 - `LearnApi.postGrade(creds, GradeRequestDto)` and `getGrade(creds, reviewId)` → `ApiOutcome<GradeDto>`, reusing `call(...)`: no redirects, no logging plugin, tolerant JSON (`ignoreUnknownKeys`). `GradeDto`: `review_id`, `card_id`, `status`, `score?`, `suggested_rating?`, `missing_points?`, `feedback?`, `error?`.
 - `ApiExplainGrader(api, credentials: CredentialStore, pollMs = 1000, limitMs = 30_000)`: `withTimeoutOrNull(limitMs)` around POST + `delay(pollMs)` / GET loop, so `runTest` virtual time drives the scenarios. Any `ApiOutcome` other than `Ok`, a `failed` status, or a `done` grade failing `score in 0..3 && suggested_rating == score + 1` → `Unavailable`. Exceptions other than cancellation → `Unavailable`; no text from them is stored or shown. The token never appears in a result.
-- Text is cut to its first 4 000 Unicode code points before sending (FR-23 counts code points, like Python's `len`): walk the string with `codePointAt`-style surrogate handling (a pure `cutCodePoints(text, 4000)` in `grading/`), never `take(4000)`, which counts UTF-16 units and could split an emoji. The review keeps up to 20 000 (FR-18).
+- Text is cut to its first 4 000 Unicode code points before sending (FR-24 counts code points, like Python's `len`): walk the string with `codePointAt`-style surrogate handling (a pure `cutCodePoints(text, 4000)` in `grading/`), never `take(4000)`, which counts UTF-16 units and could split an emoji. The review keeps up to 20 000 (FR-18).
 
 ## 4. Speech input
 

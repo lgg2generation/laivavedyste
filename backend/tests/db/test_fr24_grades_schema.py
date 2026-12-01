@@ -1,4 +1,4 @@
-"""FR-23: the grades table guards its states, and llm_calls accepts purpose `grade`."""
+"""FR-24: the grades table guards its states, and llm_calls accepts purpose `grade`."""
 
 import uuid
 from typing import Any
@@ -47,7 +47,7 @@ def _grade(card: Card, **fields: Any) -> Grade:
     return Grade(**values)
 
 
-def test_fr23_the_grades_schema(connection: Connection) -> None:
+def test_fr24_the_grades_schema(connection: Connection) -> None:
     inspector = inspect(connection)
 
     assert "grades" in inspector.get_table_names()
@@ -64,7 +64,7 @@ def test_fr23_the_grades_schema(connection: Connection) -> None:
         {"source": "other"},
     ],
 )
-def test_fr23_grade_rows_are_checked(
+def test_fr24_grade_rows_are_checked(
     db_session: Session, card: Card, fields: dict[str, Any]
 ) -> None:
     db_session.add(_grade(card, **fields))
@@ -74,7 +74,7 @@ def test_fr23_grade_rows_are_checked(
     db_session.rollback()
 
 
-def test_fr23_a_done_grade_commits(db_session: Session, card: Card) -> None:
+def test_fr24_a_done_grade_commits(db_session: Session, card: Card) -> None:
     grade = _grade(card, status="done", score=2, missing_points=["x"], feedback="ok")
     db_session.add(grade)
     db_session.commit()
@@ -95,7 +95,7 @@ def _call(purpose: str) -> LlmCall:
     )
 
 
-def test_fr23_llm_calls_accept_purpose_grade(db_session: Session) -> None:
+def test_fr24_llm_calls_accept_purpose_grade(db_session: Session) -> None:
     db_session.add(_call("grade"))
     db_session.commit()
 

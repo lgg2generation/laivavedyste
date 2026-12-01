@@ -267,7 +267,7 @@ jobs:
         env:
           TAILSCALE_IP: 100.100.100.100
           POSTGRES_PASSWORD: x
-          # Dummy values: compose requires them for the worker and grader (FR-13, FR-23).
+          # Dummy values: compose requires them for the worker and grader (FR-13, FR-24).
           ANTHROPIC_API_KEY: ci-dummy-not-a-key
           LLM_MODEL_SCORE: ci-score-model
           LLM_MODEL_DRAFT: ci-draft-model

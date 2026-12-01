@@ -26,7 +26,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-20 | News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items | pipeline | add-news-sources | Spec |
 | FR-21 | Weekly digest of skipped items in the inbox | pipeline | add-news-sources | Spec |
 | FR-22 | Inbox screen in the app: review a draft, approve or archive in one tap | app | add-inbox-screen | Planned |
-| FR-23 | Grade an explanation against its lesson: `POST /grades`, grader process, late grading | content | add-explain-grading | Proposed |
+| FR-24 | Grade an explanation against its lesson: `POST /grades`, grader process, late grading | content | add-explain-grading | Proposed |
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline, add-explain-grading | Proposed |
 | NFR-02 | No provider keys or provider calls in the app | backend | add-backend-core | Spec |
 | NFR-03 | Backend listens only on the Tailscale interface; every request carries a bearer token | backend | add-backend-core | Spec |

@@ -1,4 +1,4 @@
-"""FR-23 / NFR-01: the grader loop, its settings and its exit codes (stdlib)."""
+"""FR-24 / NFR-01: the grader loop, its settings and its exit codes (stdlib)."""
 
 import pytest
 
@@ -28,7 +28,7 @@ class Runs:
         return str(outcome)
 
 
-def test_fr23_the_grader_loop_sleeps_only_when_idle_or_after_an_error() -> None:
+def test_fr24_the_grader_loop_sleeps_only_when_idle_or_after_an_error() -> None:
     run = Runs("graded", "idle", RuntimeError("boom"), "idle")
     sleeps: list[float] = []
 
@@ -38,7 +38,7 @@ def test_fr23_the_grader_loop_sleeps_only_when_idle_or_after_an_error() -> None:
     assert sleeps == [1, 1, 1]
 
 
-def test_fr23_a_bad_key_stops_the_grader_loop() -> None:
+def test_fr24_a_bad_key_stops_the_grader_loop() -> None:
     run = Runs(ProviderFatal("401"))
     sleeps: list[float] = []
 
@@ -62,14 +62,14 @@ def _deps(run: Runs, revision: str | None = SCHEMA_HEAD) -> Deps:
     )
 
 
-def test_fr23_a_bad_key_makes_the_grader_exit_1() -> None:
+def test_fr24_a_bad_key_makes_the_grader_exit_1() -> None:
     run = Runs(ProviderFatal("401"))
 
     assert main(["grade-loop"], ENV, _deps(run)) == EXIT_FATAL
     assert run.calls == 1
 
 
-def test_fr23_the_grader_needs_its_settings_before_running() -> None:
+def test_fr24_the_grader_needs_its_settings_before_running() -> None:
     run = Runs()
     env = {k: v for k, v in ENV.items() if k != "LLM_MODEL_GRADE"}
 
@@ -77,11 +77,11 @@ def test_fr23_the_grader_needs_its_settings_before_running() -> None:
     assert run.calls == 0
 
 
-def test_fr23_grade_loop_is_in_the_usage() -> None:
+def test_fr24_grade_loop_is_in_the_usage() -> None:
     assert "grade-loop" in USAGE
 
 
-def test_fr23_grader_settings_defaults() -> None:
+def test_fr24_grader_settings_defaults() -> None:
     settings = load_grader_settings(ENV)
 
     assert settings.poll_seconds == 1
@@ -105,7 +105,7 @@ def test_fr23_grader_settings_defaults() -> None:
         ("DATABASE_URL", None),
     ],
 )
-def test_fr23_grader_settings_errors_name_the_variable(variable: str, value: str | None) -> None:
+def test_fr24_grader_settings_errors_name_the_variable(variable: str, value: str | None) -> None:
     env = dict(ENV)
     if value is None:
         env.pop(variable)

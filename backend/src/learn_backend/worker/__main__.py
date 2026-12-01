@@ -1,4 +1,4 @@
-"""`python -m learn_backend.worker run-once | loop | grade-loop` (FR-13, FR-23)."""
+"""`python -m learn_backend.worker run-once | loop | grade-loop` (FR-13, FR-24)."""
 
 import logging
 import sys

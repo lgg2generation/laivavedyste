@@ -1,4 +1,4 @@
-"""FR-23 / SEC-01: the grading prompt, schema, blocks and suggested rating (stdlib)."""
+"""FR-24 / SEC-01: the grading prompt, schema, blocks and suggested rating (stdlib)."""
 
 import pytest
 
@@ -16,17 +16,17 @@ VALID = {"score": 2, "missing_points": ["Price is per token"], "feedback": "Most
 
 
 @pytest.mark.parametrize(("score", "rating"), [(0, 1), (1, 2), (2, 3), (3, 4)])
-def test_fr23_score_maps_to_a_suggested_rating(score: int, rating: int) -> None:
+def test_fr24_score_maps_to_a_suggested_rating(score: int, rating: int) -> None:
     assert suggested_rating(score) == rating
 
 
 @pytest.mark.parametrize("score", [-1, 4, True])
-def test_fr23_out_of_range_scores_have_no_rating(score: int) -> None:
+def test_fr24_out_of_range_scores_have_no_rating(score: int) -> None:
     with pytest.raises(ValueError):
         suggested_rating(score)
 
 
-def test_fr23_the_grade_schema_is_strict() -> None:
+def test_fr24_the_grade_schema_is_strict() -> None:
     schema = grade_schema()
     check_schema(schema)
 
@@ -50,11 +50,11 @@ def test_fr23_the_grade_schema_is_strict() -> None:
         {**VALID, "missing_points": [""]},
     ],
 )
-def test_fr23_invalid_grade_replies(reply: dict) -> None:
+def test_fr24_invalid_grade_replies(reply: dict) -> None:
     assert validate(reply, grade_schema()) != []
 
 
-def test_fr23_blocks_in_order_with_the_reference_answer_and_explanation() -> None:
+def test_fr24_blocks_in_order_with_the_reference_answer_and_explanation() -> None:
     blocks = grade_blocks("Tokens", "B", "Explain.", "Key; points.", "See lesson 1.", "Mine.")
 
     assert [(b.name, b.text) for b in blocks] == [
@@ -66,7 +66,7 @@ def test_fr23_blocks_in_order_with_the_reference_answer_and_explanation() -> Non
     ]
 
 
-def test_fr23_long_lessons_are_cut_missing_bodies_are_empty() -> None:
+def test_fr24_long_lessons_are_cut_missing_bodies_are_empty() -> None:
     long = grade_blocks("T", "x" * 30_000, "P", "A", None, "L")
     empty = grade_blocks("T", None, "P", "A", None, "L")
 
