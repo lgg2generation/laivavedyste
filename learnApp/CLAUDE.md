@@ -19,7 +19,7 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
 - `src/commonTest/kotlin/` — `kotlin.test`, run on the JVM with `./gradlew :learnApp:testDebugUnitTest`. Name tests after the requirement: `fun nfr04_morningGreeting()`.
 - `src/androidMain/` — thin Android glue: `MainActivity` (extra `open` = `session` / `redo` / `practice`), `AppGraph` (one `AppDependencies` per process, shared with the blocker), manifest, resources. `blocker/` — `BlockerService` (AccessibilityService copied from Laivavedys: reads only the foreground package and the Chrome / Samsung Internet address bar; stores and logs nothing, `scripts/check_blocker_logging.py` fails CI on `Log.`/`println` in any `blocker/` folder), `BlockActivity`, `AndroidFocusGate`; `res/xml/blocker_service.xml`.
 - `src/androidMain/.../ui/media/YouTubeClipPlayer.android.kt` is the only file that may import `android.webkit`; its lock-down settings are checked by `scripts/check_player_lockdown.py` (FR-16). `media/DecodeImage.android.kt` decodes with bounds + `inSampleSize`.
-- `src/androidMain/.../speech/AndroidSpeechInput.kt` creates only `SpeechRecognizer.createOnDeviceSpeechRecognizer` (API 31+, `en-US`); `MainActivity` registers the `RECORD_AUDIO` launcher and attaches it. No audio capture anywhere in `learnApp/src/` (`scripts/check_no_audio_capture.py`).
+- `src/androidMain/.../speech/AndroidSpeechInput.kt` creates only `SpeechRecognizer.createOnDeviceSpeechRecognizer` (API 31+, `en-US`); `MainActivity` registers the `RECORD_AUDIO` launcher and attaches it. No audio capture anywhere in `learnApp/src/`, and `SpeechRecognizer`/`RecognizerIntent` only in that file (`scripts/check_no_audio_capture.py`).
 - `src/iosMain/` — `MainViewController`, `blocker/IosFocusGate` (stub: no blocking on iOS), `ui/media/YouTubeClipPlayer.ios.kt` (unavailable at once), `media/DecodeImage.ios.kt` (Skia).
 
 ## Conventions
@@ -29,6 +29,7 @@ Kotlin Multiplatform + Compose Multiplatform app. Android first; iOS targets are
 - Decisions live in `domain/` and get `commonTest` tests; Android classes stay thin.
 - Touch targets ≥ 48 dp; every screen must work in dark mode.
 - **Never write the word `WebView` anywhere under `commonMain`**, not even in a comment (`check_no_remote_media.py`); common code says "the player". No JavaScript bridge or web-contents debugging anywhere in `learnApp` (`check_player_lockdown.py`).
+- **Audio and speech (FR-15):** any new audio or speech dependency (library, permission, recognizer or capture API) needs a security review before it lands; `check_no_audio_capture.py` blocks the known ones in `learnApp/build.gradle.kts` and `gradle/libs.versions.toml`.
 - **Never log the device token** or show it: no Ktor `Logging` plugin, no exception text in sync status or stored errors, `Credentials.toString()` stays redacted. Cleartext HTTP only to `*.ts.net` (`res/xml/network_security_config.xml`, checked by `scripts/check_network_config.py`).
 - Versions come from the shared `gradle/libs.versions.toml`; add entries, never change Laivavedys's.
 - Don't touch `composeApp/` or `iosApp/` (Laivavedys) from a learnApp change.
