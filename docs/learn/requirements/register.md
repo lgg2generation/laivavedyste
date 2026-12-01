@@ -25,7 +25,7 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-19 | Sync with the backend when reachable: send queued reviews, pull content, settings, sync status | sync | add-app-sync | Spec |
 | FR-20 | News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items | pipeline | add-news-sources | Spec |
 | FR-21 | Weekly digest of skipped items in the inbox | pipeline | add-news-sources | Spec |
-| FR-22 | Inbox screen in the app: review a draft, approve or archive in one tap | app | add-inbox-screen | Proposed |
+| FR-22 | Inbox screen in the app: review a draft, approve or archive in one tap | app | add-inbox-screen | Spec |
 | FR-23 | Image lessons show their image in the app, with zoom | content | add-rich-media | Spec |
 | FR-24 | Grade an explanation against its lesson: `POST /grades`, grader process, late grading | content | add-explain-grading | Spec |
 | NFR-01 | All LLM calls go through one provider interface in `backend/llm` (Claude now, local later) | backend | add-news-pipeline, add-explain-grading | Spec |
