@@ -20,6 +20,8 @@ import lt.ekdev.learnunlock.domain.session.LessonInfo
 import lt.ekdev.learnunlock.domain.session.LessonPurpose
 import lt.ekdev.learnunlock.domain.session.NextItem
 import lt.ekdev.learnunlock.domain.session.Phase
+import lt.ekdev.learnunlock.domain.session.PracticePicker
+import lt.ekdev.learnunlock.domain.session.RedoPicker
 import lt.ekdev.learnunlock.domain.session.Resolved
 import lt.ekdev.learnunlock.domain.session.SessionBuilder
 import lt.ekdev.learnunlock.domain.session.SessionEffect
@@ -57,8 +59,9 @@ data class SessionHeader(
 )
 
 /**
- * Runs today's session on the local store (FR-18, `add-session-screen` design §5): keeps
- * the day's [SessionPlan] in the store's meta table, feeds [SessionMachine] with events
+ * Runs today's session on the local store (FR-18, `add-session-screen` design §5), or a
+ * practice or redo round ([mode], `add-daily-gate-blocker` design §6): keeps the plan in
+ * the store's meta table under the mode's key, feeds [SessionMachine] with events
  * stamped by [clock], records answers with [LocalStore.recordReview] and calls
  * [onReviewRecorded] once per recorded review (the app requests a push-only sync).
  * Actions run one at a time; [open] and [send] launch in [scope].
@@ -68,8 +71,11 @@ class SessionController(
     private val clock: Clock,
     private val zone: TimeZone,
     private val scope: CoroutineScope,
+    val mode: SessionMode = SessionMode.Daily,
     private val onReviewRecorded: () -> Unit,
 ) {
+    private val key = mode.metaKey
+
     private val mutex = Mutex()
     private val _state = MutableStateFlow<SessionState>(SessionState.Loading)
     private val _summary = MutableStateFlow<SessionSummary>(SessionSummary.Unknown)
@@ -79,7 +85,9 @@ class SessionController(
     val summary: StateFlow<SessionSummary> = _summary.asStateFlow()
     val header: StateFlow<SessionHeader?> = _header.asStateFlow()
 
-    /** Creates or extends today's plan and shows what comes next (the session screen calls it when shown, and Retry). */
+    /**
+     * Creates or extends today's plan (a round: keeps an unfinished one of today, else picks
+     * a new one) and shows what comes next (the session screen calls it when shown, and Retry). */
     fun open() {
         scope.launch { mutex.withLock { guarded(showFailure = true) { openLocked() } } }
     }
@@ -98,14 +106,15 @@ class SessionController(
      * Today's progress for the daily gate (FR-05); null when no plan exists for today.
      * Reads the plan and its rows in one transaction and, like every progress computation
      * here, stores `completedAtMs` the first time a non-empty plan is complete, so the gate
-     * never re-locks after a later rejection (design §3, §5).
+     * never re-locks after a later rejection (design §3, §5). Always the daily plan, in
+     * every mode.
      */
     suspend fun progressToday(): SessionProgress? = mutex.withLock {
         val now = clock.now()
         val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
         val plan = SessionPlan.decode(text)?.takeIf { it.date == dateOf(now) } ?: return@withLock null
         val progress = SessionProgress.of(plan, snapshot)
-        stampCompletion(plan, progress, now)
+        stampCompletion(SessionPlan.META_KEY, plan, progress, now)
         progress
     }
 
@@ -126,6 +135,7 @@ class SessionController(
     }
 
     private suspend fun openLocked() {
+        if (mode != SessionMode.Daily) return openRoundLocked()
         val now = clock.now()
         val snapshot = store.snapshot()
         val build = SessionBuilder.build(snapshot, now, zone, store.sessionMaxReviews())
@@ -133,6 +143,31 @@ class SessionController(
         val plan = if (stored == null || stored.date != dateOf(now)) SessionPlan.from(build, now) else stored.extendedWith(build)
         if (plan != stored) store.putMeta(SessionPlan.META_KEY, plan.encode())
         showNext(now, keepCurrent = stored?.date == plan.date)
+    }
+
+    // Practice and redo: an unfinished round of today is kept; otherwise a new pick replaces
+    // it (an empty pick is a complete round with nothing to learn). Never extended.
+    private suspend fun openRoundLocked() {
+        val now = clock.now()
+        val (dailyText, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        val stored = SessionPlan.decode(store.metaValue(key))
+        val keep = stored != null && stored.date == dateOf(now) && !SessionProgress.of(stored, snapshot).isComplete
+        if (!keep) {
+            val ids = when (mode) {
+                is SessionMode.Practice -> PracticePicker.pick(snapshot, now, zone, mode.size)
+                SessionMode.Redo -> SessionPlan.decode(dailyText)?.let { RedoPicker.pick(it, snapshot, now, zone) }.orEmpty()
+                SessionMode.Daily -> emptyList()
+            }
+            val round = SessionPlan(
+                date = dateOf(now),
+                startedAtMs = now.toEpochMilliseconds(),
+                reviewCardIds = ids,
+                lessonId = null,
+                lessonCardIds = emptyList(),
+            )
+            store.putMeta(key, round.encode())
+        }
+        showNext(now, keepCurrent = keep)
     }
 
     private suspend fun handleLocked(action: SessionAction) {
@@ -165,7 +200,7 @@ class SessionController(
             is SessionEffect.MarkLessonRead -> {
                 val plan = storedPlan()
                 if (plan != null && plan.lessonId == effect.lessonId && plan.lessonReadAtMs == null) {
-                    store.putMeta(SessionPlan.META_KEY, plan.copy(lessonReadAtMs = effect.at.toEpochMilliseconds()).encode())
+                    store.putMeta(key, plan.copy(lessonReadAtMs = effect.at.toEpochMilliseconds()).encode())
                 }
             }
             SessionEffect.RequestNext -> showNext(clock.now(), keepCurrent = false)
@@ -226,10 +261,10 @@ class SessionController(
     // Progress of the stored plan (whatever its date), read with its rows in one transaction;
     // stamps completion; updates header and summary.
     private suspend fun updateProgress(now: Instant): Triple<SessionPlan, SessionProgress, SessionSnapshot>? {
-        val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        val (text, snapshot) = store.snapshotWithMeta(key)
         var plan = SessionPlan.decode(text) ?: return null
         val progress = SessionProgress.of(plan, snapshot)
-        plan = stampCompletion(plan, progress, now)
+        plan = stampCompletion(key, plan, progress, now)
         val maxReviews = store.sessionMaxReviews()
         val build = SessionBuilder.build(snapshot, now, zone, maxReviews)
         _header.value = SessionHeader(progress.settledCount, progress.totalCount, progress.phase, build.reviewsDoneToday, maxReviews)
@@ -237,20 +272,20 @@ class SessionController(
         return Triple(plan, progress, snapshot)
     }
 
-    /** Stores `completedAtMs` = [now] the first time a non-empty [plan] is complete; returns the plan as stored. */
-    private suspend fun stampCompletion(plan: SessionPlan, progress: SessionProgress, now: Instant): SessionPlan {
+    /** Stores `completedAtMs` = [now] under [metaKey] the first time a non-empty [plan] is complete; returns the plan as stored. */
+    private suspend fun stampCompletion(metaKey: String, plan: SessionPlan, progress: SessionProgress, now: Instant): SessionPlan {
         if (!progress.isComplete || plan.isEmpty || plan.completedAtMs != null) return plan
         val stamped = plan.copy(completedAtMs = now.toEpochMilliseconds())
-        store.putMeta(SessionPlan.META_KEY, stamped.encode())
+        store.putMeta(metaKey, stamped.encode())
         return stamped
     }
 
     private suspend fun updateSummary(now: Instant) {
-        val (text, snapshot) = store.snapshotWithMeta(SessionPlan.META_KEY)
+        val (text, snapshot) = store.snapshotWithMeta(key)
         val plan = SessionPlan.decode(text)?.takeIf { it.date == dateOf(now) }
         if (plan != null) {
             val progress = SessionProgress.of(plan, snapshot)
-            _summary.value = summaryOf(stampCompletion(plan, progress, now), progress)
+            _summary.value = summaryOf(stampCompletion(key, plan, progress, now), progress)
             return
         }
         val build = SessionBuilder.build(snapshot, now, zone, store.sessionMaxReviews())
@@ -267,7 +302,7 @@ class SessionController(
 
     // The plan the screen runs on, whatever its date: a session left open past midnight keeps
     // its plan until the next open() (design §2).
-    private suspend fun storedPlan(): SessionPlan? = SessionPlan.decode(store.metaValue(SessionPlan.META_KEY))
+    private suspend fun storedPlan(): SessionPlan? = SessionPlan.decode(store.metaValue(key))
 
     private fun dateOf(now: Instant): String = now.toLocalDateTime(zone).date.toString()
 
