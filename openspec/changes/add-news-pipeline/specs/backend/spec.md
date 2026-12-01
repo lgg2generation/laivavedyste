@@ -17,7 +17,7 @@ Every model call in the backend SHALL go through the `learn_backend.llm` provide
 
 #### Scenario: Client errors are not retried
 - **WHEN** the mock transport answers 400, and in a second case 401
-- **THEN** the first raises `ProviderError` with `retryable` false and the second raises `ProviderFatal`, each after exactly 1 request with `sleep` never called, and neither error's message contains `test-key`
+- **THEN** the first raises `ProviderError` with `retryable` false and `status` 400 and the second raises `ProviderFatal`, each after exactly 1 request with `sleep` never called, and neither error's message contains `test-key`
 
 #### Scenario: Output that is not the schema
 - **WHEN** the mock transport returns a text block and no tool call, and in a second case a tool call whose `input` is missing a required field
@@ -38,3 +38,24 @@ Every model call in the backend SHALL go through the `learn_backend.llm` provide
 #### Scenario: Only the worker holds the provider key
 - **WHEN** `check_compose_binding.py` checks `docker compose config --format json` of `backend/docker-compose.yml` in the `Backend tests` job, and a JSON fixture where the `api` service's environment contains `ANTHROPIC_API_KEY`
 - **THEN** the real config passes (exit 0) with `ANTHROPIC_API_KEY` present only in `worker`'s environment, and the fixture fails (exit 1) naming `api` and `ANTHROPIC_API_KEY`
+
+## MODIFIED Requirements
+
+### Requirement: SEC-02 Secrets only in env
+Backend secrets (database password, API token hashes, the LLM provider key `ANTHROPIC_API_KEY`) SHALL come only from environment variables. `backend/.env.example` SHALL list every variable with placeholder values, and `.env` files MUST be ignored by git. Secret values MUST NOT appear in code, compose files or the Docker image; tests MAY contain only a fixed CI-only token and fake provider keys that do not have a real key's shape.
+
+#### Scenario: .env is ignored
+- **WHEN** `git check-ignore backend/.env` and `git check-ignore .env` are run in the repository
+- **THEN** both exit 0, and `git check-ignore backend/.env.example` exits 1
+
+#### Scenario: Example lists every variable
+- **WHEN** the variable names in `backend/.env.example` are compared with every `${VAR}` referenced in `backend/docker-compose.yml`
+- **THEN** every referenced variable appears in `.env.example`
+
+#### Scenario: Compose takes secrets from env
+- **WHEN** `backend/docker-compose.yml` is read
+- **THEN** `POSTGRES_PASSWORD`, `API_TOKENS` and `ANTHROPIC_API_KEY` appear only as `${…}` references, never as literal values
+
+#### Scenario: Image carries no env file
+- **WHEN** the `Backend tests` CI job builds the image after writing a `backend/.env` containing `SECRET_MARKER=1`
+- **THEN** `docker run --rm learn-backend sh -c '! grep -rqs SECRET_MARKER /app && ! find / -xdev -name .env 2>/dev/null | grep -q .'` exits 0 because `.dockerignore` excludes `.env`, and the job deletes `backend/.env` afterwards

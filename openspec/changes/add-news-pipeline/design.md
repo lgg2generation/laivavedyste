@@ -48,6 +48,7 @@ Everything under `pipeline/` except `process.py`, and everything under `llm/` ex
       PIPELINE_INTERVAL_HOURS: ${PIPELINE_INTERVAL_HOURS:-6}
       PIPELINE_MAX_ITEMS_PER_RUN: ${PIPELINE_MAX_ITEMS_PER_RUN:-20}
       PIPELINE_MAX_TOKENS_PER_RUN: ${PIPELINE_MAX_TOKENS_PER_RUN:-300000}
+      PIPELINE_MAX_TOKENS_PER_DAY: ${PIPELINE_MAX_TOKENS_PER_DAY:-1000000}
     depends_on: { db: { condition: service_healthy }, api: { condition: service_started } }
   ```
 
@@ -55,8 +56,13 @@ Everything under `pipeline/` except `process.py`, and everything under `llm/` ex
 
 - **Schedule**: `loop` calls `wait_for_schema()` (the DB's `alembic_version` equals the code's head; polls every 5 s for up to 5 min, then exits 1 — the `api` container runs the migrations, the worker never does), runs once immediately, then sleeps `PIPELINE_INTERVAL_HOURS × 3600` s between runs (1–24, default 6). A plain sleep loop, not cron: the container has no cron, and "every 6 h from start" is what FR-13 asks. Restarting the container starts a run, which is harmless (items are processed once). `run_loop(run, sleep, interval_s, iterations=None)` is the testable core; a run that raises is logged and the loop continues, except `ProviderFatal` (bad key), which exits 1 so the container's state shows the problem.
 - **Manual trigger**: `docker compose exec worker python -m learn_backend.worker run-once` (exit 0 = run finished, 1 = fatal provider error or schema not at head, 3 = another run holds the lock).
-- **No overlap**: each run takes `pg_try_advisory_lock(<fixed key>)` on its own connection; if it is taken, the run returns "locked" without touching items.
-- **Transactions**: one transaction per item (claim → fetch → score → draft → write). An item's rows (lesson, cards, item status) commit together; `llm_calls` rows are written in a separate short transaction right after each call so that token use is recorded even when the item's transaction rolls back.
+- **No overlap**: each run takes a session-level `pg_try_advisory_lock(<fixed key>)` on a dedicated lock connection; if it is taken, the run returns "locked" without touching items. The lock is released with `pg_advisory_unlock` in a `finally` block, so a run that raises (including `ProviderFatal`) frees it; closing the connection frees it too. `acquire_run_lock(connection) -> bool` / `release_run_lock(connection)` are the seam; the "Runs do not overlap" test opens and closes its second connection straight from the engine (outside the rolled-back test connection), because advisory locks are per connection and the savepoint fixtures share one.
+- **Transactions** (no transaction is held open across network calls):
+  1. **Claim** — select the next item, `attempts`/status as needed, `commit()`. (Single worker plus the lock means no `SKIP LOCKED` is needed.)
+  2. **Work** — fetch, extract, dedupe query, score, draft, repair run with no write pending. After each model call, the `llm_calls` row is added and committed on the same session at once, so token use is recorded whatever happens to the item.
+  3. **Write** — lesson, cards, `news` topic (if new) and the item's final status in one transaction, `commit()`; any error there rolls back that transaction only, and the item gets `attempts += 1` in a fresh one.
+
+  Tests run `run_once` on the rolled-back `db_session` fixture, whose session uses `join_transaction_mode="create_savepoint"`, so each `commit()` above releases a savepoint inside the test's outer transaction: observable to the test, rolled back after it. The lock test is the one exception (above).
 - **Testing**: `run_once` takes the session, a `Provider` and a `fetch` callable, so DB tests drive whole runs with `FakeProvider` and a fake `fetch` returning fixture HTML. The CLI's `main(argv, env, deps)` is tested with injected deps (exit codes). Nothing in the suite opens a socket except the fetcher's own local `http.server` tests.
 
 ## 3. Schema (Alembic `0004_news_pipeline`)
@@ -114,8 +120,12 @@ new ──score──▶ reply fails its schema ──────────�
 new ──score──▶ relevance < 6, origin source ────────────▶ skipped  reason = model's reason
 new ──score──▶ relevance ≥ 6, or origin webhook ──▶ scored ──draft──▶ valid ▶ drafted  (lesson + cards, inbox)
                                        └─▶ invalid after 1 repair ▶ failed "draft invalid: …"
+new ──fetch──▶ extracted text < 200 chars ───────────────▶ failed   "too little text"
+any model call ▶ ProviderError(retryable=False, status) ─▶ failed   "provider error <status>"
+any model call ▶ ProviderFatal (401/403) ────────────────▶ unchanged, run stops, worker exits 1
 transient error (timeout, 5xx, provider retries exhausted): status unchanged,
   attempts += 1, last_error set; at 3 attempts → failed
+token cap (run or rolling 24 h) reached: run stops before the call, item unchanged
 ```
 
 **Hand-sent items skip the threshold** (orchestrator's decision, 2026-12-01): an item with origin `webhook` was shared deliberately, so it is drafted whatever its score; it is still fetched, deduped (already-a-lesson, content hash), scored (relevance and reason stored, shown in the inbox) and its draft must pass §7. Only origin `source` items (#9b) are dropped below 6. In this change every real item is a webhook item; tests insert `source` items directly to cover the threshold.
@@ -128,15 +138,15 @@ transient error (timeout, 5xx, provider retries exhausted): status unchanged,
 
 1. Parse with `urlsplit`. Scheme `http`/`https` only; no userinfo; port absent, 80 or 443; host present. Otherwise `FetchError("unsupported url")` before any lookup.
 2. Resolve once (`resolve(host, port, type=SOCK_STREAM)`). If **any** returned address is blocked → `FetchError("blocked address")`, no connection. IP-literal hosts (including `2130706433`, `0x7f.1`, `[::1]`) go through the same lookup and check.
-3. `is_blocked_address(ip)`: blocked unless `ip.is_global` and not `ip.is_multicast`; IPv4-mapped/compatible IPv6 and 6to4/Teredo embedded IPv4 are unwrapped and checked as IPv4. This covers 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16 (cloud metadata), 100.64/10 (Tailscale/CGNAT — `is_global` is false for it), 0/8, 240/4, ::1, fe80::/10, fc00::/7. The mini PC's own LAN and tailnet addresses fall in these ranges.
+3. `is_blocked_address(ip)`: blocked unless `ip.is_global` and not `ip.is_multicast`; IPv4-mapped/compatible IPv6, 6to4 (`2002::/16`), Teredo (`2001::/32`) and NAT64 (`64:ff9b::/96`, last 32 bits) embedded IPv4 are unwrapped and checked as IPv4 (so `64:ff9b::a00:1` = 10.0.0.1 is blocked). This covers 127/8, 10/8, 172.16/12, 192.168/16, 169.254/16 (cloud metadata), 100.64/10 (Tailscale/CGNAT — `is_global` is false for it), 0/8, 240/4, ::1, fe80::/10, fc00::/7. The mini PC's own LAN and tailnet addresses fall in these ranges.
 4. Connect to the **checked address** (`connect(ip, port, timeout)`), not the name, so a second DNS answer cannot swap in a private address (DNS rebinding). HTTPS wraps the socket with `ssl.create_default_context()` and `server_hostname=host` (normal certificate and SNI checks). Request: `GET`, `Host` header, `User-Agent: LearnToUnlockBot/0.1 (+personal use)`, `Accept: text/html,application/xhtml+xml,text/plain;q=0.8`, `Accept-Encoding: identity`. No proxies, no cookies.
 5. Redirects (301/302/303/307/308): at most 5; each `Location` is resolved against the current URL and goes through steps 1–4 again. More → `FetchError("too many redirects")`.
-6. Caps: connect timeout 5 s; total deadline 20 s across all hops (checked between reads; socket timeout = remaining time); body > 5 MiB (declared `Content-Length` or counted while reading, reading at most cap + 1 bytes) → `FetchError("too large")`. Status ≥ 400 → `FetchError("http <code>")` (5xx and 429 transient, other 4xx permanent). `Content-Type` not `text/html`, `application/xhtml+xml` or `text/plain` → permanent `FetchError("unsupported content type")`.
+6. Caps: connect timeout 5 s; total deadline 20 s across all hops. The socket is wrapped so that **every** `recv` (status line, each header byte, body) first sets the socket timeout to the remaining budget and raises `FetchError("timeout")` when none is left; `http.client`'s header reading goes through that wrapper, so a server dribbling headers one byte at a time cannot hold the worker past the deadline. DNS resolution (`getaddrinfo`) is outside the budget: it can't be given a timeout in the stdlib without a thread, and the worker is a single background process where a slow resolver only delays the run; body > 5 MiB (declared `Content-Length` or counted while reading, reading at most cap + 1 bytes) → `FetchError("too large")`. Status ≥ 400 → `FetchError("http <code>")` (5xx and 429 transient, other 4xx permanent). `Content-Type` not `text/html`, `application/xhtml+xml` or `text/plain` → permanent `FetchError("unsupported content type")`.
 7. Errors carry `transient: bool`: timeouts, connection resets, 5xx, 429 are transient; everything else permanent.
 
 The fetcher is used only by the worker. Model output is never passed to it: the only URL fetched for an item is the item's own URL and its redirects.
 
-**Tests**: the policy table, fake `resolve` + `connect` spies (blocked host → connect never called; mixed public/private answer → blocked; connect receives the resolved IP and `resolve` is called once per hop), and a local `http.server` on 127.0.0.1 with `policy=lambda ip: str(ip) != "127.0.0.1"` for redirects (to `http://169.254.169.254/…` → blocked, no connection attempt to it), oversize bodies (with and without `Content-Length`), a stalled response (deadline set to 1 s in the test) and content types.
+**Tests**: the policy table, fake `resolve` + `connect` spies (blocked host → connect never called; mixed public/private answer → blocked; connect receives the resolved IP and `resolve` is called once per hop), and a local `http.server` on 127.0.0.1 with `policy=lambda ip: str(ip) != "127.0.0.1"` for redirects (to `http://169.254.169.254/…` → blocked, no connection attempt to it), oversize bodies (with and without `Content-Length`), a stalled response and headers dribbled one byte every 0.2 s (deadline set to 1 s in the test), and content types.
 
 ### HTML → text (`extract.py`)
 
@@ -156,7 +166,7 @@ A pinned library (trafilatura, readability-lxml) would extract better but pulls 
 ```python
 @dataclass(frozen=True)
 class DataBlock:
-    name: str            # [a-z_]+, e.g. "article_text", "page_title", "ingest_note"
+    name: str            # must match [a-z_]+ (ValueError in __post_init__), e.g. "article_text"
     text: str
 
 @dataclass(frozen=True)
@@ -177,7 +187,7 @@ class Provider(Protocol):
                       max_tokens: int) -> LlmResult: ...
 ```
 
-Errors: `ProviderError(retryable: bool)` (network, 429/5xx after retries, other 4xx), `ProviderFatal` (401/403: bad or missing key — the run stops), `InvalidOutput(errors, usage)` (no tool call, non-JSON, schema violations; carries usage so tokens are still logged).
+Errors: `ProviderError(retryable: bool, status: int | None)` (network, 429/5xx after retries, other 4xx; `status` is the HTTP code when there was one — a non-retryable one fails the item with reason `provider error <status>`), `ProviderFatal` (401/403: bad or missing key — the run stops), `InvalidOutput(errors, usage)` (no tool call, non-JSON, schema violations; carries usage so tokens are still logged).
 
 `make_provider(settings)` returns `ClaudeProvider` for `LLM_PROVIDER=claude` (the only accepted value now; `ollama` comes later behind the same protocol). `model_role` maps to `LLM_MODEL_SCORE` / `LLM_MODEL_DRAFT`, so callers never name a model.
 
@@ -214,7 +224,7 @@ Retries: 429, 500, 502, 503, 504, 529 and connection/timeout errors → up to 3 
 
 ### Budget and cost log
 
-Per run: at most `PIPELINE_MAX_ITEMS_PER_RUN` items (1–100, default 20) and `PIPELINE_MAX_TOKENS_PER_RUN` input + output tokens (1 000–5 000 000, default 300 000). Before each call the run checks the tokens used so far; at or over the cap it stops, leaving the remaining items as they are for the next run. Per call `max_tokens`: score 300, draft/repair 3 000. Each call writes an `llm_calls` row and one log line `llm_call purpose=… model=… in=… out=… outcome=… ms=…` (no prompt text, no key). Money cost is left to Edgar's provider console; prices change too often to hard-code.
+Per run: at most `PIPELINE_MAX_ITEMS_PER_RUN` items (1–100, default 20) and `PIPELINE_MAX_TOKENS_PER_RUN` input + output tokens (1 000–5 000 000, default 300 000). Rolling day: `PIPELINE_MAX_TOKENS_PER_DAY` (1 000–20 000 000, default 1 000 000) = `SELECT COALESCE(SUM(input_tokens + output_tokens), 0) FROM llm_calls WHERE created_at > now - 24 h` (uses the `created_at` index; includes calls of earlier runs and, from #10, grading). Before each call the run checks both; at or over either cap it stops, leaving the remaining items as they are for the next run. Per call `max_tokens`: score 300, draft/repair 3 000. Each call writes an `llm_calls` row and one log line `llm_call purpose=… model=… in=… out=… outcome=… ms=…` (no prompt text, no key). Money cost is left to Edgar's provider console; prices change too often to hard-code.
 
 ## 7. Draft quality rules (`content_quality.draft_errors`)
 
@@ -224,6 +234,7 @@ Same rules as the seed where they apply, so a news lesson reads like a seed less
 - Prose (outside code fences, `seeding.format.prose_word_count`) **250–700 words** (≈ 3 minutes; the seed allows 300–1100 for 2–5 minutes). A `## Key points` heading.
 - 3–5 cards; at most one `multiple_choice`; prompts distinct; recall answers ≤ 60 characters (`seeding.format.MAX_RECALL_ANSWER`); MCQ 3–5 options, each ≤ 120 characters (`MAX_SEED_OPTION`), answer one of them.
 - Every Markdown link and autolink in the body is `https://`.
+- No Markdown images (`![…](…)`, reference-style image definitions used as images, or `<img`): the inbox screen and session screen then never load a remote image chosen by the model.
 - Volatile facts dated: the `VOLATILE` pattern moves from `tests/unit/test_fr17_phase1_content.py` into `content_quality.py` (the FR-17 test imports it; no behaviour change). A news paragraph or card matching it must also match `DATED = as of (early |mid-|late )?(<Month> )?20\d\d` (e.g. "as of December 2026"); the draft prompt gives the run's month.
 
 Invalid draft → one `repair` call: the same system prompt and data blocks plus a data block `validation_errors` listing our own messages and a data block `previous_draft` with the model's JSON; if still invalid → `failed` with reason `draft invalid: <first three errors>`. No lesson or card row is written for an invalid draft.
@@ -235,9 +246,9 @@ Invalid draft → one `repair` call: the same system prompt and data blocks plus
 | Route | Behaviour |
 |---|---|
 | `POST /ingest` | `{url, note?}` (`extra="forbid"`; url http(s) ≤ 2048, no userinfo; note ≤ 500, no NUL). New canonical URL → 201 `{item, created: true}`; existing → 200 `{item, created: false}` with the stored item (note unchanged). Never fetches. |
-| `GET /ingest/items?status=` | newest first, at most 200 |
+| `GET /ingest/items?status=` | ordered by `created_at` desc, then `id` desc; at most 200 |
 | `GET /ingest/items/{id}` | 404 for unknown id |
-| `GET /inbox` | inbox lessons newest first, each `{lesson: LessonOut, cards: [CardOut], ingest: {item_id, url, relevance, reason} \| null}` (`null` for lessons created by hand) |
+| `GET /inbox` | inbox lessons by `created_at` desc, then `id` desc, each `{lesson: LessonOut, cards: [CardOut], ingest: {item_id, url, relevance, reason} \| null}` (`null` for lessons created by hand) |
 | `POST /inbox/{lesson_id}/approve` | inbox → `active`, `position` = highest in topic + 1; 409 `lesson is not in the inbox` otherwise; 404 unknown |
 | `POST /inbox/{lesson_id}/archive` | inbox → `archived`; same 409/404 |
 
@@ -245,8 +256,8 @@ Item JSON: `id, origin, url, canonical_url, note, title, status, relevance, reas
 
 ## 9. Settings
 
-`worker.settings.load_worker_settings(env)` (stdlib; `config.py` itself is unchanged, and `llm/settings.py` imports `ConfigError` from it, so there is no import cycle) requires `DATABASE_URL` and calls `llm.settings.load_llm_settings(env)`, which requires `LLM_MODEL_SCORE`, `LLM_MODEL_DRAFT` and, for `LLM_PROVIDER=claude` (default), `ANTHROPIC_API_KEY` (any other `LLM_PROVIDER` value is a `ConfigError`); the key variable is read only inside `llm/`, which the boundary check (§10) enforces. It also validates the three `PIPELINE_*` ranges; `ConfigError` names the variable, never the value. `load_settings` (API) is unchanged and does not read any of them. `.env.example` gains every new variable with placeholders (the model names are examples marked "as of late 2026"; the key is `change-me`), which keeps the SEC-02 "Example lists every variable" test green.
+`worker.settings.load_worker_settings(env)` (stdlib; `config.py` itself is unchanged, and `llm/settings.py` imports `ConfigError` from it, so there is no import cycle) requires `DATABASE_URL` and calls `llm.settings.load_llm_settings(env)`, which requires `LLM_MODEL_SCORE`, `LLM_MODEL_DRAFT` and, for `LLM_PROVIDER=claude` (default), `ANTHROPIC_API_KEY` (any other `LLM_PROVIDER` value is a `ConfigError`); the key variable is read only inside `llm/`, which the boundary check (§10) enforces. It also validates the four `PIPELINE_*` ranges; `ConfigError` names the variable, never the value. `load_settings` (API) is unchanged and does not read any of them. `.env.example` gains every new variable with placeholders (the model names are examples marked "as of late 2026"; the key is `change-me`), which keeps the SEC-02 "Example lists every variable" test green.
 
 ## 10. Boundary check (`scripts/check_llm_boundary.py [root]`)
 
-Scans git-tracked files under `backend/src/` and fails (exit 1, `path:line: reason`) when a file outside `backend/src/learn_backend/llm/` contains `api.anthropic.com`, `import anthropic` / `from anthropic`, `ollama`, `ANTHROPIC_API_KEY`, `x-api-key`, or a Claude model id (`claude-(haiku|sonnet|opus)[-\w.]*`); a model id anywhere in `backend/src/` (inside `llm/` too) also fails, so model names live only in env. Exit 0 otherwise; 2 on a missing root. `unittest` on temp trees (model-id strings in tests built at runtime). CI step "LLM boundary (NFR-01)" next to "Provider keys".
+Scans git-tracked files under `backend/src/` and fails (exit 1, `path:line: reason`) when a file outside `backend/src/learn_backend/llm/` contains `api.anthropic.com`, `import anthropic` / `from anthropic`, `ollama`, `ANTHROPIC_API_KEY`, `x-api-key`, or a Claude model id (`claude-(haiku|sonnet|opus)[-\w.]*`); a model id anywhere in `backend/src/` (inside `llm/` too) also fails, so model names live only in env. It also fails (SEC-03) when a file under `backend/src/learn_backend/api/` or `backend/src/learn_backend/main.py` imports `learn_backend.pipeline.fetch` (`from learn_backend.pipeline.fetch import …`, `from learn_backend.pipeline import fetch`, `import learn_backend.pipeline.fetch`), so the API process cannot fetch. Exit 0 otherwise; 2 on a missing root. `unittest` on temp trees (model-id strings in tests built at runtime). CI step "LLM boundary (NFR-01)" next to "Provider keys".
