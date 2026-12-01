@@ -24,6 +24,13 @@ down_revision: str | None = "0007"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# A result exactly when done; any other status holds none of it.
+DONE_HAS_RESULT = (
+    "CASE WHEN status = 'done' "
+    "THEN score IS NOT NULL AND missing_points IS NOT NULL AND feedback IS NOT NULL "
+    "ELSE score IS NULL AND missing_points IS NULL AND feedback IS NULL END"
+)
+
 
 def upgrade() -> None:
     op.create_table(
@@ -68,11 +75,7 @@ def upgrade() -> None:
             name="ck_grades_error_known",
         ),
         sa.CheckConstraint("attempts >= 0", name="ck_grades_attempts_nonnegative"),
-        sa.CheckConstraint(
-            "(status = 'done') = "
-            "(score IS NOT NULL AND missing_points IS NOT NULL AND feedback IS NOT NULL)",
-            name="ck_grades_done_has_result",
-        ),
+        sa.CheckConstraint(DONE_HAS_RESULT, name="ck_grades_done_has_result"),
         sa.CheckConstraint(
             "(status = 'failed') = (error IS NOT NULL)", name="ck_grades_failed_has_error"
         ),

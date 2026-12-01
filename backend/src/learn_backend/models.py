@@ -383,9 +383,11 @@ class Grade(Base):
             "error IN ('invalid_output', 'provider_error', 'budget')", name="error_known"
         ),
         CheckConstraint("attempts >= 0", name="attempts_nonnegative"),
+        # A result exactly when done; any other status holds none of it.
         CheckConstraint(
-            "(status = 'done') = "
-            "(score IS NOT NULL AND missing_points IS NOT NULL AND feedback IS NOT NULL)",
+            "CASE WHEN status = 'done' "
+            "THEN score IS NOT NULL AND missing_points IS NOT NULL AND feedback IS NOT NULL "
+            "ELSE score IS NULL AND missing_points IS NULL AND feedback IS NULL END",
             name="done_has_result",
         ),
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="failed_has_error"),
