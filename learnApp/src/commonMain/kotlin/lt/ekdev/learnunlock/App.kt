@@ -97,6 +97,18 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
         }
     }
 
+    val blockerCard: @Composable () -> Unit = {
+        BlockerCard(
+            enabled = blockerOn,
+            status = gate,
+            now = now,
+            zone = zone,
+            onAppInfo = { deps.focusGate.openAppInfo() },
+            onTurnOn = { deps.focusGate.openServiceSettings() },
+            onAction = { screen = it.toScreen() },
+        )
+    }
+
     LearnTheme {
         when (screen) {
             Screen.HOME -> HomeScreen(
@@ -108,21 +120,7 @@ fun App(deps: AppDependencies, start: StartScreen = StartScreen.HOME, startKey: 
                 syncing = status.running,
                 onSyncNow = { deps.engine.requestSync(pull = true) },
                 onSettings = { screen = Screen.SETTINGS },
-                blockerCard = if (deps.focusGate.supported) {
-                    {
-                        BlockerCard(
-                            enabled = blockerOn,
-                            status = gate,
-                            now = now,
-                            zone = zone,
-                            onAppInfo = { deps.focusGate.openAppInfo() },
-                            onTurnOn = { deps.focusGate.openServiceSettings() },
-                            onAction = { screen = it.toScreen() },
-                        )
-                    }
-                } else {
-                    null
-                },
+                blockerCard = if (deps.focusGate.supported) blockerCard else null,
             )
             Screen.SETTINGS -> SettingsScreen(
                 engine = deps.engine,

@@ -129,7 +129,7 @@ class GateController(
             TodaySession(
                 date = today,
                 startedAt = Instant.fromEpochMilliseconds(it.startedAtMs),
-                completedAt = it.completedAtMs?.let(Instant::fromEpochMilliseconds),
+                completedAt = it.completedAtMs?.let { ms -> Instant.fromEpochMilliseconds(ms) },
                 complete = progress.isComplete,
                 empty = it.isEmpty,
                 settled = progress.settledCount,
