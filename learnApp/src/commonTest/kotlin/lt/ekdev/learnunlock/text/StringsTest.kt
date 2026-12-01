@@ -27,6 +27,13 @@ class StringsTest {
     }
 
     @Test
+    fun nfr04_explainStringsAreEnglish() {
+        assertEquals("Couldn't grade this now. Rate yourself.", Strings.explainGradeUnavailable)
+        assertEquals("Speech needs on-device recognition. Type your answer.", Strings.explainTypeOnly)
+        assertEquals("Rate myself", Strings.explainRateMyself)
+    }
+
+    @Test
     fun nfr04_everyStringIsNonBlankPrintableAscii() {
         assertTrue(Strings.all.isNotEmpty())
         for (s in Strings.all) {
@@ -167,6 +174,21 @@ class StringsTest {
             Strings.imageOpenViewer,
             Strings.imageCloseViewer,
             Strings.imageZoomHint,
+            Strings.explainHint,
+            Strings.explainSpeak,
+            Strings.explainStopListening,
+            Strings.explainListening,
+            Strings.explainCheck,
+            Strings.explainGrading,
+            Strings.explainRateMyself,
+            Strings.explainScore,
+            Strings.explainScoreOutOf,
+            Strings.explainFeedback,
+            Strings.explainMissing,
+            Strings.explainSuggested,
+            Strings.explainGradeUnavailable,
+            Strings.explainTypeOnly,
+            Strings.explainYourAnswer,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }

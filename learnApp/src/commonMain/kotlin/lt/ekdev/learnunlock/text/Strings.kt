@@ -144,6 +144,23 @@ object Strings {
     const val imageCloseViewer = "Close"
     const val imageZoomHint = "Pinch or double-tap to zoom."
 
+    // Explain-it-back cards (FR-15).
+    const val explainHint = "Explain it in your own words"
+    const val explainSpeak = "Speak"
+    const val explainStopListening = "Stop listening"
+    const val explainListening = "Listening..."
+    const val explainCheck = "Check"
+    const val explainGrading = "Checking your explanation..."
+    const val explainRateMyself = "Rate myself"
+    const val explainScore = "Score"
+    const val explainScoreOutOf = "of 3"
+    const val explainFeedback = "Feedback"
+    const val explainMissing = "Missing"
+    const val explainSuggested = "Suggested"
+    const val explainGradeUnavailable = "Couldn't grade this now. Rate yourself."
+    const val explainTypeOnly = "Speech needs on-device recognition. Type your answer."
+    const val explainYourAnswer = "Your explanation"
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -274,5 +291,20 @@ object Strings {
         imageOpenViewer,
         imageCloseViewer,
         imageZoomHint,
+        explainHint,
+        explainSpeak,
+        explainStopListening,
+        explainListening,
+        explainCheck,
+        explainGrading,
+        explainRateMyself,
+        explainScore,
+        explainScoreOutOf,
+        explainFeedback,
+        explainMissing,
+        explainSuggested,
+        explainGradeUnavailable,
+        explainTypeOnly,
+        explainYourAnswer,
     )
 }

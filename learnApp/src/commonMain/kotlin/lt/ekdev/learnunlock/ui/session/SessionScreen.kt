@@ -33,6 +33,8 @@ import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionAction
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionHeader
+import lt.ekdev.learnunlock.speech.SpeechInput
+import lt.ekdev.learnunlock.speech.TypeOnlySpeechInput
 import lt.ekdev.learnunlock.text.Strings
 
 /**
@@ -41,7 +43,8 @@ import lt.ekdev.learnunlock.text.Strings
  * calls [SessionController.open], which keeps the current card when the session is resumed.
  * [completeAction] adds a button to the complete view; [nothingText] replaces "Nothing to
  * learn today." Leaving the screen sends [SessionAction.LeaveScreen] (a video lesson's watched
- * parts are stored, FR-16); [imageLoader] loads image lessons (FR-23).
+ * parts are stored, FR-16); [imageLoader] loads image lessons (FR-23); [speech] is the
+ * explain cards' on-device speech input (FR-15).
  */
 @Composable
 fun SessionScreen(
@@ -52,6 +55,7 @@ fun SessionScreen(
     title: String? = null,
     completeAction: CompleteAction? = null,
     nothingText: String = Strings.sessionNothingToLearn,
+    speech: SpeechInput = TypeOnlySpeechInput,
 ) {
     LaunchedEffect(controller) { controller.open() }
     DisposableEffect(controller) {
@@ -83,7 +87,7 @@ fun SessionScreen(
                     is SessionState.Card -> when (s.card.kind) {
                         CardKind.Recall -> RecallCardView(s, send)
                         is CardKind.Choice -> ChoiceCardView(s, send)
-                        CardKind.Explain -> Unit // task 5: ExplainCardView
+                        CardKind.Explain -> ExplainCardView(s, send, speech)
                     }
                     // A new lesson (or the same lesson opened for another purpose) gets fresh
                     // composition state: its own player view and image load (FR-16, FR-23).

@@ -10,6 +10,7 @@ import lt.ekdev.learnunlock.blocker.AndroidBootClock
 import lt.ekdev.learnunlock.blocker.AndroidFocusGate
 import lt.ekdev.learnunlock.data.local.DriverFactory
 import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
+import lt.ekdev.learnunlock.speech.AndroidSpeechInput
 
 /**
  * One set of dependencies per process, shared by [MainActivity], the blocker service and
@@ -18,6 +19,12 @@ import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
  */
 internal object AppGraph {
     private var deps: AppDependencies? = null
+    private var speech: AndroidSpeechInput? = null
+
+    /** Explain-back speech (FR-15): one per process; [MainActivity] attaches its permission launcher. */
+    @Synchronized
+    fun speech(context: Context): AndroidSpeechInput =
+        speech ?: AndroidSpeechInput(context.applicationContext).also { speech = it }
 
     /**
      * The app's scope. The engine catches its own failures; the handler keeps anything left
@@ -37,6 +44,7 @@ internal object AppGraph {
             scope = scope,
             focusGate = AndroidFocusGate(app),
             bootClock = AndroidBootClock(app),
+            speech = speech(app),
         ).also { deps = it }
     }
 }

@@ -20,6 +20,8 @@ import lt.ekdev.learnunlock.media.ImageFetcher
 import lt.ekdev.learnunlock.media.LessonImageLoader
 import lt.ekdev.learnunlock.session.SessionController
 import lt.ekdev.learnunlock.session.SessionMode
+import lt.ekdev.learnunlock.speech.SpeechInput
+import lt.ekdev.learnunlock.speech.TypeOnlySpeechInput
 import lt.ekdev.learnunlock.sync.SyncEngine
 
 /** What [App] (and on Android the blocker) needs, built once per process by the platform entry point. */
@@ -35,6 +37,8 @@ class AppDependencies(
     val focusGate: FocusGate,
     /** Image lessons' pictures (FR-23), on their own HTTP engine. */
     val imageLoader: LessonImageLoader,
+    /** Speech for explain-back cards (FR-15): on-device only, or typing only. */
+    val speech: SpeechInput = TypeOnlySpeechInput,
 ) {
     companion object {
         /**
@@ -56,6 +60,7 @@ class AppDependencies(
             bootClock: BootClock,
             clock: Clock = Clock.System,
             zoneOf: () -> TimeZone = { TimeZone.currentSystemDefault() },
+            speech: SpeechInput = TypeOnlySpeechInput,
         ): AppDependencies {
             val store = LocalStore(driver, dbDispatcher)
             val api = LearnApi(httpEngine)
@@ -107,7 +112,7 @@ class AppDependencies(
                 engine.runsFinished.drop(1).collect { gateController.refresh() }
             }
             val imageLoader = DefaultLessonImageLoader(ImageFetcher(imageEngine))
-            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader)
+            return AppDependencies(store, engine, session, practice, redo, gateController, focusGate, imageLoader, speech)
         }
     }
 }

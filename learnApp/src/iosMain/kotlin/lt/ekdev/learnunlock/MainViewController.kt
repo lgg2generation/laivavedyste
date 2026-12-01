@@ -10,6 +10,7 @@ import lt.ekdev.learnunlock.blocker.IosFocusGate
 import lt.ekdev.learnunlock.blocker.ProcessBootClock
 import lt.ekdev.learnunlock.data.local.DriverFactory
 import lt.ekdev.learnunlock.data.settings.PlatformCredentialStore
+import lt.ekdev.learnunlock.speech.IosSpeechInput
 
 private val deps: AppDependencies by lazy {
     AppDependencies.create(
@@ -23,6 +24,7 @@ private val deps: AppDependencies by lazy {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> }),
         focusGate = IosFocusGate,
         bootClock = ProcessBootClock(),
+        speech = IosSpeechInput,
     )
 }
 

@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,14 +17,25 @@ class MainActivity : ComponentActivity() {
     private var start by mutableStateOf(StartScreen.HOME)
     private var startKey by mutableIntStateOf(0)
 
+    // The microphone permission for explain-back cards, asked on the first tap (FR-15).
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        AppGraph.speech(applicationContext).onPermissionResult(granted)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val deps = AppGraph.get(applicationContext)
+        AppGraph.speech(applicationContext).attach(this, micPermission)
         if (savedInstanceState == null) readStart(intent)
         setContent {
             App(deps, start, startKey)
         }
+    }
+
+    override fun onDestroy() {
+        AppGraph.speech(applicationContext).detach(this)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

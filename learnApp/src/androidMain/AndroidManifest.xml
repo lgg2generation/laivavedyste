@@ -4,6 +4,10 @@
     <!-- Sync with the backend over the tailnet (FR-19). -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Explain-back cards: speech is recognized on the device only; asked on the first
+         microphone tap. The app never captures or stores audio (FR-15). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- The blocker tells a real app switch (an activity) from a dialog, and the block
          screen reopens the blocked app after an emergency unlock (FR-08, FR-09). -->
     <queries>
@@ -14,6 +18,10 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- The on-device speech recognition service (FR-15). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 
