@@ -612,7 +612,7 @@ class SessionControllerTest {
 
         assertEquals(emptyList(), h.store.queued())
         assertEquals(0, recorded)
-        assertEquals("card y1", h.shown())
+        assertEquals("card x2", h.shown()) // lesson X's first held card now leads the round-robin
         assertNull(h.card.error)
         assertEquals(1, assertNotNull(h.controller.progressToday()).reviewsSettled)
     }

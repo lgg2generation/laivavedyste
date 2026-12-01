@@ -103,7 +103,7 @@ The scenarios use `SessionController` on the in-memory `LocalStore`, a test cloc
 
 #### Scenario: A card removed by a sync is skipped
 - **WHEN** card x1 is shown and revealed, `replaceContent` stores the standard content without x1, and Good is sent
-- **THEN** `queued()` is empty, no error is shown, `onReviewRecorded` was not called, the state shows card y1 and x1 counts as settled
+- **THEN** `queued()` is empty, no error is shown, `onReviewRecorded` was not called, the state shows card x2 (with x1 gone from the store, lesson X's first held card x2 leads the round-robin) and x1 counts as settled
 
 #### Scenario: A failed write keeps the card
 - **WHEN** card x1 is revealed and the store's driver is closed before Good is sent
