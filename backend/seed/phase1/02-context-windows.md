@@ -8,7 +8,7 @@ source: https://platform.claude.com/docs/en/build-with-claude/context-windows
 
 The **context window** is everything a model can look at while producing a response, *including the response itself*. It is the model's working memory for one request, not its training data. Everything in the request counts: the system prompt, every message, tool definitions, tool results, images and documents, and the output the model generates (including any reasoning tokens).
 
-As of late 2026, frontier models offer windows from about 200k to 1M tokens, and the maximum output per request is capped separately (often in the tens of thousands of tokens up to around 128k). Check the model page before you design around a number: windows differ by model and sometimes by platform.
+As of late 2026, frontier models offer windows from roughly 200k to 1M tokens or more, and the maximum output per request is capped separately (often in the tens of thousands of tokens up to around 128k). Check the model page before you design around a number: windows differ by model and sometimes by platform.
 
 ## The API is stateless, so history is resent
 

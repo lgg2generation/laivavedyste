@@ -56,7 +56,7 @@ Constrained decoding supports a subset of JSON Schema, and each provider documen
 
 - Objects generally need `additionalProperties: false`.
 - OpenAI's strict mode requires **every** property to be listed in `required`; an optional field is expressed by allowing `null` in its type.
-- Anthropic, as of late 2026, does not enforce numeric bounds such as `minimum`/`maximum` or string lengths such as `maxLength`, and rejects recursive schemas.
+- Anthropic, as of late 2026, does not support numeric bounds such as `minimum`/`maximum`, string lengths such as `maxLength`, or recursive schemas: a raw schema using them is rejected, and its SDK helpers move such constraints into field descriptions and check them locally.
 - The first request with a new schema is slower while the grammar is compiled; the compiled grammar is then cached for a while.
 
 ## Why you still validate

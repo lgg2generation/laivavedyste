@@ -34,7 +34,9 @@ from collections.abc import Callable
 MAX_STEPS = 8
 
 
-def run_tools(call_model: Callable[[list], dict], tools: dict[str, Callable], messages: list) -> str:
+def run_tools(
+    call_model: Callable[[list], dict], tools: dict[str, Callable], messages: list
+) -> str:
     for _ in range(MAX_STEPS):
         response = call_model(messages)
         messages.append({"role": "assistant", "content": response["content"]})
@@ -46,11 +48,22 @@ def run_tools(call_model: Callable[[list], dict], tools: dict[str, Callable], me
                 continue
             try:
                 output = tools[block["name"]](**block["input"])
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
-                                "content": json.dumps(output)})
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block["id"],
+                        "content": json.dumps(output),
+                    }
+                )
             except Exception as exc:  # report the failure to the model
-                results.append({"type": "tool_result", "tool_use_id": block["id"],
-                                "content": str(exc), "is_error": True})
+                results.append(
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": block["id"],
+                        "content": str(exc),
+                        "is_error": True,
+                    }
+                )
         messages.append({"role": "user", "content": results})
     raise RuntimeError("tool loop did not finish within MAX_STEPS")
 ```
