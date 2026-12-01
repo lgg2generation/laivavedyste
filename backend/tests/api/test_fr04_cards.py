@@ -15,6 +15,7 @@ FSRS_FIELDS = {
     "difficulty": 5.0,
     "due": "2030-01-01T00:00:00Z",
     "state": "review",
+    "step": 1,
     "reps": 3,
     "lapses": 1,
     "last_review": "2026-01-01T00:00:00Z",
@@ -87,7 +88,7 @@ def test_fr04_create_a_recall_card(client: TestClient, lesson_id: str, db_sessio
     body = response.json()
     uuid.UUID(body["id"])
     assert body["options"] is None
-    assert (body["state"], body["reps"], body["lapses"]) == ("new", 0, 0)
+    assert (body["state"], body["step"], body["reps"], body["lapses"]) == ("new", None, 0, 0)
     assert (body["stability"], body["difficulty"], body["last_review"]) == (None, None, None)
     due = datetime.fromisoformat(body["due"])
     assert abs(due - datetime.now(UTC)) < timedelta(seconds=60)

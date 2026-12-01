@@ -42,5 +42,6 @@ No new IDs. The anti-gaming rule itself is FR-07 (#7); this change only stores `
 ## Changes during implementation
 
 - Task 1: `design.md` §1 port rules completed from the py-fsrs source (docs build of `fsrs/scheduler.py`): the forget stability is `min(long-term, S / e^(w17·w18))`, the recall/forget formulas and the 0.001 floor are spelled out, and the step guard and UTC handling are noted. The short-term growth clamp (≥ 1 for Hard, Good and Easy only, not Again) was confirmed as written.
+- Task 4 (orchestrator's decision): this change is built in parallel with #4 `add-seed-content` instead of after it. Revision `0003` (file `0003_fsrs_scheduling.py`) has `down_revision = "0001"` on this branch so CI works on its own; the orchestrator re-points it to `0002` when landing after #4. Lesson ordering and `lessons.position` are untouched here.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -138,7 +138,7 @@ class LessonOut(ResponseModel):
 
 
 class CardCreate(RequestModel):
-    """FSRS fields are not accepted here (extra="forbid"); change #3 owns scheduling."""
+    """FSRS fields are not accepted here (extra="forbid"); only POST /reviews writes them."""
 
     lesson_id: uuid.UUID
     type: CardType
@@ -171,6 +171,7 @@ class CardOut(ResponseModel):
     difficulty: float | None
     due: datetime
     state: CardState
+    step: int | None
     reps: int
     lapses: int
     last_review: datetime | None

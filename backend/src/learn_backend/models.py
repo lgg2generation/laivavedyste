@@ -1,6 +1,6 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revisions 0001-0002; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0003; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Double,
@@ -152,6 +153,11 @@ class Card(Base):
         CheckConstraint("char_length(prompt) > 0", name="prompt_nonempty"),
         CheckConstraint("reps >= 0", name="reps_nonnegative"),
         CheckConstraint("lapses >= 0", name="lapses_nonnegative"),
+        CheckConstraint("step IS NULL OR step >= 0", name="step_nonnegative"),
+        CheckConstraint(
+            "(state IN ('learning', 'relearning')) = (step IS NOT NULL)",
+            name="step_matches_state",
+        ),
         Index("ix_cards_due", "due"),
         Index("ix_cards_lesson_id", "lesson_id"),
     )
@@ -167,7 +173,7 @@ class Card(Base):
     options: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
     # Stable key of a seeded card, `<set>/<lesson-key>/<card-key>` (FR-17).
     seed_key: Mapped[str | None] = mapped_column(Text, unique=True)
-    # FSRS state: read-only through the API; change #3 owns the scheduling.
+    # FSRS state: read-only through the API; written only by POST /reviews (FR-02).
     stability: Mapped[float | None] = mapped_column(Double)
     difficulty: Mapped[float | None] = mapped_column(Double)
     due: Mapped[datetime] = mapped_column(
@@ -176,6 +182,8 @@ class Card(Base):
     state: Mapped[CardState] = mapped_column(
         _pg_enum(CardState, "card_state"), nullable=False, server_default=text("'new'")
     )
+    # Learning/relearning step; set exactly when state is learning or relearning.
+    step: Mapped[int | None] = mapped_column(Integer)
     reps: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     lapses: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     last_review: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -201,4 +209,8 @@ class Review(Base):
     answer_mode: Mapped[AnswerMode | None] = mapped_column(_pg_enum(AnswerMode, "answer_mode"))
     answer_text: Mapped[str | None] = mapped_column(Text)
     llm_grade: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # duration_ms < MIN_COUNTED_DURATION_MS at the time of the review (FR-07 decides what counts).
+    too_fast: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    # False for a late review stored as history without changing the card.
+    applied: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
     created_at: Mapped[datetime] = _created_at()
