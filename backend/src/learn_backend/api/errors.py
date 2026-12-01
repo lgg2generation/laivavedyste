@@ -1,0 +1,47 @@
+"""Shared error responses for the content routers."""
+
+from collections.abc import Iterable
+
+from fastapi import HTTPException, status
+from psycopg import errors as pg_errors
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+
+def not_found(what: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{what} not found")
+
+
+def conflict(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def field_errors(errors: Iterable[tuple[str, str]]) -> HTTPException:
+    """422 in FastAPI's validation shape, so clients parse one format."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=[
+            {"type": "value_error", "loc": ["body", field], "msg": message}
+            for field, message in errors
+        ],
+    )
+
+
+def is_unique_violation(exc: IntegrityError) -> bool:
+    return isinstance(exc.orig, pg_errors.UniqueViolation)
+
+
+def is_foreign_key_violation(exc: IntegrityError) -> bool:
+    return isinstance(exc.orig, pg_errors.ForeignKeyViolation)
+
+
+def delete_or_conflict(session: Session, row: object, what: str) -> None:
+    """Delete a row; 409 when other rows still reference it (FKs are ON DELETE RESTRICT)."""
+    session.delete(row)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        if is_foreign_key_violation(exc):
+            raise conflict(f"{what} is still referenced") from None
+        raise

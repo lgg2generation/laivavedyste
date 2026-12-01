@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from learn_backend.api import topics
 from learn_backend.config import load_settings
 from learn_backend.db import make_engine, make_session_factory
 
@@ -34,4 +35,5 @@ def create_app(env: Mapping[str, str] | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    app.include_router(topics.router)
     return app
