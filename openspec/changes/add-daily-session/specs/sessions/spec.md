@@ -5,7 +5,7 @@
 
 - **Today** is the local calendar date of the server's current time in `tz`; the response SHALL give `date` and the day's start and end as UTC instants (`day_start`, `day_end`), so a day can be 23 or 25 hours long. A missing or unknown `tz` MUST be rejected with 422.
 - **New lesson:** an `active` lesson with at least one card is *new on a day* when at least one of its cards has no review with `reviewed_at` before that day's `day_start`. The session SHALL pick the first new lesson ordered by topic `position`, lesson `position`, lesson `created_at`, lesson `id`, or `null` when none is new. Because the rule looks only at reviews before `day_start`, finishing the lesson during the day MUST NOT bring a second new lesson that day. `new_lesson.cards` SHALL hold the lesson's cards that have no review yet or are due before `day_end`, ordered by `created_at` then `id`.
-- **Due reviews** are cards not in state `new`, whose lesson is `active` and is not today's new lesson, with `due` before `day_end`, ordered by `due` then card `id`. `reviews_due_total` SHALL give their count. At most `SESSION_MAX_REVIEWS` − `reviews_done_today` of them (never fewer than 0) SHALL be returned, where `reviews_done_today` is the number of distinct cards, outside today's new lesson, with a review whose `reviewed_at` is within [`day_start`, `day_end`); the response SHALL include `reviews_done_today`. `SESSION_MAX_REVIEWS` comes from the environment (default 20, 1–200); any other value MUST stop the backend from starting with `ConfigError` naming the variable.
+- **Due reviews** are cards not in state `new`, whose lesson is `active` and is not today's new lesson, with `due` before `day_end`, ordered by `due` then card `id`. `reviews_due_total` SHALL give their count. `reviews_done_today` (in the response) is the number of distinct cards, outside today's new lesson, with a review whose `reviewed_at` is within [`day_start`, `day_end`). Due cards already reviewed today (for example rated Again and due again in 10 minutes) SHALL always be returned and take no new slot; of the due cards not yet reviewed today, at most `SESSION_MAX_REVIEWS` − `reviews_done_today` (never fewer than 0) SHALL be returned. `reviews` holds both groups together, ordered by `due` then card `id`. `SESSION_MAX_REVIEWS` comes from the environment (default 20, 1–200); any other value MUST stop the backend from starting with `ConfigError` naming the variable.
 
 #### Scenario: Due reviews up to the end of the local day
 - **WHEN** the clock is 2026-12-01T08:00:00Z, active cards in state `review` are due 2026-11-30T09:00Z, 2026-12-01T20:00Z and 2026-12-02T09:00Z, and `GET /session/today?tz=Europe/Vilnius` is called
@@ -31,12 +31,16 @@
 - **WHEN** 20 distinct cards outside today's new lesson already have a review today (through `POST /reviews` with Easy, so they are due in days), and 25 other active review cards are due before `day_end`
 - **THEN** `reviews` is empty, `reviews_done_today` is 20 and `reviews_due_total` is 25; with 5 cards reviewed today instead of 20, `reviews` holds the 15 earliest-due cards
 
+#### Scenario: Cards rated Again today come back after the cap
+- **WHEN** 20 distinct cards outside today's new lesson were reviewed today, 19 with Easy (due in days) and one with Again (state `relearning`, due 10 minutes later), and 25 other active review cards are due before `day_end`
+- **THEN** `reviews` holds exactly the Again card, `reviews_done_today` is 20 and `reviews_due_total` is 26
+
 #### Scenario: Reviewing the same card twice counts once
 - **WHEN** one card outside today's new lesson was reviewed twice today (Again, then Easy, so it is due in days) and 25 other review cards are due
 - **THEN** `reviews_done_today` is 1 and `reviews` holds 19 cards
 
 #### Scenario: Today's lesson cards don't use review slots
-- **WHEN** 20 distinct cards outside today's new lesson already have a review today, and a card of today's new lesson was rated Good today (state `learning`, due 10 minutes later)
+- **WHEN** 20 distinct cards outside today's new lesson already have a review today (all rated Easy, so due in days), and a card of today's new lesson was rated Good today (state `learning`, due 10 minutes later)
 - **THEN** that card is in `new_lesson.cards` with `"state": "learning"`, it is not in `reviews`, `reviews` is empty, and `reviews_done_today` is 20
 
 #### Scenario: Review limit is configurable

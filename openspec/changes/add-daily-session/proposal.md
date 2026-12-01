@@ -6,7 +6,7 @@ The daily gate (#7) unlocks social media once "today's session" is done, so the 
 
 ## What changes
 
-- `GET /session/today?tz=<IANA>`: the device's local day (`date`, `day_start`, `day_end`, DST-correct), due reviews from active lessons up to `SESSION_MAX_REVIEWS` − cards already reviewed today (default 20 per local day), `reviews_due_total`, `reviews_done_today`, and one new lesson with its unreviewed and due-today cards.
+- `GET /session/today?tz=<IANA>`: the device's local day (`date`, `day_start`, `day_end`, DST-correct), due reviews from active lessons: cards already reviewed today that are due again are always returned, other due cards up to `SESSION_MAX_REVIEWS` − cards already reviewed today (default 20 per local day), `reviews_due_total`, `reviews_done_today`, and one new lesson with its unreviewed and due-today cards.
 - New-lesson rule: the first active lesson (topic position, lesson position, created_at, id) that had an unreviewed card at the start of the day, so only one new lesson appears per day.
 - `learn_backend/days.py` (stdlib day window), `learn_backend/sessions.py` (queries), `api/sessions.py`.
 - `SESSION_MAX_REVIEWS` in settings (1–200, default 20), compose and `.env.example`.

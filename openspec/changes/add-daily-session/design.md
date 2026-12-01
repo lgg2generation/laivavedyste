@@ -4,11 +4,11 @@ Builds on `add-fsrs-scheduling` (#3: `POST /reviews`, `cards.step`, `reviews.app
 
 ## 1. Time zone and day window
 
-`tz` query parameter, required, an IANA name of at most 64 characters, resolved with `zoneinfo.ZoneInfo`. `ZoneInfoNotFoundError`, `ValueError` (paths, empty) and a name that is not a zone (`Europe`, a directory in the tz database) → 422 on `tz`. A query parameter rather than a header: visible in logs and trivially testable; the app (#5) sends `TimeZone.currentSystemDefault().id`.
+`tz` query parameter, required, an IANA name of at most 64 characters, resolved with `zoneinfo.ZoneInfo`. `day_window` turns every lookup failure into `ValueError`, which the route answers with 422 on `tz`: `ZoneInfoNotFoundError`, `ValueError` (absolute or relative paths, empty name) and any other `OSError` from the lookup — e.g. `tz=Europe`, which names a directory in the tz database and raises `IsADirectoryError` rather than `ZoneInfoNotFoundError` on some systems. A query parameter rather than a header: visible in logs and trivially testable; the app (#5) sends `TimeZone.currentSystemDefault().id`.
 
 Day window (stdlib `learn_backend.days.day_window(now, tz_name) -> DayWindow(date, start, end)`): `date = now.astimezone(zone).date()`, `start = datetime.combine(date, time(0), zone)`, `end` the same for `date + 1`, both converted to UTC. A midnight skipped by a DST jump resolves by `zoneinfo`'s `fold=0` rule; no zone Edgar uses has one.
 
-The Docker image (`python:3.12-slim`) ships the system tz database; the CI "Image" step gains `docker run --rm learn-backend python -c "import zoneinfo; zoneinfo.ZoneInfo('Europe/Vilnius')"` so a base-image change that drops it fails the build. Local unit tests that need real zones call `pytest.importorskip`-style guards: they skip with a clear reason when `zoneinfo.ZoneInfo("Europe/Vilnius")` raises `ZoneInfoNotFoundError` (no tzdata in the sandbox); CI has tzdata, so they always run there.
+The Docker image (`python:3.12-slim`) ships the system tz database; the CI "Image" step gains `docker run --rm learn-backend python -c "import zoneinfo; zoneinfo.ZoneInfo('Europe/Vilnius')"` so a base-image change that drops it fails the build. Only the local unit tests that need a real zone (Vilnius, UTC boundaries, DST) skip, with a clear reason, when `zoneinfo.ZoneInfo("Europe/Vilnius")` raises `ZoneInfoNotFoundError` (no tzdata in the sandbox); CI has tzdata, so they always run there. The invalid-name cases (`../../etc/passwd`, empty, 65 characters, `+02:00`) fail before any tz data is read and always run.
 
 ## 2. Today's new lesson
 
@@ -30,12 +30,17 @@ Why "as of the day's start": a lesson started yesterday and finished today stays
 The design doc's first unlock needs "today's session", capped at 20 reviews by default. The cap is per local day, not per request, so a session cannot be refilled by calling the endpoint again:
 
 ```
-excluded   = cards of today's new lesson
-due        = cards c JOIN lessons l: l.status = 'active', c.state <> 'new', c.due < day_end, c NOT IN excluded
-done_today = count(DISTINCT r.card_id) over reviews r with day_start <= r.reviewed_at < day_end, r.card_id NOT IN excluded
-limit      = max(0, SESSION_MAX_REVIEWS - done_today)
-reviews    = due ORDER BY c.due, c.id LIMIT limit
+excluded      = cards of today's new lesson
+reviewed_today= DISTINCT r.card_id over reviews r with day_start <= r.reviewed_at < day_end, r.card_id NOT IN excluded
+due           = cards c JOIN lessons l: l.status = 'active', c.state <> 'new', c.due < day_end, c NOT IN excluded
+done_today    = count(reviewed_today)
+limit         = max(0, SESSION_MAX_REVIEWS - done_today)
+again         = due WHERE c.id IN reviewed_today                          -- all of them, no slot used
+fresh         = due WHERE c.id NOT IN reviewed_today ORDER BY c.due, c.id LIMIT limit
+reviews       = (again ∪ fresh) ORDER BY c.due, c.id
 ```
+
+A card already reviewed today that is due again before `day_end` (rated Again → relearning step, or a learning step) was already counted in `done_today`; giving it a second slot would drop it once the cap is reached and leave Edgar a card he just failed. So it is always returned and the cap limits only cards not yet seen today.
 
 `done_today` counts every review row in the window, `applied` or history-only: both are answers Edgar gave today. Cards of today's new lesson neither use review slots nor appear in `reviews`; they are returned under `new_lesson.cards`, so the lesson's learning steps never compete with old cards for the 20 slots.
 
