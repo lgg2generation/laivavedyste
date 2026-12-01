@@ -48,6 +48,8 @@ object Strings {
     const val settingsSaveFailed = "The settings could not be stored on this phone. Try again."
     const val settingsSaving = "Saving..."
 
+    const val markdownImageNotLoaded = "Image not loaded:"
+
     val all: List<String> = listOf(
         appTitle,
         greetingMorning,
@@ -86,5 +88,6 @@ object Strings {
         syncErrorLocal,
         settingsSaveFailed,
         settingsSaving,
+        markdownImageNotLoaded,
     )
 }

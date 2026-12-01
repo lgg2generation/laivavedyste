@@ -108,6 +108,13 @@ class MarkdownParserTest {
     }
 
     @Test
+    fun fr18_hiddenCharactersInTargetsAreShownEscaped() {
+        assertEquals("https://example.org/\\u202Egnp.exe", visibleTarget("https://example.org/‮gnp.exe"))
+        assertEquals("https://example.org/a\\u0007", visibleTarget("https://example.org/a\u0007"))
+        assertEquals("https://example.org/a b", visibleTarget("https://example.org/a b"))
+    }
+
+    @Test
     fun fr18_openableNeedsAWebSchemeAndAHost() {
         assertTrue(isOpenableLink("https://example.org"))
         assertTrue(isOpenableLink("http://host.ts.net:8000/x?y#z"))

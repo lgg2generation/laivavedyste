@@ -92,6 +92,16 @@ fun isOpenableLink(target: String): Boolean {
     return host.isNotEmpty()
 }
 
+/**
+ * [target] as a label: every control, bidirectional-control or invisible character is
+ * written as `\uXXXX`, so a label can never be reordered or hide part of the URL.
+ */
+fun visibleTarget(target: String): String = buildString {
+    for (c in target) {
+        if (isHiddenChar(c)) append("\\u").append(c.code.toString(16).uppercase().padStart(4, '0')) else append(c)
+    }
+}
+
 private fun isHiddenChar(c: Char): Boolean {
     val code = c.code
     return code <= 0x1F || code in 0x7F..0x9F ||

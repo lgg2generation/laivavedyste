@@ -42,6 +42,7 @@ FR-01, FR-10 and FR-19 are used as they are: adding `rating` to `SnapshotReview`
 ## Changes during implementation
 
 - Task 1: the scenario "Parsing stays linear" said the result's text holds every input character; the fourth input (`**a*_b_[c](` repeated) contains matched emphasis (`_b_`) whose markers are markup, so the scenario now says "every input character except the markers of matched emphasis (for the first three inputs, exactly the input)". To keep the pathological inputs as text, a backtick or tilde run longer than 32 is not a code fence and a `-`/`*`/`_` run longer than 200 is not a thematic break; link destinations and autolinks longer than 2048 characters stay text; emphasis and links nest at most 16 deep (deeper content is kept as plain text). Openable links additionally refuse zero-width and invisible formatting characters (U+200B–U+200D, U+2060, U+FEFF).
+- Task 2: link labels and image targets are shown through `visibleTarget`, which writes control, bidirectional-control and invisible characters as `\uXXXX`, so a shown target cannot be visually reordered (the look-alike targets of the spec are never openable anyway).
 - The FNV-1a option orders in "Multiple choice is graded" were recomputed with a stdlib script before task 5 and match the spec (2026-12-01: HTTP+SSE, stdio, gRPC; 2026-12-02: gRPC, stdio, HTTP+SSE).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

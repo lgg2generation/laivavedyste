@@ -61,6 +61,7 @@ class StringsTest {
             Strings.syncErrorLocal,
             Strings.settingsSaveFailed,
             Strings.settingsSaving,
+            Strings.markdownImageNotLoaded,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }
