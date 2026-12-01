@@ -1,13 +1,12 @@
 """SQLAlchemy 2 mapped classes for the content schema (FR-03, FR-04).
 
-Mirrors Alembic revisions 0001-0007; `tests/db/test_fr04_schema.py` checks that the
+Mirrors Alembic revisions 0001-0008; `tests/db/test_fr04_schema.py` checks that the
 migrated database and this metadata do not drift apart.
 """
 
 import enum
 import uuid
 from datetime import datetime
-from typing import Any
 
 from sqlalchemy import (
     CHAR,
@@ -214,7 +213,6 @@ class Review(Base):
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
     answer_mode: Mapped[AnswerMode | None] = mapped_column(_pg_enum(AnswerMode, "answer_mode"))
     answer_text: Mapped[str | None] = mapped_column(Text)
-    llm_grade: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # duration_ms < MIN_COUNTED_DURATION_MS at the time of the review (FR-07 decides what counts).
     too_fast: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # False for a late review stored as history without changing the card.
@@ -343,7 +341,9 @@ class LlmCall(Base):
 
     __tablename__ = "llm_calls"
     __table_args__ = (
-        CheckConstraint("purpose IN ('score', 'draft', 'repair')", name="purpose_known"),
+        CheckConstraint(
+            "purpose IN ('score', 'draft', 'repair', 'grade')", name="purpose_known"
+        ),
         CheckConstraint("outcome IN ('ok', 'invalid_output', 'error')", name="outcome_known"),
         CheckConstraint("input_tokens >= 0", name="input_tokens_nonnegative"),
         CheckConstraint("output_tokens >= 0", name="output_tokens_nonnegative"),
@@ -363,4 +363,63 @@ class LlmCall(Base):
     outcome: Mapped[str] = mapped_column(Text, nullable=False)
     error: Mapped[str | None] = mapped_column(Text)
     duration_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+
+# Explain-it-back grading (FR-23)
+
+
+class Grade(Base):
+    """A model's grade of one explanation, keyed by the answer's client-generated review
+    id. No foreign key to `reviews`: a live grade is written before its review exists.
+    A grade only suggests a rating; it never changes a review or a card (FR-23, SEC-01)."""
+
+    __tablename__ = "grades"
+    __table_args__ = (
+        CheckConstraint("char_length(answer_text) BETWEEN 1 AND 4000", name="answer_text_length"),
+        CheckConstraint("source IN ('live', 'late')", name="source_known"),
+        CheckConstraint("answer_mode IN ('typed', 'spoken')", name="answer_mode_known"),
+        CheckConstraint(
+            "status IN ('pending', 'grading', 'done', 'failed')", name="status_known"
+        ),
+        CheckConstraint("score BETWEEN 0 AND 3", name="score_range"),
+        CheckConstraint(
+            "error IN ('invalid_output', 'provider_error', 'budget')", name="error_known"
+        ),
+        CheckConstraint("attempts >= 0", name="attempts_nonnegative"),
+        CheckConstraint(
+            "(status = 'done') = "
+            "(score IS NOT NULL AND missing_points IS NOT NULL AND feedback IS NOT NULL)",
+            name="done_has_result",
+        ),
+        CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="failed_has_error"),
+        # The grader's claim order: live before late, oldest first (FR-23).
+        Index(
+            "ix_grades_status_source_created_at_review_id",
+            "status",
+            "source",
+            "created_at",
+            "review_id",
+        ),
+        Index("ix_grades_card_id", "card_id"),
+    )
+
+    review_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    card_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("cards.id", ondelete="CASCADE"), nullable=False
+    )
+    answer_text: Mapped[str] = mapped_column(Text, nullable=False)
+    # `live` from POST /grades, `late` from POST /reviews of an answer recorded offline.
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    answer_mode: Mapped[AnswerMode] = mapped_column(
+        _pg_enum(AnswerMode, "answer_mode"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
+    score: Mapped[int | None] = mapped_column(SmallInteger)
+    missing_points: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    feedback: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()

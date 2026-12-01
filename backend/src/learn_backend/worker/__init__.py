@@ -34,7 +34,7 @@ log = logging.getLogger("learn_backend.worker")
 
 # The Alembic head this code expects; tests/unit/test_fr13_worker_loop.py checks it
 # against backend/alembic/versions.
-SCHEMA_HEAD = "0007"
+SCHEMA_HEAD = "0008"
 SCHEMA_WAIT_S = 300.0
 SCHEMA_POLL_S = 5.0
 
