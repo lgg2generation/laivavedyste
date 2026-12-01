@@ -32,6 +32,9 @@ class StringsTest {
         assertEquals("Speech needs on-device recognition. Type your answer.", Strings.explainTypeOnly)
         assertEquals("Rate myself", Strings.explainRateMyself)
         assertEquals("Score 2 of 3 - Suggested: Good", Strings.explainScoreLine(2, Strings.rateGood))
+    }
+
+    @Test
     fun nfr04_shareStringsAreEnglish() {
         assertEquals("Sent - it will be drafted into your inbox", Strings.shareSent)
         assertEquals("No web link found in what was shared", Strings.shareNoLink)

@@ -185,6 +185,7 @@ object Strings {
     const val explainGradeUnavailable = "Couldn't grade this now. Rate yourself."
     const val explainTypeOnly = "Speech needs on-device recognition. Type your answer."
     const val explainYourAnswer = "Your explanation"
+
     const val shareSent = "Sent - it will be drafted into your inbox"
     const val shareAlreadyQueued = "Already sent earlier"
     const val shareSavedOffline = "Saved - will send on the next sync"
