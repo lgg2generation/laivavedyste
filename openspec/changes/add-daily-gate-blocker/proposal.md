@@ -49,6 +49,11 @@ FR-18 is used as written (its completion definition is one of the gate's inputs;
 
 ## Changes during implementation
 
-None yet.
+- Task 1: `SnapshotReview.hasAnswerText` has a default of `false`, so existing tests that build rows keep compiling; `snapshot()` always fills it.
+- Task 2: `DailyUsage` is encoded with `JsonObject` (no `@Serializable` class); the constants also include `EMERGENCY_DURATION`, `EMERGENCY_WINDOW` and `MAX_USAGE_REPORT_MS`, and `GateRules.canStartEmergency(status)` is the one rule `startEmergency` and the block screen share. When more than 3 unlocks lie in the window (only possible with a moved clock), "next" is when the count drops below 3. The EMERGENCY state keeps the other fields of the underlying status (settled, total, time left).
+- Task 4: `SessionController` takes `mode: SessionMode = SessionMode.Daily` before the `onReviewRecorded` lambda; `SessionMode` lives in `session/SessionMode.kt` with `PRACTICE_META_KEY` / `REDO_META_KEY`. #6 landed `progressToday()` returning the progress of the plan as read (not the stamped copy), so `GateController.refresh()` calls it for the stamp and then re-reads the plan and snapshot in one transaction to build `TodaySession`. A round counts answers at or after its start (FR-18's `>=`), so an answer in the same millisecond as opening the round counts for it; the tests move the clock between rounds.
+- Task 5: `startEmergency(label)` stores the label only when it is a `BlockList` label, else `"Blocked app"`, so no URL or screen text can reach the log.
+- Task 6: `domain/blocker/GateText.kt` holds the status lines and button labels (`gateStatusLines`, `gateAction`, `redoButtonLabel`, `halvesText`) with `GateTextTest`; `App(deps, start, startKey)` with `StartScreen`; the session screen takes a title, a complete-view action and the "nothing" text for rounds. The next emergency time shows as `yyyy-mm-dd hh:mm` (no weekday strings). The home card has no session button (the session card has it).
+- Task 7: `BlockList.decideTarget(label, status)` re-decides a tracked target on each tick without reading the window again. `BlockActivity` also receives the blocked package (only a `BLOCKED_APPS` package or one of the two browsers is ever launched) so the app reopens after an emergency unlock; the manifest gains Laivavedys's `<queries>` for that and for `isActivity`. `check_blocker_logging.py` also flags `print(`, masks comments and strings, and fails when the tree has no `blocker/` folder.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01
