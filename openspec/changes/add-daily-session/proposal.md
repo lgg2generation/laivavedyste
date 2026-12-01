@@ -36,6 +36,8 @@ No new IDs.
 
 ## Changes during implementation
 
-None yet.
+- Scenario "Lesson stays new until every card has a review": the reviewed card is rated Easy yesterday through `POST /reviews`, which makes it due in 7 days, not 5 (a new card rated Easy is due 8 days later under FR-02; the scenario's point, not due today, is unchanged).
+- `api/errors.field_errors` gained a `location` argument so the 422 for a bad `tz` has FastAPI's `["query", "tz"]` shape.
+- `day_window` rejects malformed names with a character whitelist (letters, digits, `_`, `+`, `-`, `/`-separated segments, no `.`/`..`) before any zone lookup; a naive `now` is a `TypeError` (programming error, never a 422).
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

@@ -6,7 +6,7 @@ subset of fields; an explicit null for a non-nullable field is a 422.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
@@ -249,3 +249,22 @@ class ReviewOut(ResponseModel):
 class ReviewResult(BaseModel):
     review: ReviewOut
     card: CardOut
+
+
+# Today's session (FR-01)
+
+
+class NewLessonOut(BaseModel):
+    lesson: LessonOut
+    cards: list[CardOut]
+
+
+class SessionOut(BaseModel):
+    date: date
+    tz: str
+    day_start: datetime
+    day_end: datetime
+    reviews_due_total: int
+    reviews_done_today: int
+    reviews: list[CardOut]
+    new_lesson: NewLessonOut | None

@@ -17,12 +17,13 @@ def conflict(detail: str) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
 
 
-def field_errors(errors: Iterable[tuple[str, str]]) -> HTTPException:
-    """422 in FastAPI's validation shape, so clients parse one format."""
+def field_errors(errors: Iterable[tuple[str, str]], location: str = "body") -> HTTPException:
+    """422 in FastAPI's validation shape, so clients parse one format.
+    `location` is "body" or "query"."""
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         detail=[
-            {"type": "value_error", "loc": ["body", field], "msg": message}
+            {"type": "value_error", "loc": [location, field], "msg": message}
             for field, message in errors
         ],
     )
