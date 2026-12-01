@@ -18,10 +18,10 @@ Index of requirement IDs. A requirement's text lives in `openspec/specs/<capabil
 | FR-12 | Share a URL to the app → draft lesson in the inbox | content | add-share-intent | Spec |
 | FR-13 | News pipeline: every 6 h, dedupe, score relevance 0–10, keep ≥ 6, write lesson + 3–5 cards | pipeline | add-news-pipeline | Spec |
 | FR-14 | `POST /ingest` webhook adds an item to the pipeline | pipeline | add-news-pipeline | Spec |
-| FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | app | add-explain-it-back | Proposed |
+| FR-15 | Explain-it-back cards: on-device speech-to-text, LLM grades against the lesson | app | add-explain-it-back | Spec |
 | FR-16 | YouTube lessons play in the app (IFrame API in a WebView); done at 80 % watched | content | add-rich-media | Spec |
 | FR-17 | Seed content: Phase 1 of the AI Engineer Learning Plan, active without review | content | add-seed-content, add-explain-grading | Spec |
-| FR-18 | Session screen: lessons render, cards are answered and rated, progress is shown | app | add-session-screen, add-explain-it-back | Proposed |
+| FR-18 | Session screen: lessons render, cards are answered and rated, progress is shown | app | add-session-screen, add-explain-it-back | Spec |
 | FR-19 | Sync with the backend when reachable: send queued reviews, pull content, settings, sync status | sync | add-app-sync | Spec |
 | FR-20 | News sources: poll RSS/Atom feeds, Hacker News, arXiv, GitHub releases and YouTube channels and queue new items | pipeline | add-news-sources | Spec |
 | FR-21 | Weekly digest of skipped items in the inbox | pipeline | add-news-sources | Spec |

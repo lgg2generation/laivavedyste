@@ -19,7 +19,7 @@ Changes in build order. Each runs in its own fresh session: propose → spec-rev
 | 9b | `add-news-sources` | `sources` file + table, feed/HN/arXiv/GitHub/YouTube polling into the queue, weekly digest of skipped items | 9 | Done |
 | 9c | `add-inbox-screen` | App inbox screen on the #9 API: read a draft, approve or archive in one tap | 6, 9 | Done |
 | 10a | `add-explain-grading` | Backend: `explain_back` card type and seed cards, grader service, `POST/GET /grades`, grade token cap | 9 | Done |
-| 10 | `add-explain-it-back` | App: explain card, on-device speech-to-text, grade polling and suggested rating | 8, 10a | Todo |
+| 10 | `add-explain-it-back` | App: explain card, on-device speech-to-text, grade polling and suggested rating | 8, 10a | Done |
 | — | later | Stats and streaks, iOS blocker (Screen Time API), web admin | | Parked |
 | — | later | Escape bidi/format characters in lesson Markdown text (FR-18, from the add-inbox-screen review) | 9c | Parked |
 | — | later | iOS player lock-down guard: forbid `platform.WebKit` / `WKWebView` in `iosMain` before the iOS player ships (FR-16) | 8 | Parked |
