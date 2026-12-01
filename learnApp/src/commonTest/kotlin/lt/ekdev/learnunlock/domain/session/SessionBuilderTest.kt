@@ -63,7 +63,7 @@ class SessionBuilderTest {
         }
 
         /** API-created lessons get position max + 1 in their topic (FR-17 seed rule). */
-        suspend fun lesson(topicId: String? = null, status: String = "active"): String {
+        suspend fun lesson(topicId: String? = null, status: LessonStatus = LessonStatus.ACTIVE): String {
             val topic = topicId ?: topic()
             val id = randomUuidV4()
             val at = stamp()
@@ -73,7 +73,7 @@ class SessionBuilderTest {
             return id
         }
 
-        suspend fun setStatus(lessonId: String, status: String) = updateLesson(lessonId) { it.copy(status = status) }
+        suspend fun setStatus(lessonId: String, status: LessonStatus) = updateLesson(lessonId) { it.copy(status = status) }
 
         suspend fun setPosition(lessonId: String, position: Int) = updateLesson(lessonId) { it.copy(position = position) }
 
@@ -300,7 +300,7 @@ class SessionBuilderTest {
         assertEquals(lessonA1, s.newLesson?.lessonId)
         assertEquals(a1Cards, s.newLesson?.cardIds) // created_at order
 
-        content.setStatus(lessonA1, "archived")
+        content.setStatus(lessonA1, LessonStatus.ARCHIVED)
 
         assertEquals(lessonA2, content.session().newLesson?.lessonId)
     }
@@ -376,17 +376,21 @@ class SessionBuilderTest {
     fun fr01_appPicksTheSameNewLesson_onlyActiveLessonsCount() = runTest {
         val content = content()
         val yesterday = Instant.parse("2026-11-30T09:00:00Z")
-        for (status in listOf("inbox", "archived")) {
-            val lessonId = content.lesson(status = "inbox")
+        for (status in listOf(LessonStatus.INBOX, LessonStatus.ARCHIVED)) {
+            val lessonId = content.lesson(status = LessonStatus.INBOX)
             content.card(lessonId)
             content.reviewCard(lessonId, yesterday)
-            if (status == "archived") content.setStatus(lessonId, "archived")
+            if (status == LessonStatus.ARCHIVED) {
+                content.setStatus(lessonId, LessonStatus.ARCHIVED)
+                content.review(content.card(lessonId), Fsrs.GOOD, today)
+            }
         }
 
         val s = content.session()
 
         assertEquals(emptyList(), s.reviews)
         assertEquals(0, s.reviewsDueTotal)
+        assertEquals(1, s.reviewsDoneToday) // the archived card's answer still counts
         assertNull(s.newLesson)
     }
 
@@ -414,9 +418,9 @@ class SessionBuilderTest {
         val snapshot = SessionSnapshot(
             topics = listOf(SnapshotTopic("t", 0)),
             lessons = listOf(
-                SnapshotLesson("old", "t", "active", 0, created),
-                SnapshotLesson(high, "t", "active", 1, created),
-                SnapshotLesson(low, "t", "active", 1, created),
+                SnapshotLesson("old", "t", LessonStatus.ACTIVE, 0, created),
+                SnapshotLesson(high, "t", LessonStatus.ACTIVE, 1, created),
+                SnapshotLesson(low, "t", LessonStatus.ACTIVE, 1, created),
             ),
             cards = listOf(
                 SnapshotCard(high, "old", CardState.REVIEW, due, created),
@@ -444,7 +448,7 @@ class SessionBuilderTest {
             content.review(id, Fsrs.EASY, Instant.parse("2026-11-12T09:00:00Z"))
             content.review(id, Fsrs.EASY, today)
         }
-        content.setStatus(lessonId, "archived")
+        content.setStatus(lessonId, LessonStatus.ARCHIVED)
         val due = content.dueCards(25)
 
         val s = content.session()

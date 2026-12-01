@@ -81,9 +81,8 @@ abstract class GenerateFsrsFixture : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val source = fixture.get().asFile
-        if (!source.isFile) throw GradleException("FSRS fixture not found: ${source.path}")
-        val json = source.readText()
+        // A missing fixture fails Gradle's @InputFile validation, which names the path.
+        val json = fixture.get().asFile.readText()
         val out = outputDir.get().asFile.resolve("lt/ekdev/learnunlock/fixtures/FsrsFixture.kt")
         out.parentFile.mkdirs()
         out.writeText(buildString {

@@ -58,6 +58,11 @@ INSERT INTO lesson (id, topic_id, type, title, body_md, media_url, video_start_s
     source_url, status, position, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
+insertCard:
+INSERT INTO card (id, lesson_id, type, prompt, answer, explanation, options_json,
+    stability, difficulty, due, state, step, reps, lapses, last_review, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
 upsertCard:
 INSERT OR REPLACE INTO card (id, lesson_id, type, prompt, answer, explanation, options_json,
     stability, difficulty, due, state, step, reps, lapses, last_review, created_at, updated_at)

@@ -3,7 +3,7 @@
 ### Requirement: FR-10 Reviews work offline
 The app SHALL keep a local copy of topics, lessons, cards with their FSRS state, and review rows, and SHALL let a review be recorded without any connection to the backend. Recording a review SHALL store it with a client-generated version-4 UUID, the device time truncated to whole milliseconds and the answer fields, SHALL schedule the card on the device with `Fsrs.reviewCard`, a Kotlin port of FR-02's scheduler that MUST reproduce every case of `backend/tests/fixtures/fsrs_cases.json`, and SHALL queue the review for upload in the order recorded. A review whose time is earlier than the card's last review SHALL be stored with `applied` false without changing the card, as on the backend.
 
-The local store SHALL let a sync (FR-19) apply what the backend returns: marking a review synced SHALL only change that review row; setting a card to a server state SHALL write that state and then re-apply the card's still-queued reviews on top in recorded order, each with the history rule above (a queued review older than the card's last review leaves the card unchanged); replacing the content SHALL remove local topics, lessons and cards missing from the new content, upsert review rows by `id` with the server's values, store the review limit, and re-apply queued reviews; a pulled review whose `id` matches a local queued or rejected row SHALL replace it as a synced row, so it is no longer re-applied, sent or counted as rejected; a review marked rejected SHALL leave the queue for good.
+The local store SHALL let a sync (FR-19) apply what the backend returns: marking a queued review synced SHALL only change that review row, and SHALL leave a row that is not queued alone; setting a card to a server state SHALL write that state and then re-apply the card's still-queued reviews on top in recorded order, each with the history rule above (a queued review older than the card's last review leaves the card unchanged); replacing the content SHALL remove local topics, lessons and cards missing from the new content, upsert review rows by `id` with the server's values, store the review limit, and re-apply queued reviews; a pulled review whose `id` matches a local queued or rejected row SHALL replace it as a synced row, so it is no longer re-applied, sent or counted as rejected; a review marked rejected SHALL leave the queue for good.
 
 #### Scenario: App matches the shared FSRS fixture
 - **WHEN** `FsrsFixtureTest` parses the generated `FSRS_CASES_JSON` (built by Gradle from `backend/tests/fixtures/fsrs_cases.json`) and feeds every case to `Fsrs.reviewCard`
@@ -30,12 +30,12 @@ The local store SHALL let a sync (FR-19) apply what the backend returns: marking
 - **THEN** it throws `IllegalArgumentException` and nothing is queued
 
 #### Scenario: Marking a review synced changes only the review
-- **WHEN** review R1 of card A is queued and `markSynced(R1, serverReview)` is called with `applied` true and `too_fast` false
-- **THEN** `queued()` is empty, R1's row has sync state `synced` with the server's values, and card A's FSRS fields are exactly as before the call
+- **WHEN** review R1 of card A is queued and `markSynced(serverReview)` is called with R1's id, `applied` false and `too_fast` true
+- **THEN** `queued()` is empty, R1's row has sync state `synced` with `applied` false, `too_fast` true and the server's `created_at`, and card A's FSRS fields are exactly as before the call; called for a rejected row instead, the row stays `rejected`
 
 #### Scenario: Server state with queued reviews replayed on top
-- **WHEN** reviews R1 and R2 of card A are queued, `markSynced(R1, …)` is called and `applyServerCard` sets A to a server state S whose stability differs from the local one
-- **THEN** local card A equals `Fsrs.reviewCard(S, R2.rating, R2.reviewedAt)` and `queued()` holds only R2; after `markSynced(R2, …)`, `applyServerCard(S2)` leaves A equal to S2
+- **WHEN** reviews R1 and R2 of card A are queued, `markSynced` is called for R1 and `applyServerCard` sets A to a server state S whose stability differs from the local one
+- **THEN** local card A equals `Fsrs.reviewCard(S, R2.rating, R2.reviewedAt)` and `queued()` holds only R2; after `markSynced` for R2, `applyServerCard(S2)` leaves A equal to S2
 
 #### Scenario: Queued review older than the server's last review is replayed as history
 - **WHEN** review R of card A at 2026-11-30T06:00:00Z is queued and `applyServerCard` sets A to a server state S with `last_review` 2026-12-01T06:00:00Z
@@ -52,3 +52,7 @@ The local store SHALL let a sync (FR-19) apply what the backend returns: marking
 #### Scenario: Rejected reviews leave the queue
 - **WHEN** reviews R1 and R2 are queued and `markRejected(R1, "409 id_conflict")` is called
 - **THEN** `queued()` holds only R2, and `status()` reports 1 queued and 1 rejected
+
+#### Scenario: Replacing content is all or nothing
+- **WHEN** `replaceContent` is called with a repeated topic id, a repeated card id, or a repeated review id
+- **THEN** the call fails (`IllegalArgumentException` for the review rows) and the store's snapshot, cards, queue and review limit are exactly as before

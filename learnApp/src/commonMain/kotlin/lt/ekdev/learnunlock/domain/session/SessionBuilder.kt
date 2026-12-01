@@ -44,11 +44,11 @@ object SessionBuilder {
         val reviewedBeforeStart = counted.filter { it.reviewedAt < dayStart }.mapTo(HashSet()) { it.cardId }
         val cardsByLesson = snapshot.cards.groupBy { it.lessonId }
         val topicPosition = snapshot.topics.associate { it.id to it.position }
-        val activeLessonIds = snapshot.lessons.filter { it.status == ACTIVE }.mapTo(HashSet()) { it.id }
+        val activeLessonIds = snapshot.lessons.filter { it.status == LessonStatus.ACTIVE }.mapTo(HashSet()) { it.id }
 
         // First active lesson with a card that had no review before the day started.
         val lesson = snapshot.lessons
-            .filter { it.status == ACTIVE && it.topicId in topicPosition }
+            .filter { it.status == LessonStatus.ACTIVE && it.topicId in topicPosition }
             .filter { l -> cardsByLesson[l.id].orEmpty().any { it.id !in reviewedBeforeStart } }
             .minWithOrNull(
                 compareBy<SnapshotLesson>({ topicPosition.getValue(it.topicId) }, { it.position })
@@ -61,6 +61,7 @@ object SessionBuilder {
                 cardIds = cardsByLesson[l.id].orEmpty()
                     .filter { it.id !in everReviewed || it.due < dayEnd }
                     .sortedWith(compareBy<SnapshotCard>({ it.createdAt }, { it.id }))
+                    .take(MAX_UNCAPPED_ROWS)
                     .map { it.id },
             )
         }
@@ -81,7 +82,7 @@ object SessionBuilder {
             .sortedWith(dueOrder)
         val doneToday = reviewedToday.size
         // Cards reviewed today and due again take no slot; the limit applies to the rest.
-        val again = due.filter { it.id in reviewedToday }
+        val again = due.filter { it.id in reviewedToday }.take(MAX_UNCAPPED_ROWS)
         val fresh = due.filter { it.id !in reviewedToday }.take(maxOf(0, maxReviews - doneToday))
 
         return Session(
@@ -95,5 +96,9 @@ object SessionBuilder {
         )
     }
 
-    private const val ACTIVE = "active"
+    /**
+     * Guard on the groups without a slot limit (again-today cards, the new lesson's
+     * cards), as the backend's `sessions.MAX_UNCAPPED_ROWS`.
+     */
+    const val MAX_UNCAPPED_ROWS = 500
 }

@@ -2,6 +2,7 @@ package lt.ekdev.learnunlock.data.local
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -14,6 +15,7 @@ import kotlinx.datetime.Instant
 import lt.ekdev.learnunlock.domain.fsrs.CardState
 import lt.ekdev.learnunlock.domain.fsrs.Fsrs
 import lt.ekdev.learnunlock.domain.fsrs.FsrsCard
+import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.domain.session.SyncState
 
 /** FR-10: the local store on an in-memory SQLDelight database. */
@@ -29,7 +31,7 @@ class LocalStoreTest {
         StoredTopic(id, "slug-$id", name, "core", 0, created, created)
 
     private fun lesson(id: String, topicId: String = "t") =
-        StoredLesson(id, topicId, "text", "Lesson $id", null, null, null, null, null, "active", 0, created, created)
+        StoredLesson(id, topicId, "text", "Lesson $id", null, null, null, null, null, LessonStatus.ACTIVE, 0, created, created)
 
     private fun newFsrs() = FsrsCard(CardState.NEW, null, null, null, Instant.parse("2026-11-01T10:00:00Z"), null, 0, 0)
 
@@ -126,13 +128,14 @@ class LocalStoreTest {
         val r1 = store.recordReview("a", 3, t0, durationMs = 4000)
         val cardBefore = assertNotNull(store.card("a"))
 
-        store.markSynced(r1, serverReview(r1, "a", applied = true, tooFast = false))
+        // Server values differ from the local ones (applied true, too_fast false), so storing them shows.
+        store.markSynced(serverReview(r1, "a", applied = false, tooFast = true))
 
         assertEquals(emptyList(), store.queued())
         val row = assertNotNull(store.review(r1))
         assertEquals(SyncState.SYNCED, row.syncState)
-        assertEquals(true, row.applied)
-        assertEquals(false, row.tooFast)
+        assertEquals(false, row.applied)
+        assertEquals(true, row.tooFast)
         assertEquals("2026-12-01T06:00:01.234567Z", row.createdAt)
         assertEquals(cardBefore, store.card("a"))
     }
@@ -144,7 +147,7 @@ class LocalStoreTest {
         val r1 = store.recordReview("a", 3, t0, durationMs = 4000)
         val r2At = t0 + 10.minutes
         val r2 = store.recordReview("a", 3, r2At, durationMs = 4000)
-        store.markSynced(r1, serverReview(r1, "a"))
+        store.markSynced(serverReview(r1, "a"))
         val local = assertNotNull(store.card("a")).fsrs
         val s = Fsrs.reviewCard(newFsrs(), 3, t0).copy(stability = 3.0)
         assertTrue(s.stability != local.stability)
@@ -154,7 +157,7 @@ class LocalStoreTest {
         assertEquals(Fsrs.reviewCard(s, 3, r2At), assertNotNull(store.card("a")).fsrs)
         assertEquals(listOf(r2), store.queued().map { it.id })
 
-        store.markSynced(r2, serverReview(r2, "a", reviewedAt = r2At))
+        store.markSynced(serverReview(r2, "a", reviewedAt = r2At))
         val s2 = reviewFsrs(lastReview = r2At, stability = 7.5)
         store.applyServerCard(card("a", s2))
 
@@ -254,5 +257,52 @@ class LocalStoreTest {
         val row = assertNotNull(store.review(r1))
         assertEquals(SyncState.REJECTED, row.syncState)
         assertEquals("409 id_conflict", row.rejectReason)
+    }
+
+    @Test
+    fun fr10_markSyncedLeavesARejectedRowAlone() = runTest {
+        val store = newStore()
+        store.seed(card("a"))
+        val r = store.recordReview("a", 3, t0, durationMs = 4000)
+        store.markRejected(r, "409 id_conflict")
+
+        store.markSynced(serverReview(r, "a"))
+
+        val row = assertNotNull(store.review(r))
+        assertEquals(SyncState.REJECTED, row.syncState)
+        assertEquals(StoredStatus(queued = 0, rejected = 1), store.status())
+    }
+
+    @Test
+    fun fr10_replacingContentIsAllOrNothing() = runTest {
+        val store = newStore()
+        store.seed(card("a"))
+        val r = store.recordReview("a", 3, t0, durationMs = 4000)
+        val before = store.snapshot()
+        val cardBefore = store.card("a")
+
+        assertFails {
+            store.replaceContent(
+                topics = listOf(topic("t2"), topic("t2")),
+                lessons = listOf(lesson("l2", topicId = "t2")),
+                cards = listOf(card("b", lessonId = "l2")),
+                reviewRows = emptyList(),
+                maxReviews = 7,
+            )
+        }
+        assertFails {
+            store.replaceContent(listOf(topic("t")), listOf(lesson("l")), listOf(card("a"), card("a")), emptyList(), 7)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            store.replaceContent(
+                listOf(topic("t")), listOf(lesson("l")), listOf(card("a")),
+                listOf(serverReview("p", "a"), serverReview("p", "a")), 7,
+            )
+        }
+
+        assertEquals(before, store.snapshot())
+        assertEquals(cardBefore, store.card("a"))
+        assertEquals(listOf(r), store.queued().map { it.id })
+        assertEquals(20, store.sessionMaxReviews())
     }
 }

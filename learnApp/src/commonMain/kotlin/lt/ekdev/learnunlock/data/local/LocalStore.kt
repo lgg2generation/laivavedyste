@@ -10,6 +10,7 @@ import lt.ekdev.learnunlock.db.Review
 import lt.ekdev.learnunlock.domain.fsrs.CardState
 import lt.ekdev.learnunlock.domain.fsrs.Fsrs
 import lt.ekdev.learnunlock.domain.fsrs.FsrsCard
+import lt.ekdev.learnunlock.domain.session.LessonStatus
 import lt.ekdev.learnunlock.domain.session.SessionSnapshot
 import lt.ekdev.learnunlock.domain.session.SnapshotCard
 import lt.ekdev.learnunlock.domain.session.SnapshotLesson
@@ -37,7 +38,7 @@ data class StoredLesson(
     val videoStartS: Int?,
     val videoEndS: Int?,
     val sourceUrl: String?,
-    val status: String,
+    val status: LessonStatus,
     val position: Int,
     val createdAt: String,
     val updatedAt: String,
@@ -167,16 +168,18 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     }
 
     /**
-     * The backend accepted review [id]: only that row changes (sync state, the server's
-     * `applied`, `too_fast` and `created_at`); the card is left as it is.
+     * The backend accepted queued review `server.id`: only that row changes (sync state,
+     * the server's `applied`, `too_fast` and `created_at`); the card is left as it is. A
+     * row that is not queued is left alone (a rejected row is settled only by a pull,
+     * see [replaceContent]).
      */
-    suspend fun markSynced(id: String, server: ServerReview) {
+    suspend fun markSynced(server: ServerReview) {
         withContext(dispatcher) {
             reviews.markSynced(
                 applied = server.applied.toLong(),
                 too_fast = server.tooFast.toLong(),
                 created_at = server.createdAt,
-                id = id,
+                id = server.id,
             )
         }
     }
@@ -194,7 +197,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
     suspend fun applyServerCard(card: StoredCard) {
         withContext(dispatcher) {
             db.transaction {
-                upsertCard(card)
+                writeCard(card, replace = true)
                 replayQueued(card.id, card.fsrs)
             }
         }
@@ -204,7 +207,10 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
      * Replaces topics, lessons and cards with the backend's, upserts pulled [reviewRows]
      * as synced (settling a local queued or rejected row with the same id), stores the
      * review limit (null keeps the stored one) and [extraMeta], then replays queued
-     * reviews over their cards.
+     * reviews over their cards. All in one transaction: a duplicate id in the pulled
+     * content throws and leaves the store as it was.
+     *
+     * @throws IllegalArgumentException if [reviewRows] repeat an id.
      */
     suspend fun replaceContent(
         topics: List<StoredTopic>,
@@ -214,6 +220,8 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
         maxReviews: Int?,
         extraMeta: Map<String, String> = emptyMap(),
     ): Unit = withContext(dispatcher) {
+        val repeated = reviewRows.groupBy { it.id }.filterValues { it.size > 1 }.keys
+        require(repeated.isEmpty()) { "pulled reviews repeat ids $repeated" }
         db.transaction {
             content.deleteCards()
             content.deleteLessons()
@@ -224,11 +232,11 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
             for (l in lessons) {
                 content.insertLesson(
                     l.id, l.topicId, l.type, l.title, l.bodyMd, l.mediaUrl,
-                    l.videoStartS?.toLong(), l.videoEndS?.toLong(), l.sourceUrl, l.status,
-                    l.position.toLong(), l.createdAt, l.updatedAt,
+                    l.videoStartS?.toLong(), l.videoEndS?.toLong(), l.sourceUrl,
+                    l.status.wire, l.position.toLong(), l.createdAt, l.updatedAt,
                 )
             }
-            for (c in cards) upsertCard(c)
+            for (c in cards) writeCard(c, replace = false) // plain INSERT: a repeated id throws
             for (r in reviewRows) {
                 reviews.upsertPulled(
                     id = r.id,
@@ -259,7 +267,7 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
             SessionSnapshot(
                 topics = content.allTopics().executeAsList().map { SnapshotTopic(it.id, it.position) },
                 lessons = content.allLessons().executeAsList().map {
-                    SnapshotLesson(it.id, it.topic_id, it.status, it.position, Instant.parse(it.created_at))
+                    SnapshotLesson(it.id, it.topic_id, LessonStatus.fromWire(it.status), it.position, Instant.parse(it.created_at))
                 },
                 cards = content.allCards().executeAsList().map {
                     SnapshotCard(
@@ -316,26 +324,27 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
         if (card != start) writeFsrs(cardId, card)
     }
 
-    private fun upsertCard(c: StoredCard) {
+    private fun writeCard(c: StoredCard, replace: Boolean) {
         val f = c.fsrs
-        content.upsertCard(
-            id = c.id,
-            lesson_id = c.lessonId,
-            type = c.type,
-            prompt = c.prompt,
-            answer = c.answer,
-            explanation = c.explanation,
-            options_json = c.optionsJson,
-            stability = f.stability,
-            difficulty = f.difficulty,
-            due = f.due.toEpochMilliseconds(),
-            state = f.state.wire,
-            step = f.step?.toLong(),
-            reps = f.reps.toLong(),
-            lapses = f.lapses.toLong(),
-            last_review = f.lastReview?.toEpochMilliseconds(),
-            created_at = c.createdAt,
-            updated_at = c.updatedAt,
+        val write = if (replace) content::upsertCard else content::insertCard
+        write(
+            c.id,
+            c.lessonId,
+            c.type,
+            c.prompt,
+            c.answer,
+            c.explanation,
+            c.optionsJson,
+            f.stability,
+            f.difficulty,
+            f.due.toEpochMilliseconds(),
+            f.state.wire,
+            f.step?.toLong(),
+            f.reps.toLong(),
+            f.lapses.toLong(),
+            f.lastReview?.toEpochMilliseconds(),
+            c.createdAt,
+            c.updatedAt,
         )
     }
 

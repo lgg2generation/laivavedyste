@@ -53,8 +53,8 @@ setApplied:
 UPDATE review SET applied = ? WHERE id = ?;
 
 markSynced:
-UPDATE review SET sync_state = 'synced', applied = ?, too_fast = ?, created_at = ?, reject_reason = NULL
-WHERE id = ?;
+UPDATE review SET sync_state = 'synced', applied = ?, too_fast = ?, created_at = ?
+WHERE id = ? AND sync_state = 'queued';
 
 markRejected:
 UPDATE review SET sync_state = 'rejected', reject_reason = ? WHERE id = ? AND sync_state = 'queued';

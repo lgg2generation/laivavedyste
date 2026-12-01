@@ -22,6 +22,20 @@ enum class SyncState(val wire: String) {
     }
 }
 
+/** A lesson's status, stored and sent as its [wire] name. Only `active` lessons are learned. */
+enum class LessonStatus(val wire: String) {
+    INBOX("inbox"),
+    ACTIVE("active"),
+    ARCHIVED("archived");
+
+    companion object {
+        /** @throws IllegalArgumentException for a name that is not a lesson status. */
+        fun fromWire(name: String): LessonStatus =
+            entries.firstOrNull { it.wire == name }
+                ?: throw IllegalArgumentException("unknown lesson status '$name'")
+    }
+}
+
 /** Everything today's session depends on, read from the local store (FR-01). */
 data class SessionSnapshot(
     val topics: List<SnapshotTopic>,
@@ -35,8 +49,7 @@ data class SnapshotTopic(val id: String, val position: Long)
 data class SnapshotLesson(
     val id: String,
     val topicId: String,
-    /** `inbox` | `active` | `archived`. */
-    val status: String,
+    val status: LessonStatus,
     val position: Long,
     val createdAt: Instant,
 )

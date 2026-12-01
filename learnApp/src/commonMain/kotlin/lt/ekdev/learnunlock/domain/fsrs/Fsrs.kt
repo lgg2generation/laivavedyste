@@ -116,6 +116,7 @@ object Fsrs {
             }
         } else {
             requireNotNull(step) { "a ${state.wire} card needs a step" }
+            require(step >= 0) { "step must be >= 0, was $step" }
             val steps = if (state == CardState.LEARNING) LEARNING_STEPS else RELEARNING_STEPS
             val t = stepTransition(steps, step, rating, stability)
             newState = t.graduated ?: state

@@ -48,6 +48,7 @@ The phone pages with an inclusive cursor and `limit` = the engine's page size (`
    | 408, 429, 5xx, timeout, network error | stop, result `Offline` / `ServerError`; the review stays queued, order kept | no |
 
    A rejected review's local effect on its card disappears at the next pull (server state wins); rejected rows stay visible as a count on the home screen for inspection.
+   **Note from #5's review (orchestrator decision):** after any rejection in a push, the engine MUST run the pull (`replaceContent`) in the same sync, even when the caller asked for push only, so a rejected review never keeps changing its card's schedule; `markSynced` now takes only the `ServerReview` (its `id` names the row) and changes only `queued` rows.
 3. **Pull** (if `pull` and the push completed): §2, then `GET /session/today?tz=<zone.id>` for `max_reviews` and the server's counts. Store everything with #5's `LocalStore.replaceContent(…, maxReviews, meta = cursor + server session)`.
 4. Record `last_sync_at` (on success) or `last_sync_error` (a kind: `offline`, `unauthorized`, `server_error`, `cursor_stuck`, `bad_response`) and publish the status.
 
