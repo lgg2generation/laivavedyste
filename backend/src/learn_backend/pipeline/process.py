@@ -49,13 +49,14 @@ from learn_backend.models import (
     LessonType,
     LlmCall,
     Topic,
-    TopicKind,
 )
 from learn_backend.pipeline import prompts
+from learn_backend.pipeline.digest import maybe_write_digest
 from learn_backend.pipeline.extract import MIN_TEXT_CHARS, html_to_text
 from learn_backend.pipeline.fetch import Fetched, FetchError
 from learn_backend.pipeline.lock import acquire_run_lock, release_run_lock
 from learn_backend.pipeline.sources import FeedFetch, poll_due_sources, sync_sources
+from learn_backend.pipeline.topics import news_topic
 
 log = logging.getLogger("learn_backend.pipeline")
 
@@ -440,19 +441,7 @@ class _Run:
 
     def _topic(self, slug: str | None) -> Topic:
         topic = self.session.scalar(select(Topic).where(Topic.slug == (slug or "")))
-        if topic is None:
-            topic = self.session.scalar(select(Topic).where(Topic.slug == prompts.NEWS_TOPIC))
-        if topic is None:
-            highest = self.session.scalar(select(func.coalesce(func.max(Topic.position), -1)))
-            topic = Topic(
-                slug=prompts.NEWS_TOPIC,
-                name="News",
-                kind=TopicKind.tag,
-                position=int(highest) + 1,
-            )
-            self.session.add(topic)
-            self.session.flush()
-        return topic
+        return topic if topic is not None else news_topic(self.session)
 
     def _write(self, item: IngestItem, draft: dict[str, Any]) -> None:
         topic = self._topic(item.topic_slug)
@@ -513,9 +502,10 @@ def run_once(
     run lock on it and reports `locked` without touching any item if another
     connection holds it; the lock is released when the run ends, also when it raises.
 
-    Before the item loop, under the lock (FR-20): with `sources_path`, the sources
-    file is synced into `sources`; with `feed_fetch`, every due source is polled and
-    its new entries queued. Neither step can stop the run.
+    Before the item loop, under the lock: with `sources_path`, the sources file is
+    synced into `sources`; with `feed_fetch`, every due source is polled and its new
+    entries queued (FR-20); then last week's digest is written if due (FR-21). None
+    of these steps can stop the run.
 
     Raises ProviderFatal (bad or missing key): the run stops and the item being
     processed is left as it was.
@@ -541,12 +531,14 @@ def _prepare(
     feed_fetch: FeedFetch | None,
     sources_path: Path | str | None,
 ) -> None:
-    """Sync and poll the news sources; any failure is logged and the run goes on."""
+    """Sync and poll the news sources, write last week's digest of skipped items
+    (FR-21); any failure is logged and the run goes on."""
     steps: list[tuple[str, Callable[[], object]]] = []
     if sources_path is not None:
         steps.append(("sync sources", lambda: sync_sources(session, sources_path)))
     if feed_fetch is not None:
         steps.append(("poll sources", lambda: poll_due_sources(session, feed_fetch, now)))
+    steps.append(("weekly digest", lambda: maybe_write_digest(session, now)))
     for name, step in steps:
         try:
             step()
