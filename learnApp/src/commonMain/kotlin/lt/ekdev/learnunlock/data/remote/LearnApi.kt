@@ -51,7 +51,7 @@ sealed interface ApiOutcome<out T> {
     /** 429 or 5xx. */
     data object ServerError : ApiOutcome<Nothing>
 
-    /** A 2xx whose body the app cannot read. */
+    /** A 2xx whose body the app cannot read, or a redirect (never followed). */
     data object BadResponse : ApiOutcome<Nothing>
 }
 
@@ -64,6 +64,8 @@ class LearnApi(engine: HttpClientEngine) {
 
     private val client = HttpClient(engine) {
         expectSuccess = false
+        // A redirect could carry the bearer token to another host: never follow one (3xx → BadResponse).
+        followRedirects = false
         install(ContentNegotiation) { json(LearnJson) }
         install(HttpTimeout) {
             connectTimeoutMillis = CONNECT_TIMEOUT_MS
@@ -151,7 +153,7 @@ class LearnApi(engine: HttpClientEngine) {
             status == 408 -> ApiOutcome.Offline
             status == 429 || status >= 500 -> ApiOutcome.ServerError
             status in 400..499 -> ApiOutcome.Rejected(status, rejectReason(status, response))
-            else -> ApiOutcome.BadResponse
+            else -> ApiOutcome.BadResponse // 1xx/3xx: redirects are not followed
         }
     }
 

@@ -44,6 +44,9 @@ object Strings {
     const val settingsTokenKeep = "Leave empty to keep the stored token."
     const val settingsSave = "Save"
     const val settingsBack = "Back"
+    const val syncErrorLocal = "Last sync failed: the app could not read or write its local data."
+    const val settingsSaveFailed = "The settings could not be stored on this phone. Try again."
+    const val settingsSaving = "Saving..."
 
     val all: List<String> = listOf(
         appTitle,
@@ -80,5 +83,8 @@ object Strings {
         settingsTokenKeep,
         settingsSave,
         settingsBack,
+        syncErrorLocal,
+        settingsSaveFailed,
+        settingsSaving,
     )
 }

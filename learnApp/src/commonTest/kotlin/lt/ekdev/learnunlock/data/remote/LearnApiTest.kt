@@ -179,6 +179,16 @@ class LearnApiTest {
     }
 
     @Test
+    fun fr19_redirectsAreNotFollowed() = runTest {
+        val api = api {
+            respond("", HttpStatusCode.TemporaryRedirect, headersOf(HttpHeaders.Location, "http://evil.example.org/reviews"))
+        }
+
+        assertEquals(ApiOutcome.BadResponse, api.postReview(creds, review))
+        assertEquals(1, requests.size)
+    }
+
+    @Test
     fun fr19_unreadableBodyIsABadResponse() = runTest {
         val api = api { json("""[{"id":"c1"}]""") }
 

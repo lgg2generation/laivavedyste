@@ -1,4 +1,4 @@
-"""Index reviews.created_at for GET /reviews?since= [FR-19]
+"""Index reviews (created_at, id) for GET /reviews?since= [FR-19]
 
 Revision ID: 0005
 Revises: 0003
@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.create_index("ix_reviews_created_at", "reviews", ["created_at"])
+    op.create_index("ix_reviews_created_at", "reviews", ["created_at", "id"])
 
 
 def downgrade() -> None:

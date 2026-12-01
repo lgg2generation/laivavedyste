@@ -33,6 +33,7 @@ import lt.ekdev.learnunlock.data.local.inMemoryDriver
 import lt.ekdev.learnunlock.data.remote.LearnApi
 import lt.ekdev.learnunlock.data.remote.LearnJson
 import lt.ekdev.learnunlock.data.remote.TestJson
+import lt.ekdev.learnunlock.data.settings.CredentialStorageException
 import lt.ekdev.learnunlock.data.settings.CredentialStore
 import lt.ekdev.learnunlock.domain.fsrs.CardState
 import lt.ekdev.learnunlock.domain.fsrs.Fsrs
@@ -47,15 +48,22 @@ import lt.ekdev.learnunlock.domain.sync.syncStatusLines
 import lt.ekdev.learnunlock.text.Strings
 
 /** Fake platform store; [failDecrypt] behaves like Android after a failed decryption. */
-class FakeCredentialStore(var stored: Credentials? = null, private val failDecrypt: Boolean = false) : CredentialStore {
+class FakeCredentialStore(
+    var stored: Credentials? = null,
+    private val failDecrypt: Boolean = false,
+    private val failSave: Boolean = false,
+    private val failLoad: Boolean = false,
+) : CredentialStore {
     var clears = 0
 
     override suspend fun load(): Credentials? {
+        if (failLoad) throw IllegalStateException("keystore unavailable")
         if (failDecrypt && stored != null) clear()
         return stored
     }
 
     override suspend fun save(credentials: Credentials) {
+        if (failSave) throw CredentialStorageException()
         stored = credentials
     }
 
@@ -512,7 +520,7 @@ class SyncEngineTest {
 
         assertEquals(SyncResult.NotConfigured, s.engine.sync())
 
-        assertTrue(creds.clears >= 1)
+        assertNull(creds.stored)
         assertEquals(emptyList(), s.backend.requests)
     }
 
@@ -531,6 +539,61 @@ class SyncEngineTest {
 
         assertEquals(SettingsResult.Invalid(mapOf(SettingsField.TOKEN to Strings.settingsTokenMissing)), result)
         assertNull(none.stored)
+    }
+
+    @Test
+    fun fr19_failingLocalStoreGivesAnErrorStatusNotACrash() = runTest {
+        val driver = inMemoryDriver()
+        val store = LocalStore(driver, StandardTestDispatcher(testScheduler))
+        driver.close()
+        val backend = FakeBackend()
+        val engine = SyncEngine(
+            store, LearnApi(backend.engine), FakeCredentialStore(Credentials(url, token)), clock, vilnius, backgroundScope,
+        )
+
+        assertEquals(SyncResult.LocalError, engine.sync())
+        engine.requestSync(pull = true)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(SyncErrorKind.LOCAL_ERROR, engine.status.value.lastError)
+        assertFalse(engine.status.value.running)
+        assertTrue(Strings.syncErrorLocal in syncStatusLines(engine.status.value, vilnius))
+    }
+
+    @Test
+    fun fr19_failingCredentialStoreGivesAnErrorStatus() = runTest {
+        val s = setup(creds = FakeCredentialStore(Credentials(url, token), failLoad = true))
+
+        assertEquals(SyncResult.LocalError, s.engine.sync())
+
+        assertEquals(emptyList(), s.backend.requests)
+        assertEquals(SyncErrorKind.LOCAL_ERROR, s.engine.status.value.lastError)
+        assertEquals(SettingsResult.Failed(Strings.settingsSaveFailed), s.engine.saveSettings(url, token))
+    }
+
+    @Test
+    fun fr19_storageFailureOnSaveIsAFixedMessage() = runTest {
+        val creds = FakeCredentialStore(null, failSave = true)
+        val s = setup(creds = creds)
+
+        val result = s.engine.saveSettings(url, token)
+
+        assertEquals(SettingsResult.Failed(Strings.settingsSaveFailed), result)
+        assertFalse(token in result.toString())
+        assertNull(creds.stored)
+    }
+
+    @Test
+    fun fr19_submitSettingsSavesInTheAppScope() = runTest {
+        val creds = FakeCredentialStore(null)
+        val s = setup(creds = creds)
+        val result = CompletableDeferred<SettingsResult>()
+
+        s.engine.submitSettings(url, token) { result.complete(it) }
+
+        assertEquals(SettingsResult.Saved, result.await())
+        assertEquals(Credentials(url, token), creds.stored)
+        assertEquals(url, s.engine.storedUrl())
     }
 
     @Test

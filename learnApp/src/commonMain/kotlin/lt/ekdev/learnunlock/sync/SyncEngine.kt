@@ -35,6 +35,9 @@ sealed interface SyncResult {
     data object ServerError : SyncResult
     data object CursorStuck : SyncResult
     data object BadResponse : SyncResult
+
+    /** The local store or credential storage threw; no exception text is kept. */
+    data object LocalError : SyncResult
 }
 
 sealed interface SettingsResult {
@@ -42,6 +45,9 @@ sealed interface SettingsResult {
 
     /** Messages from [Strings] per field; nothing was stored. */
     data class Invalid(val errors: Map<SettingsField, String>) : SettingsResult
+
+    /** Storing failed on the phone; [message] is a fixed [Strings] entry. */
+    data class Failed(val message: String) : SettingsResult
 }
 
 /**
@@ -70,22 +76,66 @@ class SyncEngine(
     private val _status = MutableStateFlow(SyncStatus())
     val status: StateFlow<SyncStatus> = _status.asStateFlow()
 
+    /** Once per process at app start: status from the store, then a full sync. */
+    fun start() {
+        scope.launch {
+            refreshStatus()
+            sync(pull = true)
+        }
+    }
+
     /** Runs [sync] in the injected scope (the app's). */
     fun requestSync(pull: Boolean) {
         scope.launch { sync(pull) }
     }
 
-    /** One sync; waits for a running one first. With [pull] false it makes no GET request unless a review was rejected. */
+    /**
+     * One sync; waits for a running one first. With [pull] false it makes no GET request
+     * unless a review was rejected. Never throws except on cancellation: a failing store
+     * ends as [SyncResult.LocalError].
+     */
     suspend fun sync(pull: Boolean = true): SyncResult = mutex.withLock {
         _status.update { it.copy(running = true) }
-        val result = try {
+        var result = try {
             runSync(pull)
-        } finally {
+        } catch (e: CancellationException) {
             _status.update { it.copy(running = false) }
+            throw e
+        } catch (e: Exception) {
+            SyncResult.LocalError
         }
-        record(result)
-        refreshStatusLocked()
+        _status.update { it.copy(running = false) }
+        try {
+            record(result)
+            refreshStatusLocked()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            result = SyncResult.LocalError
+            _status.update { it.copy(lastError = SyncErrorKind.LOCAL_ERROR) }
+        }
         result
+    }
+
+    /**
+     * [saveSettings] in the app scope (so leaving the screen does not cancel it), then a
+     * full sync after [SettingsResult.Saved]; [onResult] gets the outcome.
+     */
+    fun submitSettings(url: String, tokenInput: String, onResult: (SettingsResult) -> Unit) {
+        scope.launch {
+            val result = saveSettings(url, tokenInput)
+            onResult(result)
+            if (result == SettingsResult.Saved) sync(pull = true)
+        }
+    }
+
+    /** The stored backend URL (never the token), or null. */
+    suspend fun storedUrl(): String? = try {
+        credentials.load()?.url
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     /**
@@ -94,25 +144,43 @@ class SyncEngine(
      * caller requests one after [SettingsResult.Saved].
      */
     suspend fun saveSettings(url: String, tokenInput: String): SettingsResult = mutex.withLock {
+        try {
+            saveSettingsLocked(url, tokenInput)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { // CredentialStorageException or a failing store: no text kept
+            SettingsResult.Failed(Strings.settingsSaveFailed)
+        }
+    }
+
+    private suspend fun saveSettingsLocked(url: String, tokenInput: String): SettingsResult {
         val stored = credentials.load()
         val token = tokenInput.ifEmpty { stored?.token }
         if (token == null) {
             val errors = mutableMapOf(SettingsField.TOKEN to Strings.settingsTokenMissing)
             if (BackendSettings.normalizeUrl(url) == null) errors[SettingsField.URL] = Strings.settingsUrlInvalid
-            return@withLock SettingsResult.Invalid(errors)
+            return SettingsResult.Invalid(errors)
         }
         val checked = BackendSettings.validate(url, token)
         val normalized = checked.normalizedUrl
-        if (!checked.isValid || normalized == null) return@withLock SettingsResult.Invalid(checked.errors)
+        if (!checked.isValid || normalized == null) return SettingsResult.Invalid(checked.errors)
         if (stored?.url != normalized) store.removeMeta(REVIEW_CURSOR_KEY)
         credentials.save(Credentials(normalized, token))
         refreshStatusLocked()
-        SettingsResult.Saved
+        return SettingsResult.Saved
     }
 
     /** Re-reads the store and credentials into [status] (e.g. at app start). */
     suspend fun refreshStatus() {
-        mutex.withLock { refreshStatusLocked() }
+        mutex.withLock {
+            try {
+                refreshStatusLocked()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _status.update { it.copy(lastError = SyncErrorKind.LOCAL_ERROR) }
+            }
+        }
     }
 
     private suspend fun runSync(pull: Boolean): SyncResult {
@@ -120,10 +188,7 @@ class SyncEngine(
         var rejectedAny = false
         for (review in store.queued()) {
             when (val outcome = api.postReview(creds, review)) {
-                is ApiOutcome.Ok -> {
-                    store.markSynced(outcome.value.review)
-                    store.applyServerCard(outcome.value.card)
-                }
+                is ApiOutcome.Ok -> store.applyAccepted(outcome.value.review, outcome.value.card)
                 is ApiOutcome.Rejected -> {
                     store.markRejected(review.id, outcome.reason.replace(creds.token, "***"))
                     rejectedAny = true
@@ -220,6 +285,7 @@ class SyncEngine(
         SyncResult.ServerError -> SyncErrorKind.SERVER_ERROR
         SyncResult.CursorStuck -> SyncErrorKind.CURSOR_STUCK
         SyncResult.BadResponse -> SyncErrorKind.BAD_RESPONSE
+        SyncResult.LocalError -> SyncErrorKind.LOCAL_ERROR
         SyncResult.Success, SyncResult.NotConfigured -> null
     }
 

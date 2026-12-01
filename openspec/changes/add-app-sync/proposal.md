@@ -53,5 +53,15 @@ FR-01 is not modified again: the `max_reviews` field is specified in FR-19, whic
 - The cursor check stops on a full page whose last `created_at` is not after the `since` it was asked with (`<=`, which includes the spec's equality).
 - `pullReplacesLocalContent` puts the 8 due cards in a second active lesson: with every card in lesson L, L would be today's new lesson and its cards would not count as reviews (FR-01's rule), so the "exactly 5 reviews" check needs them elsewhere; the scenario text in the delta says so.
 - IPv6 literal hosts are refused by the URL validation (not in the spec's examples; Tailscale MagicDNS names are what the app expects).
+- Review fixes (code and security review, no Blocking):
+  - `LearnApi` never follows redirects (`followRedirects = false`; a 3xx is `BadResponse`), so the bearer token cannot be carried to another host.
+  - Android credential store: a failed `save()` deletes the Keystore alias and retries once with a new key, then throws `CredentialStorageException` (no message); an unchecked `commit()` result is now checked; `load()`'s failure branch deletes the alias too. `saveSettings` maps any storage failure to `SettingsResult.Failed(Strings.settingsSaveFailed)`.
+  - `res/xml/data_extraction_rules.xml` (manifest `android:dataExtractionRules`) excludes the credential prefs from cloud backup and device transfer on Android 12+.
+  - `scripts/check_network_config.py` also rejects `<certificates src="user"/>` anywhere and `overridePins`, computes inherited `cleartextTrafficPermitted` for nested `domain-config`, and checks that the manifest references `@xml/network_security_config`; fixtures for each.
+  - FR-19 text and the "Push-only sync" scenario now say a push-only sync makes no GET request *unless a review was rejected in that sync, which forces the full pull*.
+  - New error kind `local_error` (`SyncResult.LocalError`, `Strings.syncErrorLocal`): `sync` catches non-cancellation exceptions from the store or credential storage and records the kind, never exception text; the app scopes carry a silent `CoroutineExceptionHandler`. Tests: a closed database and a throwing credential store give the error status, not a crash.
+  - The start-of-app sync runs once per process (`SyncEngine.start()` from `AppDependencies.create`), not in a `LaunchedEffect`; the screen enum uses `rememberSaveable`.
+  - Task 9 says to re-point `0005`'s `down_revision` at the current head and check `alembic heads` shows one.
+  - Nits: `LocalStore.applyAccepted` does markSynced + server card + replay in one transaction; `SettingsScreen` reads the stored URL via `SyncEngine.storedUrl()` (no credential-store parameter) and saves through `SyncEngine.submitSettings` in the app scope with a "Saving..." state; `ix_reviews_created_at` is on `(created_at, id)`; the tautological `clears` assertion is gone.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

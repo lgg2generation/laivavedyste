@@ -198,7 +198,7 @@ class Review(Base):
         CheckConstraint("duration_ms >= 0", name="duration_nonnegative"),
         Index("ix_reviews_card_id_reviewed_at", "card_id", "reviewed_at"),
         # GET /reviews?since= pages by (created_at, id) for the app's sync (FR-19).
-        Index("ix_reviews_created_at", "created_at"),
+        Index("ix_reviews_created_at", "created_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()

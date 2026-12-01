@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,8 @@ private object AppGraph {
         credentials = PlatformCredentialStore(context),
         httpEngine = OkHttp.create(),
         dbDispatcher = Dispatchers.IO,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+        // The engine catches its own failures; this keeps anything left from crashing the app.
+        // It logs nothing: an exception's text may hold the backend URL.
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> }),
     ).also { deps = it }
 }

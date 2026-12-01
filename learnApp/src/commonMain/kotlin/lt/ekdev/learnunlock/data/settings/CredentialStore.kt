@@ -9,9 +9,15 @@ import lt.ekdev.learnunlock.domain.settings.Credentials
  */
 interface CredentialStore {
     suspend fun load(): Credentials?
+
+    /** @throws CredentialStorageException when the credentials could not be stored. */
     suspend fun save(credentials: Credentials)
+
     suspend fun clear()
 }
+
+/** Storing credentials failed. Carries no message, so no key or token detail can leak. */
+class CredentialStorageException : Exception()
 
 /** The platform's store: Android Keystore encryption; in memory on iOS until iOS ships. */
 expect class PlatformCredentialStore : CredentialStore

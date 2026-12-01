@@ -15,10 +15,12 @@ import lt.ekdev.learnunlock.sync.SyncEngine
 class AppDependencies(
     val store: LocalStore,
     val engine: SyncEngine,
-    val credentials: CredentialStore,
 ) {
     companion object {
-        /** [scope] is the app's (never `GlobalScope`); [dbDispatcher] runs the store's SQL. */
+        /**
+         * [scope] is the app's (never `GlobalScope`; give it a CoroutineExceptionHandler);
+         * [dbDispatcher] runs the store's SQL. Starts the once-per-process sync (FR-19).
+         */
         fun create(
             driver: SqlDriver,
             credentials: CredentialStore,
@@ -35,7 +37,8 @@ class AppDependencies(
                 zone = TimeZone.currentSystemDefault(),
                 scope = scope,
             )
-            return AppDependencies(store, engine, credentials)
+            engine.start()
+            return AppDependencies(store, engine)
         }
     }
 }

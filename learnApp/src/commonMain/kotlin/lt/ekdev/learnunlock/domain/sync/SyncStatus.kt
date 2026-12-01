@@ -11,7 +11,10 @@ enum class SyncErrorKind(val wire: String) {
     UNAUTHORIZED("unauthorized"),
     SERVER_ERROR("server_error"),
     CURSOR_STUCK("cursor_stuck"),
-    BAD_RESPONSE("bad_response");
+    BAD_RESPONSE("bad_response"),
+
+    /** The phone's own store or credential storage failed. */
+    LOCAL_ERROR("local_error");
 
     companion object {
         fun fromWire(name: String?): SyncErrorKind? = entries.firstOrNull { it.wire == name }
@@ -56,6 +59,7 @@ fun syncStatusLines(status: SyncStatus, zone: TimeZone): List<String> = buildLis
         SyncErrorKind.SERVER_ERROR -> add(Strings.syncErrorServer)
         SyncErrorKind.CURSOR_STUCK -> add(Strings.syncErrorCursorStuck)
         SyncErrorKind.BAD_RESPONSE -> add(Strings.syncErrorBadResponse)
+        SyncErrorKind.LOCAL_ERROR -> add(Strings.syncErrorLocal)
         null -> Unit
     }
     add("${Strings.syncOnPhone} ${status.phoneReviewsDue}")

@@ -2,6 +2,7 @@ package lt.ekdev.learnunlock
 
 import androidx.compose.ui.window.ComposeUIViewController
 import io.ktor.client.engine.darwin.Darwin
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,7 +15,9 @@ private val deps: AppDependencies by lazy {
         credentials = PlatformCredentialStore(),
         httpEngine = Darwin.create(),
         dbDispatcher = Dispatchers.Default,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+        // The engine catches its own failures; this keeps anything left from crashing the app.
+        // It logs nothing: an exception's text may hold the backend URL.
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, _ -> }),
     )
 }
 

@@ -184,6 +184,26 @@ class LocalStore(driver: SqlDriver, private val dispatcher: CoroutineDispatcher)
         }
     }
 
+    /**
+     * The backend accepted queued review `server.id` and returned [card]: [markSynced] and
+     * [applyServerCard] in one transaction, so a crash between them cannot leave the
+     * review synced while its card still shows the local state.
+     */
+    suspend fun applyAccepted(server: ServerReview, card: StoredCard) {
+        withContext(dispatcher) {
+            db.transaction {
+                reviews.markSynced(
+                    applied = server.applied.toLong(),
+                    too_fast = server.tooFast.toLong(),
+                    created_at = server.createdAt,
+                    id = server.id,
+                )
+                writeCard(card, replace = true)
+                replayQueued(card.id, card.fsrs)
+            }
+        }
+    }
+
     /** The backend refused queued review [id] with [reason] (`"409 id_conflict"`); it leaves the queue. */
     suspend fun markRejected(id: String, reason: String) {
         withContext(dispatcher) { reviews.markRejected(reject_reason = reason, id = id) }

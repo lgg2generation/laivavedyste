@@ -58,6 +58,9 @@ class StringsTest {
             Strings.settingsTokenKeep,
             Strings.settingsSave,
             Strings.settingsBack,
+            Strings.syncErrorLocal,
+            Strings.settingsSaveFailed,
+            Strings.settingsSaving,
         )
         assertEquals(expected.toSet(), Strings.all.toSet())
     }
