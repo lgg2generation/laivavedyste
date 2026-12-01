@@ -63,7 +63,7 @@ def load_worker_settings(env: Mapping[str, str]) -> WorkerSettings:
         raise ConfigError("DATABASE_URL is missing or empty")
     return WorkerSettings(
         database_url=database_url,
-        llm=load_llm_settings(env),
+        llm=load_llm_settings(env, ("score", "draft")),
         interval_hours=_whole_number(env, "PIPELINE_INTERVAL_HOURS", INTERVAL_HOURS),
         max_items_per_run=_whole_number(env, "PIPELINE_MAX_ITEMS_PER_RUN", MAX_ITEMS_PER_RUN),
         max_tokens_per_run=_whole_number(env, "PIPELINE_MAX_TOKENS_PER_RUN", MAX_TOKENS_PER_RUN),
