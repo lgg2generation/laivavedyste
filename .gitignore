@@ -7,5 +7,16 @@ build/
 captures/
 .externalNativeBuild
 .cxx
+
+# Secrets (SEC-02): never commit env files; the example is tracked
+.env
+**/.env
+!.env.example
+
+# Python
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+junit.xml
