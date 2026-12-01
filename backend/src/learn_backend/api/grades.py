@@ -5,33 +5,28 @@ provider key. The `grader` process does the grading (NFR-01). It may import
 `grading.prompts` (stdlib), never `grading.run` (`scripts/check_llm_boundary.py`).
 
 `POST /grades` order (design.md §4): replay by `review_id` (200 same content, 409
-`id_conflict` otherwise), card check (422 `card_id`), the live queue limit (429),
-insert and commit (202). A primary-key race at commit retries once as a replay.
+`id_conflict` otherwise), card check (422 `card_id`), the live queue limit (429,
+counted under a transaction-scoped advisory lock), insert and commit (202). A
+primary-key race at commit retries once as a replay.
 """
 
 import uuid
-from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
 from learn_backend.api.errors import field_errors, is_unique_violation, not_found
 from learn_backend.db import get_session
-from learn_backend.grading.prompts import MAX_ANSWER_TEXT
-from learn_backend.models import AnswerMode, Card, CardType, Grade, Review
+from learn_backend.grading.queue import live_queue_full
+from learn_backend.models import AnswerMode, Card, CardType, Grade
 from learn_backend.schemas import GradeCreate, GradeOut
 
 router = protected_router("/grades", "grades")
 SessionDep = Annotated[Session, Depends(get_session)]
-
-# Live grades pending or grading at once; late grades wait behind them uncapped.
-MAX_LIVE_QUEUE = 20
-# Answers recorded offline longer ago than this are not graded late.
-LATE_GRADE_WINDOW = timedelta(days=7)
 
 
 def _same_content(grade: Grade, body: GradeCreate) -> bool:
@@ -55,12 +50,7 @@ def _store(session: Session, body: GradeCreate) -> Grade:
     card_type = session.scalar(select(Card.type).where(Card.id == body.card_id))
     if card_type != CardType.explain_back:
         raise field_errors([("card_id", "must be an existing explain_back card")])
-    live = session.scalar(
-        select(func.count())
-        .select_from(Grade)
-        .where(Grade.source == "live", Grade.status.in_(["pending", "grading"]))
-    )
-    if (live or 0) >= MAX_LIVE_QUEUE:
+    if live_queue_full(session):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail={"code": "grade_queue_full"}
         )
@@ -102,29 +92,3 @@ def get_grade(review_id: uuid.UUID, session: SessionDep) -> GradeOut:
     if grade is None:
         raise not_found("grade")
     return GradeOut.of(grade)
-
-
-def add_late_grade(session: Session, card: Card, review: Review, now: datetime) -> None:
-    """Queue a late grade for an explain answer recorded offline (FR-24), in the
-    review's transaction. Never changes the review or the card."""
-    text = review.answer_text
-    if (
-        card.type != CardType.explain_back
-        or text is None
-        or not text.strip()
-        or review.reviewed_at < now - LATE_GRADE_WINDOW
-        or session.get(Grade, review.id) is not None
-    ):
-        return
-    spoken = review.answer_mode == AnswerMode.spoken
-    session.add(
-        Grade(
-            review_id=review.id,
-            card_id=card.id,
-            # Python slices code points, so the cut never splits one.
-            answer_text=text[:MAX_ANSWER_TEXT],
-            source="late",
-            answer_mode=AnswerMode.spoken if spoken else AnswerMode.typed,
-            status="pending",
-        )
-    )

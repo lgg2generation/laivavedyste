@@ -6,6 +6,7 @@ answer are untrusted text and go only into data blocks (SEC-01). The schema sets
 say) is invalid output (FR-24).
 """
 
+import re
 from typing import Any
 
 from learn_backend.llm import DataBlock
@@ -20,6 +21,10 @@ MAX_MISSING_POINTS = 5
 MAX_MISSING_POINT = 200
 MAX_FEEDBACK = 600
 MIN_SCORE, MAX_SCORE = 0, 3
+
+# C0 controls other than tab and newline, DEL, and the bidi embedding, override and
+# isolate controls: a grade reply holding any of them is treated as invalid output.
+_UNSAFE_RE = re.compile("[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
 
 BLOCK_NAMES = (
     "lesson_title",
@@ -111,3 +116,10 @@ def suggested_rating(score: int) -> int:
     if not MIN_SCORE <= score <= MAX_SCORE:
         raise ValueError("score must be an integer from 0 to 3")
     return score + 1
+
+
+def unsafe_reply_text(data: dict[str, Any]) -> bool:
+    """True when the reply's `feedback` or a `missing_points` item holds a control or
+    bidi character the app should never display (SEC-01)."""
+    texts = [data.get("feedback", ""), *data.get("missing_points", [])]
+    return any(isinstance(text, str) and _UNSAFE_RE.search(text) for text in texts)

@@ -415,3 +415,45 @@ def test_sec01_a_grade_reply_cannot_carry_a_rating(
 
     assert (body["status"], body["error"]) == ("failed", "invalid_output")
     assert (body["score"], body["suggested_rating"]) == (None, None)
+
+
+@pytest.mark.parametrize("mode", [None, "choice", "typed"])
+def test_fr24_late_grades_of_other_modes_are_typed(
+    client: TestClient, card_e: str, db_session: Session, mode: str | None
+) -> None:
+    body = _review(card_e, answer_text="Lithuanian needs more tokens.")
+    if mode is not None:
+        body["answer_mode"] = mode
+
+    assert client.post("/reviews", json=body).status_code == 201
+
+    [grade] = _grades(db_session)
+    assert (grade.source, grade.answer_mode) == ("late", AnswerMode.typed)
+
+
+@pytest.mark.parametrize(
+    ("age", "graded"), [(timedelta(days=7), True), (timedelta(days=7, seconds=1), False)]
+)
+def test_fr24_the_late_grading_window_is_seven_days(
+    client: TestClient, card_e: str, db_session: Session, age: timedelta, graded: bool
+) -> None:
+    body = _review(
+        card_e,
+        answer_mode="typed",
+        answer_text="Old answer.",
+        reviewed_at=(NOW - age).isoformat(),
+    )
+
+    assert client.post("/reviews", json=body).status_code == 201
+
+    assert _grade_count(db_session) == (1 if graded else 0)
+
+
+def test_fr24_an_answer_blank_in_its_first_4000_code_points_gets_no_late_grade(
+    client: TestClient, card_e: str, db_session: Session
+) -> None:
+    body = _review(card_e, answer_mode="typed", answer_text=" " * 4000 + "late words")
+
+    assert client.post("/reviews", json=body).status_code == 201
+
+    assert _grade_count(db_session) == 0

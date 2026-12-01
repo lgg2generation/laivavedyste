@@ -10,7 +10,8 @@ only 8000, `db` publishes nothing, and no service uses the host network.
 When a `worker` service is present (FR-13) it must run the `learn-backend`
 image as `python -m learn_backend.worker loop` and publish nothing; when a
 `grader` service is present (FR-24) it must run the same image as
-`python -m learn_backend.worker grade-loop` and publish nothing. The provider
+`python -m learn_backend.worker grade-loop` and publish nothing; neither may set
+an `entrypoint`. The provider
 key `ANTHROPIC_API_KEY` may appear only in the worker's and the grader's
 environments (NFR-01, NFR-02).
 """
@@ -86,6 +87,9 @@ def problems(config: dict, tailscale_ip: str) -> list[str]:
             found.append(f"{name}: must use image {WORKER_IMAGE}")
         if service.get("command") != command:
             found.append(f"{name}: command must be {' '.join(command)}")
+        if service.get("entrypoint"):
+            # An entrypoint would wrap or replace the fixed command.
+            found.append(f"{name}: must not set an entrypoint")
     for name, service in sorted(services.items()):
         if name not in KEY_HOLDERS and KEY_VARIABLE in _environment_names(service):
             found.append(f"{name}: {KEY_VARIABLE} may be given only to the worker and the grader")

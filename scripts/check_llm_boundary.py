@@ -9,7 +9,8 @@ Scans git-tracked files under backend/src/ and prints `path:line: reason` for:
 - a hard-coded Claude model id anywhere (model names come only from env);
 - an import of learn_backend.pipeline.fetch, learn_backend.pipeline.process,
   learn_backend.worker or learn_backend.grading.run from learn_backend/api/ or
-  learn_backend/main.py: the API process never fetches URLs, runs the pipeline,
+  learn_backend/main.py (or schemas.py, grading/prompts.py, grading/queue.py, which
+  the API loads): the API process never fetches URLs, runs the pipeline,
   loads the worker or loads model-calling grading code (NFR-01, FR-24).
 
 Exit 1 on any hit, 2 if the root or the file list cannot be read, else 0.
@@ -25,6 +26,13 @@ SRC = "backend/src/"
 LLM_DIR = "backend/src/learn_backend/llm/"
 API_DIR = "backend/src/learn_backend/api/"
 MAIN = "backend/src/learn_backend/main.py"
+# Modules outside api/ that the API process loads: held to the same import rule.
+API_LOADED = (
+    MAIN,
+    "backend/src/learn_backend/schemas.py",
+    "backend/src/learn_backend/grading/prompts.py",
+    "backend/src/learn_backend/grading/queue.py",
+)
 # The API process never fetches URLs, runs the pipeline, loads the worker (SEC-03) or
 # loads the grader's model-calling code (NFR-01); `grading.prompts` is allowed.
 API_FORBIDDEN = (
@@ -106,7 +114,7 @@ def scan_text(path: str, text: str) -> list[str]:
         for what, pattern in patterns:
             if pattern.search(line):
                 hits.append(f"{path}:{number}: {what}")
-    if path.endswith(".py") and (path.startswith(API_DIR) or path == MAIN):
+    if path.endswith(".py") and (path.startswith(API_DIR) or path in API_LOADED):
         for number, module in _forbidden_imports(path, text):
             short = module.removeprefix("learn_backend.")
             hits.append(f"{path}:{number}: the API imports {short} (SEC-03, NFR-01)")

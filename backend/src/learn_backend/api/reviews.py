@@ -25,9 +25,9 @@ from sqlalchemy.orm import Session
 
 from learn_backend.api.deps import protected_router
 from learn_backend.api.errors import field_errors, is_unique_violation
-from learn_backend.api.grades import add_late_grade
 from learn_backend.clock import get_now
 from learn_backend.db import get_session
+from learn_backend.grading.queue import add_late_grade
 from learn_backend.models import Card, CardState, Review
 from learn_backend.scheduler import MIN_COUNTED_DURATION_MS, FsrsCard, review_card
 from learn_backend.schemas import CardOut, ReviewCreate, ReviewOut, ReviewResult

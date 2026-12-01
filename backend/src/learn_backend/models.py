@@ -391,7 +391,8 @@ class Grade(Base):
             name="done_has_result",
         ),
         CheckConstraint("(status = 'failed') = (error IS NOT NULL)", name="failed_has_error"),
-        # The grader's claim order: live before late, oldest first (FR-24).
+        # The grader's claim order (live before late, oldest first) and the API's live-queue
+        # count (status IN pending/grading AND source = live) both filter on status, source.
         Index(
             "ix_grades_status_source_created_at_review_id",
             "status",

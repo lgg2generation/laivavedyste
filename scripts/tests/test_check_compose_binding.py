@@ -91,6 +91,13 @@ class ProblemsTest(unittest.TestCase):
         found = ccb.problems(config, IP)
         self.assertTrue(any(p.startswith("grader:") for p in found), found)
 
+    def test_key_holders_must_not_set_an_entrypoint(self):
+        found = ccb.problems(load("compose_grader_entrypoint.json"), IP)
+        self.assertEqual(found, ["grader: must not set an entrypoint"])
+        config = load("compose_good.json")
+        config["services"]["worker"]["entrypoint"] = ["sh"]
+        self.assertEqual(ccb.problems(config, IP), ["worker: must not set an entrypoint"])
+
     def test_only_the_worker_and_the_grader_hold_the_key(self):
         found = ccb.problems(load("compose_key_in_extra.json"), IP)
         self.assertEqual(
@@ -132,6 +139,7 @@ class MainTest(unittest.TestCase):
             ("compose_grader_published.json", "grader"),
             ("compose_grader_command.json", "grader"),
             ("compose_key_in_extra.json", "extra"),
+            ("compose_grader_entrypoint.json", "grader"),
         ]:
             with self.subTest(fixture=fixture):
                 code, out = self.run_main(fixture)

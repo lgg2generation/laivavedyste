@@ -9,6 +9,7 @@ from learn_backend.grading.prompts import (
     grade_schema,
     grade_system,
     suggested_rating,
+    unsafe_reply_text,
 )
 from learn_backend.llm.schema import check_schema, validate
 
@@ -82,3 +83,19 @@ def test_sec01_the_grading_system_prompt_holds_only_instructions() -> None:
     assert "<<<DATA" in system  # describes the blocks, holds no data
     for word in ("score", "missing_points", "feedback"):
         assert word in system
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["a\x00b", "a\x07b", "a\rb", "a\x1bb", "a\x7fb", "a\u202eb", "a\u2066b", "a\u2069b"],
+)
+def test_sec01_control_characters_in_a_reply_are_unsafe(bad: str) -> None:
+    assert unsafe_reply_text({**VALID, "feedback": bad})
+    assert unsafe_reply_text({**VALID, "missing_points": ["ok", bad]})
+
+
+def test_sec01_tabs_newlines_and_plain_unicode_are_safe() -> None:
+    reply = {**VALID, "feedback": "Line one.\n\tLine two: Lietuvių kalba, \u2028 ok"}
+
+    assert not unsafe_reply_text(reply)
+    assert not unsafe_reply_text(VALID)

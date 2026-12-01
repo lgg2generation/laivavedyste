@@ -146,6 +146,21 @@ class BoundaryTest(unittest.TestCase):
                 self.assertIn(f"{path}:2:", out)
                 self.assertIn(module, out)
 
+    def test_modules_the_api_loads_are_held_to_the_same_rule(self):
+        for path in (
+            "backend/src/learn_backend/schemas.py",
+            "backend/src/learn_backend/grading/prompts.py",
+            "backend/src/learn_backend/grading/queue.py",
+        ):
+            with self.subTest(path=path):
+                code, out = self.check({path: "x = 1\nfrom learn_backend.grading import run\n"})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"{path}:2:", out)
+        code, out = self.check(
+            {"backend/src/learn_backend/grading/other.py": "from learn_backend.grading import run\n"}
+        )
+        self.assertEqual(code, 0, out)
+
     def test_the_api_may_import_the_grading_prompts(self):
         code, out = self.check(
             {

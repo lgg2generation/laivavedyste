@@ -50,6 +50,8 @@ class _Claimed:
 
     review_id: uuid.UUID
     attempts: int
+    # The claim's time: a result is written only while the grade still holds this claim.
+    claimed_at: datetime
     title: str
     body_md: str | None
     prompt: str
@@ -101,6 +103,7 @@ def _claim(session: Session, now: datetime) -> _Claimed | None:
     claimed = _Claimed(
         review_id=grade.review_id,
         attempts=grade.attempts,
+        claimed_at=now,
         title=row.title,
         body_md=row.body_md,
         prompt=row.prompt,
@@ -122,9 +125,25 @@ def _tokens_used(session: Session, now: datetime) -> int:
     return int(used or 0)
 
 
-def _write(session: Session, review_id: uuid.UUID, **values: object) -> None:
-    session.execute(update(Grade).where(Grade.review_id == review_id).values(**values))
+def _write(session: Session, claimed: _Claimed, **values: object) -> bool:
+    """Write the grade only while it still holds this claim (`grading`, same claim time).
+    A grade reset as stale (and maybe claimed again) meanwhile keeps its newer state;
+    the lost write is dropped with a log line."""
+    result = session.execute(
+        update(Grade)
+        .where(
+            Grade.review_id == claimed.review_id,
+            Grade.status == "grading",
+            Grade.claimed_at == claimed.claimed_at,
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
     session.commit()
+    written = bool(getattr(result, "rowcount", 0))
+    if not written:
+        log.warning("grade %s: claim lost, result dropped", claimed.review_id)
+    return written
 
 
 def _retry_or_fail(session: Session, claimed: _Claimed) -> None:
@@ -133,14 +152,14 @@ def _retry_or_fail(session: Session, claimed: _Claimed) -> None:
     if attempts >= MAX_ATTEMPTS:
         _write(
             session,
-            claimed.review_id,
+            claimed,
             status="failed",
             error="provider_error",
             attempts=attempts,
             claimed_at=None,
         )
     else:
-        _write(session, claimed.review_id, status="pending", attempts=attempts, claimed_at=None)
+        _write(session, claimed, status="pending", attempts=attempts, claimed_at=None)
 
 
 def _call(session: Session, provider: Provider, claimed: _Claimed, now: datetime) -> LlmResult:
@@ -206,6 +225,15 @@ def _call(session: Session, provider: Provider, claimed: _Claimed, now: datetime
             exc.unconfirmed_attempts,
         )
         raise
+    except Exception as exc:
+        # Any other failure still gets its row (NFR-01): by type only, with an estimate,
+        # since the request may have reached the model.
+        record(Usage(0, 0), "error", type(exc).__name__, 1)
+        raise
+    if prompts.unsafe_reply_text(result.data):
+        # Control or bidi characters in text the app shows: invalid, no retry (SEC-01).
+        record(result.usage, "invalid_output", "invalid output (control characters)")
+        raise InvalidOutput(["control characters"], result.usage)
     record(result.usage, "ok", None, result.unconfirmed_attempts)
     return result
 
@@ -217,14 +245,15 @@ def _grade(
     claimed: _Claimed,
     now: datetime,
 ) -> None:
+    started = time.monotonic()
     if _tokens_used(session, now) >= settings.max_tokens_per_day:
-        _write(session, claimed.review_id, status="failed", error="budget", claimed_at=None)
+        _write(session, claimed, status="failed", error="budget", claimed_at=None)
         log.info("grade %s: failed budget", claimed.review_id)
         return
     try:
         result = _call(session, provider, claimed, now)
     except InvalidOutput:
-        _write(session, claimed.review_id, status="failed", error="invalid_output", claimed_at=None)
+        _write(session, claimed, status="failed", error="invalid_output", claimed_at=None)
         log.info("grade %s: failed invalid_output", claimed.review_id)
         return
     except ProviderError as exc:
@@ -233,7 +262,7 @@ def _grade(
         else:
             _write(
                 session,
-                claimed.review_id,
+                claimed,
                 status="failed",
                 error="provider_error",
                 attempts=claimed.attempts + 1,
@@ -241,15 +270,18 @@ def _grade(
             )
         log.info("grade %s: provider error %s", claimed.review_id, exc.status or "network")
         return
-    _write(
+    written = _write(
         session,
-        claimed.review_id,
+        claimed,
         status="done",
         score=result.data["score"],
         missing_points=list(result.data["missing_points"]),
         feedback=result.data["feedback"],
-        graded_at=now,
+        claimed_at=None,
+        graded_at=now + timedelta(seconds=time.monotonic() - started),
     )
+    if not written:
+        return
     log.info(
         "grade %s: done score=%d tokens=%d",
         claimed.review_id,
@@ -272,7 +304,7 @@ def grade_once(
         _grade(session, provider, settings, claimed, now)
     except ProviderFatal:
         session.rollback()
-        _write(session, claimed.review_id, status="pending", claimed_at=None)
+        _write(session, claimed, status="pending", claimed_at=None)
         raise
     except Exception as exc:
         # Only the type: the message could quote the answer or the lesson.

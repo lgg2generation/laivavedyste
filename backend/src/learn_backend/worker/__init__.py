@@ -90,27 +90,36 @@ def run_loop(
         sleep(interval_s)
 
 
+GRADE_BACKOFF_MAX_S = 60.0
+
+
 def grade_loop(
     run: Callable[[], str],
     sleep: Callable[[float], None],
     poll_s: float,
     iterations: int | None = None,
 ) -> None:
-    """Grade until stopped. Sleeps `poll_s` after `idle` (nothing pending) or an
-    unexpected error, never after `graded`. ProviderFatal (bad key) stops the loop.
+    """Grade until stopped. Sleeps `poll_s` after `idle` (nothing pending), never after
+    `graded`; after unexpected errors it backs off, doubling from `poll_s` up to 60 s,
+    until a run succeeds or finds nothing. ProviderFatal (bad key) stops the loop.
     `iterations` bounds it for tests."""
     count = 0
+    errors = 0
     while True:
         try:
             outcome = run()
         except ProviderFatal:
             raise
         except Exception as exc:
+            errors += 1
+            wait = min(GRADE_BACKOFF_MAX_S, poll_s * 2 ** (errors - 1))
             # Only the type: the message could quote an answer (FR-24).
-            log.error("grade run failed: %s; retrying in %d s", type(exc).__name__, int(poll_s))
-            outcome = "error"
-        if outcome != "graded":
-            sleep(poll_s)
+            log.error("grade run failed: %s; retrying in %d s", type(exc).__name__, int(wait))
+            sleep(wait)
+        else:
+            errors = 0
+            if outcome != "graded":
+                sleep(poll_s)
         count += 1
         if iterations is not None and count >= iterations:
             return

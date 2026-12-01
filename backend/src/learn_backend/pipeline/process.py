@@ -349,6 +349,11 @@ class _Run:
             if exc.retryable:
                 self._transient(item, message)
             self._finish(item, IngestStatus.failed, message)
+        except Exception as exc:
+            # Any other failure inside the provider still gets its row (NFR-01): by type
+            # only, and with an estimate, since the request may have reached the model.
+            record(Usage(0, 0), "error", type(exc).__name__, 1)
+            raise
         record(result.usage, "ok", None, result.unconfirmed_attempts)
         return result
 

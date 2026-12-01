@@ -80,6 +80,7 @@ def upgrade() -> None:
             "(status = 'failed') = (error IS NOT NULL)", name="ck_grades_failed_has_error"
         ),
     )
+    # Serves the grader's claim order and the API's live-queue count (status, source).
     op.create_index(
         "ix_grades_status_source_created_at_review_id",
         "grades",

@@ -222,6 +222,33 @@ def test_fr24_an_invalid_reply_fails_without_a_repair_call(
     assert call.outcome == "invalid_output"
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {**VALID, "feedback": "Mostly right.\x1b[2J"},
+        {**VALID, "missing_points": ["ok", "evil\u202etxt"]},
+    ],
+)
+def test_sec01_control_characters_fail_the_grade_without_retry(
+    db_session: Session, card: Card, reply: dict[str, Any]
+) -> None:
+    grade = add_grade(db_session, card)
+    fake = FakeProvider([reply])
+
+    grade_once(db_session, fake, settings(), NOW)
+
+    row = stored(db_session, grade)
+    assert (row.status, row.error, row.score, row.feedback) == (
+        "failed",
+        "invalid_output",
+        None,
+        None,
+    )
+    assert grade_once(db_session, fake, settings(), NOW) == "idle"
+    [call] = grade_calls(db_session)
+    assert call.outcome == "invalid_output"
+
+
 def test_fr24_provider_errors(db_session: Session, card: Card) -> None:
     retried = add_grade(db_session, card, created_at=NOW)
     overloaded = ProviderError("overloaded", retryable=True, status=529)
@@ -241,7 +268,7 @@ def test_fr24_provider_errors(db_session: Session, card: Card) -> None:
         NOW,
     )
     row = stored(db_session, refused)
-    assert (row.status, row.error) == ("failed", "provider_error")
+    assert (row.status, row.error, row.attempts) == ("failed", "provider_error", 1)
 
 
 def test_fr24_a_bad_key_stops_the_grader(db_session: Session, card: Card) -> None:
@@ -326,6 +353,9 @@ def test_fr24_an_unexpected_error_is_retried(
     row = stored(db_session, grade)
     assert (row.status, row.attempts) == ("pending", 1)
     assert all("boom" not in record.getMessage() for record in caplog.records)
+    [call] = grade_calls(db_session)
+    assert (call.outcome, call.error) == ("error", "RuntimeError")
+    assert call.output_tokens == 800  # an estimate: the request may have reached the model
 
 
 def test_fr24_answer_text_stays_out_of_logs_and_call_rows(
@@ -371,6 +401,41 @@ def test_sec01_a_learners_answer_cannot_steer_its_grade(db_session: Session) -> 
     assert opening < call.rendered.index(attack) < closing
     row = stored(db_session, grade)
     assert (row.status, row.score) == ("done", 0)
+
+
+def test_fr24_a_result_for_a_lost_claim_is_dropped(
+    db_session: Session, card: Card, caplog: pytest.LogCaptureFixture
+) -> None:
+    grade = add_grade(db_session, card)
+
+    def reset_meanwhile(call: FakeCall) -> dict[str, Any]:
+        # The grader looked dead: another one reset the grade to pending meanwhile.
+        db_session.execute(
+            text(
+                "UPDATE grades SET status = 'pending', claimed_at = NULL, "
+                "attempts = attempts + 1 WHERE review_id = :id"
+            ),
+            {"id": grade.review_id},
+        )
+        db_session.commit()
+        return VALID
+
+    caplog.set_level(logging.DEBUG)
+    grade_once(db_session, FakeProvider([reset_meanwhile]), settings(), NOW)
+
+    row = stored(db_session, grade)
+    assert (row.status, row.attempts, row.score) == ("pending", 1, None)
+    assert any("claim lost" in record.getMessage() for record in caplog.records)
+
+
+def test_fr24_graded_at_includes_the_call_time(db_session: Session, card: Card) -> None:
+    grade = add_grade(db_session, card)
+
+    grade_once(db_session, FakeProvider([VALID]), settings(), NOW)
+
+    graded_at = stored(db_session, grade).graded_at
+    assert graded_at is not None
+    assert NOW <= graded_at < NOW + timedelta(seconds=30)
 
 
 @pytest.fixture

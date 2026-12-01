@@ -59,5 +59,13 @@ FR-02 (`POST /reviews`) is used as written: late grading is an addition FR-24 st
 - `GraderSettings` and `load_grader_settings` live in `worker/settings.py` beside the worker's settings; `grade_once` takes them for `max_tokens_per_day`.
 - `grade_loop` sleeps after `idle` or an error also on its last bounded iteration, which is what "The grader loop" counts (3 sleeps in 4 runs).
 - `tests/api/test_nfr01_api_settings.py` also checks that a fresh API process does not load `learn_backend.grading.run`.
+- **Review fixes (2026-12-01):**
+  - An unexpected exception inside `complete_json` now records an `llm_calls` row (outcome `error`, the exception type, one unconfirmed-attempt estimate) in the grader and, the same gap, in the pipeline's `_call` (NFR-01).
+  - A grade reply whose `feedback` or `missing_points` holds a C0 control other than tab or newline, DEL, or a bidi control (U+202A–U+202E, U+2066–U+2069) fails the grade with `invalid_output`, without a retry (SEC-01).
+  - Result writes are conditional on the grade still being `grading` with the claim's `claimed_at`; a result for a claim lost to the stale reset is dropped with a log line. A `done` grade clears `claimed_at`, and `graded_at` is the claim time plus the time the grading took.
+  - `grade_loop` backs off on consecutive unexpected errors, doubling from `GRADE_POLL_SECONDS` up to 60 s, and resets after a run that grades or finds nothing.
+  - `POST /grades` counts the live queue under `pg_advisory_xact_lock`. The queue code (`live_queue_full`, `add_late_grade`) moved to `grading/queue.py`, which both routers import. The late-grade blank check applies to the cut text.
+  - `check_llm_boundary.py` holds `schemas.py`, `grading/prompts.py` and `grading/queue.py` to the API's import rule. `check_compose_binding.py` rejects an `entrypoint` on `worker` or `grader`.
+  - The claim index keeps `source`: the API's live-queue count filters on status and source.
 
 **Approved:** auto (spec-reviewer Ready), 2026-12-01

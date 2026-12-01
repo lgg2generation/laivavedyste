@@ -38,6 +38,17 @@ def test_fr24_the_grader_loop_sleeps_only_when_idle_or_after_an_error() -> None:
     assert sleeps == [1, 1, 1]
 
 
+def test_fr24_the_grader_loop_backs_off_on_consecutive_errors() -> None:
+    boom = RuntimeError("boom")
+    run = Runs(*([boom] * 8), "idle", boom, "graded", boom)
+    sleeps: list[float] = []
+
+    grade_loop(run, sleeps.append, poll_s=1, iterations=12)
+
+    # 1, 2, 4 ... capped at 60; reset by idle (sleeps 1) and by graded (no sleep).
+    assert sleeps == [1, 2, 4, 8, 16, 32, 60, 60, 1, 1, 1]
+
+
 def test_fr24_a_bad_key_stops_the_grader_loop() -> None:
     run = Runs(ProviderFatal("401"))
     sleeps: list[float] = []
