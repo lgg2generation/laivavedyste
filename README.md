@@ -103,3 +103,9 @@ tools/                         .doc -> questions.json vamzdynas
 
 Platformoms specifinis kodas – tik du failai (`Storage.android.kt`,
 `Storage.ios.kt`) plius paleidimo taškai. Visa kita bendra.
+
+## Learn to Unlock
+
+Anksčiau šioje repozitorijoje buvo ir programėlė **Learn to Unlock** (`learnApp/`,
+`backend/`). 2026-12-17 ji su visa istorija perkelta į
+[`lgg2generation/learn-to-unlock`](https://github.com/lgg2generation/learn-to-unlock).
